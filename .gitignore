@@ -1,0 +1,77 @@
+# Benchmark
+benchmark
+tests
+# ---- C++ ----
+*.o
+*.obj
+*.so
+*.dll
+*.dylib
+*.a
+*.lib
+*.exe
+*.out
+*.app
+*.s
+.dump
+*.bc
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+build/
+build-*/
+compile_commands.json
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+*.whl
+dist/
+build/
+.eggs/
+*.manifest
+*.spec
+
+# venv
+venv/
+env/
+.venv/
+.conda/
+.mypy_cache/
+.dmypy.json
+.pytest_cache/
+.pyre/
+
+# ---- OS & Editor ----
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# VSCode
+.vscode/
+
+# CLion
+.idea/
+
+# ---- Logs & Others ----
+*.log
+*.tmp
+*.bak
+
+# ---- User specific ----
+*.swp
+*~

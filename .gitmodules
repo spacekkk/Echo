@@ -1,0 +1,3 @@
+[submodule "tests/synthesis_eval"]
+	path = tests/synthesis_eval
+	url = https://github.com/mob-group/synthesis-eval.git
