@@ -1,32 +1,34 @@
-from trusted_backtrans.backtrans_utils.metric_utils import SingleHypMetrics, Metrics
-from glob import glob
+import re
 import os
 import json
 import math
+import editdistance
+from glob import glob
+from dataclasses import dataclass
+from typing import Optional, List
 
-from trusted_backtrans.backtrans_utils.code_utils import Function, normalize_structs
+class Function:
+    def __init__(self):
+       self.asm = None
+       self.predicted = None
+       self.ground_truth = None
+       self.fpath = None
 
-import re
-
-DATA_PATH = '../data/all_outputs_lift_copy/Forklift_Synth_x86_O3_Clang'
-FORKLIFT_HF_PATH = 'jordiae/clang_opt3_ir_optz-ir_optz-2024-01-15-0959-e1bf-bc2b'
-
-def normalize(s):
-    match = re.search(r'define.*', s, flags=re.DOTALL)
-    if match:
-        s = match.group()
-    s = re.sub(r'\n+', '\n', s)
-    s = s.replace(" ( ", "(")
-    s = s.replace(" : ", ": ")
-    s = s.replace(" ,", ",")
-    s = s.replace(" \n", "\n")
-    s = s.replace(" )", ")")
-    s = re.sub(r' +', ' ', s.replace('\t', ' '))
-    if "}" not in s:
-        s = s + "}"
-    s = s.replace("}\n", "}")
-    lines = s.splitlines(keepends=True)
-    return ''.join(line.lstrip(' ') for line in lines)
+def normalize_structs(llvm_ir):
+    if not llvm_ir:
+        return llvm_ir
+    struct_dict = {}
+    counter = 0
+    normalized_ir = ""
+    struct_pattern = re.compile(r"(%struct\.[a-zA-Z0-9_]+)")
+    for line in llvm_ir.split("\n"):
+        for match in struct_pattern.findall(line):
+            if match not in struct_dict:
+                struct_dict[match] = f"%struct.struct{counter}"
+                counter += 1
+        normalized_line = struct_pattern.sub(lambda m: struct_dict.get(m.group(1), m.group(1)), line)
+        normalized_ir += normalized_line + "\n"
+    return normalized_ir
 
 
 def get_func_name(ground_truth_ir: str) -> str:
@@ -41,52 +43,33 @@ def save_results(all_distances: dict):
         f.write(f";{dists[i]}")
       f.write("\n")
 
-def get_candidate_functions(results_path, filter_uncompilable=False):
-    # Get functions that are a candidate to apply repair
-    parsed_results, summary, config = read(results_path)
-    candidates = []
-    for f in parsed_results:
-        if f.selected_hyp() and (f.selected_hyp().compiles or not filter_uncompilable) and not f.selected_hyp().io_correctness:
-            candidates.append(Function(predicted_llvm_ir=f.selected_hyp().model_out, original_assembly=f.source,
-                                       ground_truth_llvm_ir=normalize_structs(f.target)))
-
-    return candidates, config
-
-def read(path):
-    try:
-        name = glob(os.path.join(path, 'eval_results_*'))[0].split('eval_results_')[1].split('.')[0]
-    except:
-        print('Error reading', path)
-        return None
-    dirname = path
-    with open(glob(os.path.join(dirname, 'eval_results_*'))[0], 'r') as f:
+def get_functions(path):
+    funcs = []
+    with open(path, 'r') as f:
         results = json.load(f)
-        parsed_results = []
         for res in results:
-            res = res if not isinstance(res, str) else results[res]
-            hyps = []
-            for hyp in res['hyps_metrics']:
-                hyps.append(SingleHypMetrics(**hyp))
-            del res['hyps_metrics']
-            metrics = Metrics(hyps_metrics=hyps, **res)
-            # In the evaluation we discarded uncompilable functions from the original ground truth ExeBench
-            if not (metrics.source and metrics.source.count('\n') > 3 and metrics.gcc_ok):
-                continue
-            parsed_results.append(metrics)
-    with open(glob(os.path.join(dirname, 'eval_summary_*'))[0], 'r') as f:
-        summary = json.load(f)
-    with open(glob(os.path.join(dirname, 'new_eval_config*'))[0], 'r') as f:
-        config = json.load(f)
-    return parsed_results, summary, config
+            function = Function()
+            function.asm = res['asm']
+            function.ground_truth = res["ir"]
+            function.fpath = res["c_path"]
+            funcs.append(function)
+    return funcs
 
-def fix_empty_holes(ir_with_holes, holes_list):
-    res_holes_list = []
-    for i, vals in enumerate(holes_list):
-        if len(vals) != 0:
-            res_holes_list.append(vals)
-            continue
-        mask = "<mask:%d>"%i
-        ir_with_holes = ir_with_holes.replace(mask, "")
-    return ir_with_holes, res_holes_list
+def lexical_difference(ground_truth, pred):
+    def edit_distance(gt, out):
+        return editdistance.distance(gt, out)
+    ed = edit_distance(ground_truth, out=pred)
+    normalized = ed / (max(len(ground_truth), len(pred)) + 1)
+    return normalized
 
-
+def normalize_asm(asm: str):
+    lines = []
+    for line in asm.split("\n"):
+       if ".file" in line:
+          continue
+       if ".cfi_startproc" in line:
+          continue
+       if ".cfi_endproc" in line:
+          continue
+       lines.append(line)
+    return "\n".join(lines)

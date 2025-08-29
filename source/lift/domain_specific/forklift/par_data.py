@@ -1,7 +1,5 @@
 import re
 from tokenizers import Tokenizer
-import re
-from .code_utils import normalize_structs
 
 class DP:
 
@@ -78,7 +76,7 @@ class DP:
             l = p.split('-')[1]
         return l
 
-    def tokenize(self, source, target, pair, ids=True, no_tokenize=False, opt3_legacy=False, also_target=True):
+    def tokenize(self, source, target, pair, ids=True, no_tokenize=False, opt3_legacy=False):
         # one_sample must be a function definition (and ONLY a function definition)
         assert pair.count('-') < 2
         if '-' not in pair:
@@ -93,45 +91,39 @@ class DP:
         else:
             one_sample = f"{start_lang_tok} {source} {end_lang_tok}"
         # target
-        if also_target:
-            start_lang_tok, end_lang_tok, modifiers = self.lang_special_token(self.get_lang_from_pair(pair, 'target'), opt3_legacy=opt3_legacy)
-            if modifiers:
-                modifiers_start = ' '.join([start for start, end in modifiers])
-                modifiers_end = ' '.join(reversed([start for start, end in modifiers]))
-                one_sample_ref = f"{start_lang_tok} {modifiers_start} {target} {modifiers_end} {end_lang_tok}"
-                if no_tokenize:
-                    return one_sample, one_sample_ref
-                one_sample_ref_norm = self.tokenizer.normalizer.normalize_str(one_sample_ref)
-                one_sample_ref_norm = one_sample_ref_norm.replace(f"{start_lang_tok} {modifiers_start} ", '').replace(f" {modifiers_end} {end_lang_tok}", '')
-                one_sample_masked = f"{start_lang_tok} {modifiers_start} <mask:0> {modifiers_end} {end_lang_tok}"
+        start_lang_tok, end_lang_tok, modifiers = self.lang_special_token(self.get_lang_from_pair(pair, 'target'), opt3_legacy=opt3_legacy)
+        if modifiers:
+            modifiers_start = ' '.join([start for start, end in modifiers])
+            modifiers_end = ' '.join(reversed([start for start, end in modifiers]))
+            one_sample_ref = f"{start_lang_tok} {modifiers_start} {target} {modifiers_end} {end_lang_tok}"
+            if no_tokenize:
+                return one_sample, one_sample_ref
+            one_sample_ref_norm = self.tokenizer.normalizer.normalize_str(one_sample_ref)
+            one_sample_ref_norm = one_sample_ref_norm.replace(f"{start_lang_tok} {modifiers_start} ", '').replace(f" {modifiers_end} {end_lang_tok}", '')
+            one_sample_masked = f"{start_lang_tok} {modifiers_start} <mask:0> {modifiers_end} {end_lang_tok}"
 
-            else:
-                one_sample_ref = f"{start_lang_tok} {target} {end_lang_tok}"
-                if no_tokenize:
-                    return one_sample, one_sample_ref
-                one_sample_ref_norm = self.tokenizer.normalizer.normalize_str(one_sample_ref)
-                one_sample_ref_norm = one_sample_ref_norm.replace(f"{start_lang_tok} ", '').replace(
-                    f" {end_lang_tok}", '')
-                one_sample_masked = f"{start_lang_tok} <mask:0> {end_lang_tok}"
+        else:
+            one_sample_ref = f"{start_lang_tok} {target} {end_lang_tok}"
+            if no_tokenize:
+                return one_sample, one_sample_ref
+            one_sample_ref_norm = self.tokenizer.normalizer.normalize_str(one_sample_ref)
+            one_sample_ref_norm = one_sample_ref_norm.replace(f"{start_lang_tok} ", '').replace(
+                f" {end_lang_tok}", '')
+            one_sample_masked = f"{start_lang_tok} <mask:0> {end_lang_tok}"
 
-            if self.source_goes_left(pair):
-                one_sample = f'{one_sample} {one_sample_masked}'
-            else:
-                one_sample = f'{one_sample_masked} {one_sample}'
-            target_tokenized = self.tokenizer.encode(one_sample_ref_norm)
+        if self.source_goes_left(pair):
+            one_sample = f'{one_sample} {one_sample_masked}'
+        else:
+            one_sample = f'{one_sample_masked} {one_sample}'
 
         source_tokenized = self.tokenizer.encode(self.tokenizer.normalizer.normalize_str(one_sample))
-
+        target_tokenized = self.tokenizer.encode(one_sample_ref_norm)
         if ids:
             source_tokenized = source_tokenized.ids
-            if also_target:
-                target_tokenized = target_tokenized.ids
+            target_tokenized = target_tokenized.ids
         else:
             source_tokenized = source_tokenized.tokens
-            if also_target:
-                target_tokenized = target_tokenized.tokens
-        if not also_target:
-            return source_tokenized
+            target_tokenized = target_tokenized.tokens
         return source_tokenized, target_tokenized
 
 
@@ -150,11 +142,8 @@ class DP:
             return tokenized_source
         return tokenized_source, len(tokenized_target)
 
-    def detokenize(self, one_sample, remove_mask=True, one_sample_is_token_ids=True):
+    def detokenize(self, one_sample, remove_mask=True):
         # We can't directly use decode(), need to remove some special tokens by hand (they can't be skipped as the others)
-        if not one_sample_is_token_ids:
-            assert isinstance(one_sample, list)
-            one_sample = list(map(self.tokenizer.token_to_id, one_sample))
         detok = self.tokenizer.decode(one_sample, skip_special_tokens=False)
         detok = detok.replace('<eol> ', '\n').replace('<eol>', '\n').replace('<tab> ', '\t').replace('<tab>', '\t')
         if remove_mask:
@@ -162,7 +151,7 @@ class DP:
             '<mask:0>', '')
         detok = detok.replace('<pad>', '').replace('<s>', '').replace('</s>', '')
         detok = re.sub('# (/\w+)*', '', detok)
-        detok = detok.replace('0x ', '0x').replace(' #', '')# .replace('return', 'return ').replace('return  ', 'return '); note: this commented out detokenization caused length to be incorrect in the Forklift eval
+        detok = detok.replace('0x ', '0x').replace(' #', '').replace('return', 'return ').replace('return  ', 'return ')
         detok = detok.replace('static', '').replace('inline', '')
         detok = re.sub('# (/\w+)*', '', detok)
         detok = detok.replace('__attribute__((used))', '')
@@ -206,7 +195,7 @@ class DP:
             full_key += '_fPIC'
         return full_key
 
-    def get_asm(self, key, row=None, asm_key='angha', compiler='gcc', fPIC=False, do_normalize_ir_structs=False):
+    def get_asm(self, key, row=None, asm_key='angha', compiler='gcc', fPIC=False):
         assert compiler in ['gcc', 'clang']
         if do_normalize_ir_structs:
             assert 'ir' in key
@@ -229,8 +218,6 @@ class DP:
                 except ValueError:
                     return ''
         res = row['asm']['code'][asm_idx]
-        if 'ir' in key and do_normalize_ir_structs:
-            res = normalize_structs(res)
         return res
 
 
