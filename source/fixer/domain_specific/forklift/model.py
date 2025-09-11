@@ -8,6 +8,7 @@ from .par_data import DP
 from typing import Optional
 import torch
 import time
+from huggingface_hub import hf_hub_download
 
 DIRECTION = 'clang_opt3_ir_optz-ir_optz'
 
@@ -30,13 +31,16 @@ class Config:
         return asdict(self)
 
 
-class LiftingModel:
+class Forklift:
     def __init__(self):
         s = time.time()
         self.config = Config(hf_model_path=MODELS[DIRECTION], pairs=[DIRECTION])
-        print(os.path.join(self.config.hf_model_path, 'tokenizer.json'))
         try:
-            tok = Tokenizer.from_file(os.path.join(self.config.hf_model_path, 'tokenizer.json'))
+            tok_file = hf_hub_download(
+                repo_id=self.config.hf_model_path,
+                filename="tokenizer.json"
+            )
+            tok = Tokenizer.from_file(tok_file)
         except:
             from huggingface_hub import HfFileSystem
             fs = HfFileSystem()
@@ -45,6 +49,11 @@ class LiftingModel:
         self.model = BartForConditionalGeneration.from_pretrained(self.config.hf_model_path).eval().to(self.device)
         self.dp = DP(tok)
         print("Forklift Initialization Time : ", time.time() - s)
+    
+    def postprocess(self, code):
+        code = code.replace("</ir>", "")
+        return code
+    
     
     def predict(self, asm: str, partial_ir: str,
                      pair: str = 'opt3_ir_optz-ir_optz',
@@ -67,5 +76,6 @@ class LiftingModel:
         output = output.view(self.config.nbest, -1).cpu()
         detokenized = []
         for i in range(self.config.nbest):
-            detokenized.append(self.dp.detokenize(output[i,:].tolist()))
+            code = self.dp.detokenize(output[i,:].tolist())
+            detokenized.append(self.postprocess(code))
         return detokenized
