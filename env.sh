@@ -1,3 +1,6 @@
-export PYTHONPATH=${pwd}/source/:$PYTHONPATH
+export PATH=$PWD/build:$PATH
+
+export PYTHONPATH=$PWD/python:$PYTHONPATH
+export PYTHONPATH=$PWD/build/:$PYTHONPATH
 
 
