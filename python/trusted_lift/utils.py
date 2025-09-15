@@ -8,6 +8,7 @@ import tempfile
 from glob import glob
 from dataclasses import dataclass
 from typing import Optional, List
+from lift_tools import LiftTools
 
 class Function:
     def __init__(self):
@@ -15,23 +16,6 @@ class Function:
        self.predicted = None
        self.ground_truth = None
        self.fpath = None
-
-def normalize_structs(llvm_ir):
-    if not llvm_ir:
-        return llvm_ir
-    struct_dict = {}
-    counter = 0
-    normalized_ir = ""
-    struct_pattern = re.compile(r"(%struct\.[a-zA-Z0-9_]+)")
-    for line in llvm_ir.split("\n"):
-        for match in struct_pattern.findall(line):
-            if match not in struct_dict:
-                struct_dict[match] = f"%struct.struct{counter}"
-                counter += 1
-        normalized_line = struct_pattern.sub(lambda m: struct_dict.get(m.group(1), m.group(1)), line)
-        normalized_ir += normalized_line + "\n"
-    return normalized_ir
-
 
 def get_func_name(ground_truth_ir: str) -> str:
   match = re.search(r'define\s+\S+\s+\S+\s+@(\w+)\s*\(', ground_truth_ir)
@@ -84,20 +68,14 @@ def dump_asm_pair(asm, asm_pred, pred_name = ".asm_pred.s"):
     with open(pred_name, "w") as f:
         f.write(asm_pred)
 
-def dump_ir_pair(asm, asm_pred, pred_name = ".pred_ir.ll"):
-    with open(".gt_ir.ll", "w") as f:
-        f.write(asm)
-    with open(pred_name, "w") as f:
-        f.write(asm_pred)
-
-def ir_to_asm(code: str, opt_level: int = 3):
+def ir_to_asm(code: str, opt_level: int = 0):
     with tempfile.NamedTemporaryFile(delete=False, suffix=".ll") as f:
         f.write(code.encode("utf-8"))
         ll_path = f.name
     asm_path = ll_path.replace(".ll", ".s")
     asm, error = None, None
     result = subprocess.run(
-        ["clang", "-fno-verbose-asm", "-S", "-O%d"%opt_level, ll_path, "-o", asm_path],
+        ["llc", "-asm-verbose=false", "-O%d"%opt_level, ll_path, "-o", asm_path],
         capture_output=True, text=True
     )
     if result.returncode != 0:
@@ -111,40 +89,12 @@ def ir_to_asm(code: str, opt_level: int = 3):
         os.remove(asm_path)
     return asm, error
 
-def c_to_asm(code: str, debug : bool = False, opt_level: int = 3):
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".c") as f:
-        f.write(code.encode("utf-8"))
-        c_path = f.name
-    asm_path = c_path.replace(".c", ".s")
-    asm, error = None, None
-    if not debug:
-        result = subprocess.run(
-            ["clang", "-fno-verbose-asm", "-S", "-O%d"%opt_level, c_path, "-o", asm_path],
-            capture_output=True, text=True
-        )
-    else:
-        result = subprocess.run(
-            ["clang", "-g", "-fno-verbose-asm", "-S", "-O%d"%opt_level, c_path, "-o", asm_path],
-            capture_output=True, text=True
-        )
 
-    if result.returncode != 0:
-        error = result.stderr.strip()
-    else:
-        with open(asm_path, "r") as f:
-            asm = f.read()
-    if os.path.exists(c_path):
-        os.remove(c_path)
-    if os.path.exists(asm_path):
-        os.remove(asm_path)
-    return asm, error
-
-def get_asm_with_lineinfo(code: str, opt_level: int = 3):
-    raw_asm, error = c_to_asm(code)
-    if error != None:
-        return raw_asm, error, []
-    asm_with_debug, _ = c_to_asm(code, True, opt_level)
-    lines = raw_asm.split("\n")
+def get_lineinfo(asm: str, code: str, opt_level: int = 3):
+    tool = LiftTools(code)
+    code_with_info = tool.gen_location()
+    asm_with_debug, _ = ir_to_asm(code_with_info, opt_level)
+    lines = asm.split("\n")
     lines_g = asm_with_debug.split("\n")
     line_info = []
     i, j = 0, 0
@@ -162,7 +112,7 @@ def get_asm_with_lineinfo(code: str, opt_level: int = 3):
         else:
             j = j_prev + 1
             line_info.append(None)
-    return raw_asm, error, line_info
+    return line_info
             
         
     
