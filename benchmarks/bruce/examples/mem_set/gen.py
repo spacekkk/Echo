@@ -1,0 +1,39 @@
+import sys
+import random
+def generate_example():
+    len = random.randint(1, 20)
+    c = random.randint(-100, 100)
+    array = [0] * len
+    targ_arr = [c] * len
+
+    return (array, c, targ_arr)
+
+
+def get_fname():
+	return "void mem_set(char *arr, char c, int n)"
+
+def randomfloatarray(len):
+    arr = []
+    for i in range(len):
+        arr.append(random.random() * 10.0)
+
+    return arr
+
+
+def randomintarray(len, min=0, max=10):
+    arr = []
+    for i in range(len):
+        arr.append(random.randint(min, max))
+
+    return arr
+
+
+def randomstring(length):
+    arr = []
+    for i in range(length):
+        arr.append(random_char())
+    return ''.join(arr)
+
+def random_char():
+    alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHJIKLMNOPQRSTUVWXYZ '
+    return alphabet[random.randint(0, len(alphabet) - 1)]

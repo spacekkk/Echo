@@ -1,5 +1,4 @@
 # Benchmark
-benchmarks
 tests
 # ---- C++ ----
 *.o
