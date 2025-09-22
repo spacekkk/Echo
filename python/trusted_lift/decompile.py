@@ -1,14 +1,17 @@
 import os
 import time
 import subprocess
-from utils import *
-from lifter.llm_lifter.llm import LLMLifter
-from fixer.fingerprints import *
+from trusted_lift.utils import *
+from trusted_lift.lifter.llm_lifter.llm import LLMLifter
+from trusted_lift.lifter.domain_specific.forklift.model import Forklift
+from trusted_lift.fixer.fingerprints import *
 
 
-class decompiler:
+class Decompiler:
     def __init__(self):
-        self.lifter = LLMLifter()
+        self.llm_lifter = LLMLifter()
+        self.forklift_model = Forklift()
+
         self.rounds = 5
     
     def find_best(self, asm: str, preds: list,
@@ -28,54 +31,37 @@ class decompiler:
         print(dists)
         print(best_dist)
         if best_dist < 1:
-            line_info = get_lineinfo(best_asm, best_pred)
+           #line_info = get_lineinfo(best_asm, best_pred)
+            line_info = []
             return best_asm, best_pred, best_dist, None, line_info
         else:
             return best_asm, best_pred, best_dist, error, []
 
     
-    def decompile(self, func):
-        asm = func.asm
+    def decompile(self, asm: str):
         all_dists = []
-        preds = self.lifter.lift(asm)
-        print("=====================")
+        preds = self.forklift_model.predict(asm, "")
         best_asm, best_pred, best_dist = None, None, 1
-        for r in range(self.rounds):
-            best_asm, best_pred, best_dist, error, line_info = self.find_best(asm, preds, best_asm, best_pred, best_dist)
-            all_dists.append(best_dist)
-            print(best_pred)
-            if best_dist == 0:
-                break
-            if error != None:
-                print(error)
-                preds = self.lifter.fix_syntax(asm, best_pred, error)
-            else:
-                preds = self.lifter.fix_semantic(best_asm, best_pred, best_dist)
-
-        all_dists += [0] * (self.rounds - len(all_dists))
+        best_asm, best_pred, best_dist, error, line_info = self.find_best(asm, preds, best_asm, best_pred, best_dist)
+        print(error)
+        print(best_pred)
         dump_asm_pair(asm, best_asm)
-        return best_dist
+        return best_pred, best_dist
+       #preds = self.lifter.lift(asm)
+       #print("=====================")
+       #best_asm, best_pred, best_dist = None, None, 1
+       #for r in range(self.rounds):
+       #    best_asm, best_pred, best_dist, error, line_info = self.find_best(asm, preds, best_asm, best_pred, best_dist)
+       #    all_dists.append(best_dist)
+       #    print(best_pred)
+       #    if best_dist == 0:
+       #        break
+       #    if error != None:
+       #        print(error)
+       #        preds = self.lifter.fix_syntax(asm, best_pred, error)
+       #    else:
+       #        preds = self.lifter.fix_semantic(best_asm, best_pred, best_dist)
 
-
-
-    
-if __name__ == "__main__":
-    dec = decompiler()
-    functions = get_functions("../../benchmarks/synthesis/data.json")
-    error_cnts = 0
-    results = {}
-    best_dists = []
-    for idx, func in enumerate(functions[1:2]):
-        dist = dec.decompile(func)
-        best_dists.append(dist)
-       #predicted, dists, error = dec.decompile(func)
-       #if error:
-       #    error_cnts += 1
-       #    results[func.fpath] = None
-       #else:
-       #    results[func.fpath] = (predicted, dists)
-        
-    print(best_dists)
-    with open("results.json", "w", encoding="utf-8") as f:
-        json.dump(best_dists, f, ensure_ascii=False, indent=2)
+       #all_dists += [0] * (self.rounds - len(all_dists))
+       #return best_pred, all_dists
     
