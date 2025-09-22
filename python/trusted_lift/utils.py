@@ -68,14 +68,20 @@ def dump_asm_pair(asm, asm_pred, pred_name = ".asm_pred.s"):
     with open(pred_name, "w") as f:
         f.write(asm_pred)
 
-def ir_to_asm(code: str, opt_level: int = 0):
+def ir_to_asm(code: str, opt_level: int = 3):
     with tempfile.NamedTemporaryFile(delete=False, suffix=".ll") as f:
         f.write(code.encode("utf-8"))
         ll_path = f.name
     asm_path = ll_path.replace(".ll", ".s")
     asm, error = None, None
+    # Starting from o3
+  # result = subprocess.run(
+  #     ["llc", "-asm-verbose=false", "-O%d"%opt_level, ll_path, "-o", asm_path],
+  #     capture_output=True, text=True
+  # )
+    # Starting from oz
     result = subprocess.run(
-        ["llc", "-asm-verbose=false", "-O%d"%opt_level, ll_path, "-o", asm_path],
+        ["clang", "-fno-verbose-asm", "-S", "-O%d"%opt_level, ll_path, "-o", asm_path],
         capture_output=True, text=True
     )
     if result.returncode != 0:
