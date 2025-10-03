@@ -1,28 +1,18 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 
 EXAMPLES_DIR="examples"
 
 for dir in "$EXAMPLES_DIR"/*/; do
-    # Get the task name from the folder name
-    task_name=$(basename "$dir")
-    ref_file="$dir/ref.c"
+    task_name="$(basename "$dir")"
 
-    if [[ -f "$ref_file" ]]; then
-        echo "Compiling task: $task_name"
+    c_file="$dir"/ref.c
+    b_file="$dir"/ref.bin
+   #s_file="$dir"/ref.s
 
-        # Compile to LLVM IR with -Oz
-        clang -Oz -emit-llvm -S "$ref_file" -o "$dir/ir.ll"
-        # Remove lines containing 'attributes #'
-        sed -i '/attributes #[0-9]\+/d' "$dir/ir.ll"
+    echo "Cleaning $task_name (keeping only .c files)..."
+    find "$dir" -maxdepth 1 -type f ! -name 'ref.c' -delete
 
-      # # Compile to asm.s with -O3
-      # clang -O3 -fno-verbose-asm -S "$ref_file" -o "$dir/asm.s"
-        # Compile to asm.s with -O3
-        clang -O3 -fno-verbose-asm -S "$dir/ir.ll" -o "$dir/asm.s"
-
-    else
-        echo "Skipping $task_name: no ref.c found"
-    fi
+    clang -O3 -c "$c_file" -o "$b_file"
+   #objdump -d --no-show-raw-insn "$b_file" > "$s_file"
 done
-
