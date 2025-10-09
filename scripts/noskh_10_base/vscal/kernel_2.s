@@ -1,0 +1,186 @@
+vscal:
+	.cfi_startproc
+	pushq	%rbx
+	testl	%edx, %edx
+	jle	 .L0
+	movl	%edx, %r8d
+	andl	$-8, %r8d
+	je	 .L1
+	movl	%r8d, %eax
+	movd	%esi, %xmm0
+	pshufd	$0, %xmm0, %xmm0
+	addq	$-1, %rax
+	movq	%rax, %r9
+	shrq	$3, %r9
+	addq	$1, %r9
+	pshufd	$245, %xmm0, %xmm1
+	cmpq	$7, %rax
+	jne	 .L2
+	xorl	%ecx, %ecx
+	jmp	 .L3
+.L2:
+	movq	%r9, %rax
+	andq	$-2, %rax
+	xorl	%ecx, %ecx
+	nopl	(%rax)
+.L4:
+	movdqu	(%rdi,%rcx,4), %xmm3
+	movdqu	16(%rdi,%rcx,4), %xmm4
+	movdqu	32(%rdi,%rcx,4), %xmm5
+	movdqu	48(%rdi,%rcx,4), %xmm2
+	pshufd	$245, %xmm3, %xmm6
+	pmuludq	%xmm0, %xmm3
+	pshufd	$232, %xmm3, %xmm3
+	pmuludq	%xmm1, %xmm6
+	pshufd	$232, %xmm6, %xmm6
+	punpckldq	%xmm6, %xmm3
+	movdqu	%xmm3, (%rdi,%rcx,4)
+	pshufd	$245, %xmm4, %xmm3
+	pmuludq	%xmm0, %xmm4
+	pshufd	$232, %xmm4, %xmm4
+	pmuludq	%xmm1, %xmm3
+	pshufd	$232, %xmm3, %xmm3
+	punpckldq	%xmm3, %xmm4
+	movdqu	%xmm4, 16(%rdi,%rcx,4)
+	pshufd	$245, %xmm5, %xmm3
+	pmuludq	%xmm0, %xmm5
+	pshufd	$232, %xmm5, %xmm4
+	pmuludq	%xmm1, %xmm3
+	pshufd	$232, %xmm3, %xmm3
+	punpckldq	%xmm3, %xmm4
+	movdqu	%xmm4, 32(%rdi,%rcx,4)
+	pshufd	$245, %xmm2, %xmm3
+	pmuludq	%xmm0, %xmm2
+	pshufd	$232, %xmm2, %xmm2
+	pmuludq	%xmm1, %xmm3
+	pshufd	$232, %xmm3, %xmm3
+	punpckldq	%xmm3, %xmm2
+	movdqu	%xmm2, 48(%rdi,%rcx,4)
+	addq	$16, %rcx
+	addq	$-2, %rax
+	jne	 .L4
+.L3:
+	testb	$1, %r9b
+	je	 .L1
+	leaq	(,%rcx,4), %rax
+	movdqu	(%rdi,%rcx,4), %xmm2
+	pshufd	$245, %xmm2, %xmm3
+	pmuludq	%xmm0, %xmm2
+	pshufd	$232, %xmm2, %xmm2
+	pmuludq	%xmm1, %xmm3
+	pshufd	$232, %xmm3, %xmm3
+	punpckldq	%xmm3, %xmm2
+	movdqu	%xmm2, (%rdi,%rcx,4)
+	orq	$16, %rax
+	movdqu	(%rdi,%rax), %xmm2
+	pmuludq	%xmm2, %xmm0
+	pshufd	$232, %xmm0, %xmm0
+	pshufd	$245, %xmm2, %xmm2
+	pmuludq	%xmm1, %xmm2
+	pshufd	$232, %xmm2, %xmm1
+	punpckldq	%xmm1, %xmm0
+	movdqu	%xmm0, (%rdi,%rax)
+.L1:
+	cmpl	%edx, %r8d
+	jge	 .L0
+	movslq	%r8d, %rax
+	movslq	%edx, %r11
+	movq	%r11, %r9
+	subq	%rax, %r9
+	cmpq	$8, %r9
+	jb	 .L5
+	movq	%r9, %r8
+	andq	$-8, %r8
+	movd	%esi, %xmm0
+	pshufd	$0, %xmm0, %xmm0
+	leaq	-8(%r8), %rcx
+	movq	%rcx, %r10
+	shrq	$3, %r10
+	addq	$1, %r10
+	pshufd	$245, %xmm0, %xmm1
+	testq	%rcx, %rcx
+	je	 .L6
+	movq	%r10, %rcx
+	andq	$-2, %rcx
+	leaq	(%rdi,%rax,4), %rbx
+	addq	$48, %rbx
+	xorl	%edx, %edx
+nopw	%cs:(%rax,%rax)
+	nopl	(%rax,%rax)
+.L7:
+	movdqu	-48(%rbx,%rdx,4), %xmm3
+	movdqu	-32(%rbx,%rdx,4), %xmm4
+	movdqu	-16(%rbx,%rdx,4), %xmm5
+	movdqu	(%rbx,%rdx,4), %xmm2
+	pshufd	$245, %xmm3, %xmm6
+	pmuludq	%xmm0, %xmm3
+	pshufd	$232, %xmm3, %xmm3
+	pmuludq	%xmm1, %xmm6
+	pshufd	$232, %xmm6, %xmm6
+	punpckldq	%xmm6, %xmm3
+	pshufd	$245, %xmm4, %xmm6
+	pmuludq	%xmm0, %xmm4
+	pshufd	$232, %xmm4, %xmm4
+	pmuludq	%xmm1, %xmm6
+	pshufd	$232, %xmm6, %xmm6
+	punpckldq	%xmm6, %xmm4
+	movdqu	%xmm3, -48(%rbx,%rdx,4)
+	movdqu	%xmm4, -32(%rbx,%rdx,4)
+	pshufd	$245, %xmm5, %xmm3
+	pmuludq	%xmm0, %xmm5
+	pshufd	$232, %xmm5, %xmm4
+	pmuludq	%xmm1, %xmm3
+	pshufd	$232, %xmm3, %xmm3
+	punpckldq	%xmm3, %xmm4
+	pshufd	$245, %xmm2, %xmm3
+	pmuludq	%xmm0, %xmm2
+	pshufd	$232, %xmm2, %xmm2
+	pmuludq	%xmm1, %xmm3
+	pshufd	$232, %xmm3, %xmm3
+	punpckldq	%xmm3, %xmm2
+	movdqu	%xmm4, -16(%rbx,%rdx,4)
+	movdqu	%xmm2, (%rbx,%rdx,4)
+	addq	$16, %rdx
+	addq	$-2, %rcx
+	jne	 .L7
+	testb	$1, %r10b
+	je	 .L8
+.L9:
+	addq	%rax, %rdx
+	movdqu	(%rdi,%rdx,4), %xmm2
+	movdqu	16(%rdi,%rdx,4), %xmm3
+	pshufd	$245, %xmm2, %xmm4
+	pmuludq	%xmm0, %xmm2
+	pshufd	$232, %xmm2, %xmm2
+	pmuludq	%xmm1, %xmm4
+	pshufd	$232, %xmm4, %xmm4
+	punpckldq	%xmm4, %xmm2
+	pmuludq	%xmm3, %xmm0
+	pshufd	$232, %xmm0, %xmm0
+	pshufd	$245, %xmm3, %xmm3
+	pmuludq	%xmm1, %xmm3
+	pshufd	$232, %xmm3, %xmm1
+	punpckldq	%xmm1, %xmm0
+	movdqu	%xmm2, (%rdi,%rdx,4)
+	movdqu	%xmm0, 16(%rdi,%rdx,4)
+.L8:
+	cmpq	%r8, %r9
+	je	 .L0
+	addq	%r8, %rax
+nopw	%cs:(%rax,%rax)
+	nop
+.L5:
+	movl	(%rdi,%rax,4), %ecx
+	imull	%esi, %ecx
+	movl	%ecx, (%rdi,%rax,4)
+	addq	$1, %rax
+	cmpq	%rax, %r11
+	jne	 .L5
+.L0:
+	popq	%rbx
+	retq
+.L6:
+	xorl	%edx, %edx
+	testb	$1, %r10b
+	jne	 .L9
+	jmp	 .L8

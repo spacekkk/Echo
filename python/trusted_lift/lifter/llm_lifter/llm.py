@@ -3,7 +3,6 @@ import re
 import time
 from tqdm import tqdm
 import multiprocessing as mp
-from .prompts import *
 from .chatbot import *
 
 def analyze(text, language='json'):
@@ -18,12 +17,12 @@ def analyze(text, language='json'):
 def chat(prompt):
     chatbot = ChatBot(model = "gpt-4o")
     response = chatbot.answer(prompt)
-    code = analyze(response, "llvm")
+    code = analyze(response, "c")
     return code
 
 
 class LLMLifter:
-    def __init__(self,  n_parallel: int = 5):
+    def __init__(self,  n_parallel: int = 2):
         assert n_parallel <= 10
         self.n_parallel = n_parallel
     
@@ -48,17 +47,27 @@ class LLMLifter:
         print("LLM responsed time ", time.time() - s)
         return codes
     
-    def lift(self, asm: str):
-        prompt = lift_prompt(asm)
-        prompts = [prompt] * self.n_parallel
-        return self.call_llm(prompts)
-    
-    def fix_syntax(self, gt_asm: str, pred_code: str, error: str):
-        prompt = fix_syntax_prompt(gt_asm, pred_code, error)
+    def predict(self, asm: str, error: str = None, prev_best = None):
+        prompt = self.gen_prompt(asm, [prev_best, error])
         prompts = [prompt] * self.n_parallel
         return self.call_llm(prompts)
 
-    def fix_semantic(self, gt_asm: str, pred_asm:str, pred_code: str):
-        prompt = fix_semantic_prompt(self.asm, pred_asm, pred_code)
-        prompts = [prompt] * self.n_parallel
-        return self.call_llm(prompts)
+    def gen_prompt(self, asm, skh, error_info):
+        prompt =f"""Here is a disasembled assembly, what is the source C code?\n {asm}"""
+        if error_info != None:
+            code, error = error_info
+            prompt += f"""
+Your previous code is as follows:
+{code}
+The code has the following compilation error:
+{error}
+            """
+    
+        prompt += f"""
+Return the output C program in the following format:
+```c
+(Your code here)
+```
+Remember to include headers.
+        """
+        return prompt

@@ -1,0 +1,3 @@
+void str_cpy(char *dest, const char *src) {
+    while ((*dest++ = *src++));
+}

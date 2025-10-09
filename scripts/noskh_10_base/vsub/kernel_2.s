@@ -1,0 +1,167 @@
+vsub:
+	.cfi_startproc
+	pushq	%r15
+	pushq	%r14
+	pushq	%r12
+	pushq	%rbx
+	testl	%ecx, %ecx
+	jle	 .L0
+	movl	%ecx, %eax
+	andl	$-4, %eax
+	je	 .L1
+	movl	%eax, %r8d
+	xorl	%eax, %eax
+	nopl	(%rax,%rax)
+.L2:
+	movl	(%rdi,%rax,4), %ebx
+	subl	(%rsi,%rax,4), %ebx
+	movl	%ebx, (%rdx,%rax,4)
+	movl	4(%rdi,%rax,4), %ebx
+	subl	4(%rsi,%rax,4), %ebx
+	movl	%ebx, 4(%rdx,%rax,4)
+	movl	8(%rdi,%rax,4), %ebx
+	subl	8(%rsi,%rax,4), %ebx
+	movl	%ebx, 8(%rdx,%rax,4)
+	movl	12(%rdi,%rax,4), %ebx
+	subl	12(%rsi,%rax,4), %ebx
+	movl	%ebx, 12(%rdx,%rax,4)
+	addq	$4, %rax
+	cmpq	%r8, %rax
+	jb	 .L2
+	cmpl	%ecx, %eax
+	jl	 .L3
+	jmp	 .L0
+.L1:
+	xorl	%eax, %eax
+	cmpl	%ecx, %eax
+	jge	 .L0
+.L3:
+	movl	%eax, %eax
+	movl	%ecx, %r10d
+	movq	%r10, %r8
+	subq	%rax, %r8
+	cmpq	$8, %r8
+	jae	 .L4
+.L8:
+	movl	%r10d, %ebx
+	subl	%eax, %ebx
+	movq	%rax, %r8
+	notq	%r8
+	addq	%r10, %r8
+	andq	$3, %rbx
+	je	 .L5
+	nop
+.L6:
+	movl	(%rdi,%rax,4), %ecx
+	subl	(%rsi,%rax,4), %ecx
+	movl	%ecx, (%rdx,%rax,4)
+	addq	$1, %rax
+	addq	$-1, %rbx
+	jne	 .L6
+.L5:
+	cmpq	$3, %r8
+	jb	 .L0
+	nopl	(%rax)
+.L7:
+	movl	(%rdi,%rax,4), %ecx
+	subl	(%rsi,%rax,4), %ecx
+	movl	%ecx, (%rdx,%rax,4)
+	movl	4(%rdi,%rax,4), %ecx
+	subl	4(%rsi,%rax,4), %ecx
+	movl	%ecx, 4(%rdx,%rax,4)
+	movl	8(%rdi,%rax,4), %ecx
+	subl	8(%rsi,%rax,4), %ecx
+	movl	%ecx, 8(%rdx,%rax,4)
+	movl	12(%rdi,%rax,4), %ecx
+	subl	12(%rsi,%rax,4), %ecx
+	movl	%ecx, 12(%rdx,%rax,4)
+	addq	$4, %rax
+	cmpq	%rax, %r10
+	jne	 .L7
+	jmp	 .L0
+.L4:
+	leaq	(%rdx,%rax,4), %rcx
+	leaq	(%rdx,%r10,4), %rbx
+	leaq	(%rdi,%rax,4), %r9
+	leaq	(%rdi,%r10,4), %r11
+	leaq	(%rsi,%rax,4), %r14
+	leaq	(%rsi,%r10,4), %r15
+	cmpq	%r11, %rcx
+	setb	%r11b
+	cmpq	%rbx, %r9
+	setb	%r9b
+	cmpq	%r15, %rcx
+	setb	%cl
+	cmpq	%rbx, %r14
+	setb	%bl
+	testb	%r9b, %r11b
+	jne	 .L8
+	andb	%bl, %cl
+	jne	 .L8
+	movq	%r8, %r9
+	andq	$-8, %r9
+	leaq	-8(%r9), %rcx
+	movq	%rcx, %r11
+	shrq	$3, %r11
+	addq	$1, %r11
+	testq	%rcx, %rcx
+	je	 .L9
+	movq	%r11, %rbx
+	andq	$-2, %rbx
+	leaq	(%rdx,%rax,4), %r14
+	addq	$48, %r14
+	leaq	(%rsi,%rax,4), %r15
+	addq	$48, %r15
+	leaq	(%rdi,%rax,4), %r12
+	addq	$48, %r12
+	xorl	%ecx, %ecx
+	nop
+.L10:
+	movdqu	-48(%r12,%rcx,4), %xmm0
+	movdqu	-32(%r12,%rcx,4), %xmm1
+	movdqu	-48(%r15,%rcx,4), %xmm2
+	psubd	%xmm2, %xmm0
+	movdqu	-32(%r15,%rcx,4), %xmm2
+	psubd	%xmm2, %xmm1
+	movdqu	%xmm0, -48(%r14,%rcx,4)
+	movdqu	%xmm1, -32(%r14,%rcx,4)
+	movdqu	-16(%r12,%rcx,4), %xmm0
+	movdqu	(%r12,%rcx,4), %xmm1
+	movdqu	-16(%r15,%rcx,4), %xmm2
+	psubd	%xmm2, %xmm0
+	movdqu	(%r15,%rcx,4), %xmm2
+	psubd	%xmm2, %xmm1
+	movdqu	%xmm0, -16(%r14,%rcx,4)
+	movdqu	%xmm1, (%r14,%rcx,4)
+	addq	$16, %rcx
+	addq	$-2, %rbx
+	jne	 .L10
+	testb	$1, %r11b
+	je	 .L11
+.L13:
+	addq	%rax, %rcx
+	movdqu	(%rdi,%rcx,4), %xmm0
+	movdqu	16(%rdi,%rcx,4), %xmm1
+	movdqu	(%rsi,%rcx,4), %xmm2
+	psubd	%xmm2, %xmm0
+	movdqu	16(%rsi,%rcx,4), %xmm2
+	psubd	%xmm2, %xmm1
+	movdqu	%xmm0, (%rdx,%rcx,4)
+	movdqu	%xmm1, 16(%rdx,%rcx,4)
+.L11:
+	cmpq	%r9, %r8
+	jne	 .L12
+.L0:
+	popq	%rbx
+	popq	%r12
+	popq	%r14
+	popq	%r15
+	retq
+.L12:
+	addq	%r9, %rax
+	jmp	 .L8
+.L9:
+	xorl	%ecx, %ecx
+	testb	$1, %r11b
+	jne	 .L13
+	jmp	 .L11

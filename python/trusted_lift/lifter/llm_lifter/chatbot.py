@@ -23,6 +23,7 @@ class ChatBot():
     def answer(self, content):
         message = {"role": "user", "content": content}
         response = self.raw_query(openai, [message], model=self.model)
+        print(response)
         if response:
             msg = response.choices[0].message
             response_message = msg.content or getattr(msg, "reasoning_content", "")

@@ -1,0 +1,19 @@
+mem_cmp:
+	.cfi_startproc
+	testl	%edx, %edx
+	jle	 .L0
+	movl	%edx, %r8d
+	xorl	%edx, %edx
+	nopl	(%rax)
+.L2:
+	movzbl	(%rdi,%rdx), %eax
+	movzbl	(%rsi,%rdx), %ecx
+	subl	%ecx, %eax
+	jne	 .L1
+	addq	$1, %rdx
+	cmpq	%rdx, %r8
+	jne	 .L2
+.L0:
+	xorl	%eax, %eax
+.L1:
+	retq
