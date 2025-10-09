@@ -18,9 +18,6 @@ MODELS = {'clang_opt3_ir_optz-ir_optz': 'jordiae/clang_opt3_ir_optz-ir_optz-2024
 class Config:
     hf_model_path: str
     pairs: List[str]
-    beam: int = 10
-    nbest: int = 5
-    early_stopping: bool = True
     length_penalty: float = 1.0
     min_length: int = 1
     max_new_tokens: int = 2048
@@ -30,9 +27,9 @@ class Config:
 
 
 class Forklift:
-    def __init__(self, beam: int = 16, n_best: int = 10):
+    def __init__(self):
         s = time.time()
-        self.config = Config(hf_model_path=MODELS[DIRECTION], beam=beam, nbest=n_best, pairs=[DIRECTION])
+        self.config = Config(hf_model_path=MODELS[DIRECTION], pairs=[DIRECTION])
         try:
             tok_file = hf_hub_download(
                 repo_id=self.config.hf_model_path,
@@ -54,37 +51,31 @@ class Forklift:
     
     
     def predict(self, asm: str, partial_ir: str,
-                     pair: str = 'opt3_ir_optz-ir_optz'):
+                     pair: str = 'opt3_ir_optz-ir_optz', ntimes = 10):
         tokenized_source, tokenized_target = self.dp.tokenize(asm, partial_ir, pair, ids=True)
         seq_len = self.model.config.max_position_embeddings
         tokenized_source = torch.LongTensor(tokenized_source).to(self.device)[:seq_len].unsqueeze(0)
         tokenized_target = torch.LongTensor(tokenized_target).to(self.device)[:seq_len].unsqueeze(0)
         s = time.time()
-      # output = self.model.generate(tokenized_source,
-      #                             decoder_input_ids= tokenized_target,
-      #                             max_new_tokens=self.config.max_new_tokens,
-      #                             num_beams=self.config.beam, num_return_sequences=self.config.nbest,
-      #                             early_stopping=self.config.early_stopping,
-      #                             length_penalty=self.config.length_penalty, min_length=self.config.min_length,
-      #                             )
         output = self.model.generate(
                                     tokenized_source,
                                     decoder_input_ids=tokenized_target,
                                     max_new_tokens=self.config.max_new_tokens,
+                                    # Do sampling instead of beam search
                                     do_sample=True,
+                                    num_beams=1,
                                     top_p=0.9,
                                     top_k=50,
                                     temperature=1,
-                                    num_return_sequences = self.config.nbest,
-                                    num_beams=1,
+                                    num_return_sequences = ntimes,
                                     length_penalty=self.config.length_penalty,
                                     min_length=self.config.min_length,
                                 )
         e = time.time()
         print("time ", e - s)
-        output = output.view(self.config.nbest, -1).cpu()
+        output = output.view(ntimes, -1).cpu()
         detokenized = []
-        for i in range(self.config.nbest):
+        for i in range(ntimes):
             code = self.dp.detokenize(output[i,:].tolist())
             detokenized.append(self.postprocess(code))
         return detokenized

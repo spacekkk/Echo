@@ -1,67 +1,94 @@
 import os
 import time
 import subprocess
+import tempfile
+import shutil
+
+from trusted_lift.disassembler import DisAssembler
+from trusted_lift.compiler import Compiler
 from trusted_lift.utils import *
 from trusted_lift.lifter.llm_lifter.llm import LLMLifter
-from trusted_lift.lifter.domain_specific.forklift.model import Forklift
+from trusted_lift.lifter.domain_specific.slade.model import SladeModel
 from trusted_lift.fixer.fingerprints import *
+from trusted_lift.metric import edit_dist
+from trusted_lift.fixer.cfg_rewrites import CFGRewriter
 
 
 class Decompiler:
     def __init__(self):
-        self.llm_lifter = LLMLifter()
-        self.forklift_model = Forklift()
+        self.disassembler = DisAssembler()
+        self.compiler = Compiler()
 
-        self.rounds = 5
+        self.llm_lifter = LLMLifter()
+     #  self.domain_specific_lm = SladeModel()
+
+        self.cfg_rewriter = CFGRewriter()
+
+        self.rounds = 4
+
+        self.best_pred = None
+        self.best_asm = None
+        self.best_dist = 1
     
-    def find_best(self, asm: str, preds: list,
-                 best_asm:str, best_pred:str,  best_dist: float):
+    def get_asm(self, pred: str, idx: int):
+        path = os.path.join(self.folder, "kernel_%d.c"%idx)
+        with open(path, "w") as f:
+            f.write(pred)
+        error = self.compiler.apply(path)
+        if error:
+            return None, error
+        self.disassembler.apply(self.compiler.bin_path)
+        return self.disassembler.asm, None
+
+    
+    def find_best(self, preds: list):
         dists = []
         for idx, pred in enumerate(preds):
-            asm_pred, error = ir_to_asm(pred)
+            asm_pred, error = self.get_asm(pred, idx)
             if not error:
-                dist = edit_dist(asm, asm_pred)
-                if dist < best_dist:
-                    best_dist = dist
-                    best_asm = asm_pred
-                    best_pred = pred
+                dist = edit_dist(self.asm, asm_pred)
+                if dist < self.best_dist:
+                    self.best_dist = dist
+                    self.best_asm = asm_pred
+                    self.best_pred = pred
             else:
                 dist = 1
             dists.append(dist)
         print(dists)
-        print(best_dist)
-        if best_dist < 1:
-           #line_info = get_lineinfo(best_asm, best_pred)
-            line_info = []
-            return best_asm, best_pred, best_dist, None, line_info
-        else:
-            return best_asm, best_pred, best_dist, error, []
+        print(self.best_dist)
+    
+    def set_task(self, task_name: str, bin_fpath: str):
+        self.folder = ".tmp/%s"%task_name
+        os.makedirs(self.folder, exist_ok=True)
+        bin_path = os.path.join(self.folder, "kernel.o")
+        shutil.copy(bin_fpath, bin_path)
+        self.disassembler.apply(bin_path)
+        self.asm = self.disassembler.asm
 
     
-    def decompile(self, asm: str):
+    def apply(self):
         all_dists = []
-        preds = self.forklift_model.predict(asm, "")
-        best_asm, best_pred, best_dist = None, None, 1
-        best_asm, best_pred, best_dist, error, line_info = self.find_best(asm, preds, best_asm, best_pred, best_dist)
-        print(error)
-        print(best_pred)
-        dump_asm_pair(asm, best_asm)
-        return best_pred, best_dist
-       #preds = self.lifter.lift(asm)
-       #print("=====================")
-       #best_asm, best_pred, best_dist = None, None, 1
-       #for r in range(self.rounds):
-       #    best_asm, best_pred, best_dist, error, line_info = self.find_best(asm, preds, best_asm, best_pred, best_dist)
-       #    all_dists.append(best_dist)
-       #    print(best_pred)
-       #    if best_dist == 0:
-       #        break
-       #    if error != None:
-       #        print(error)
-       #        preds = self.lifter.fix_syntax(asm, best_pred, error)
-       #    else:
-       #        preds = self.lifter.fix_semantic(best_asm, best_pred, best_dist)
+        error = None
+        for r in range(self.rounds):
+            preds = self.llm_lifter.predict(self.asm, error, self.best_pred)
+            self.find_best(preds)
+            if self.best_dist == 0:
+                break
+        return self.best_dist
+    
+    def fix(self, log_path: str):
+        # Read LLM generated files
+        preds = []
+        for i in range(10):
+            with open(os.path.join(log_path, "kernel_%d.c"%i), "r") as f:
+                preds.append(f.read())
+        self.find_best(preds)
+        self.cfg_rewriter.parse(self.best_pred)
+        new_pred = self.cfg_rewriter.remove_early_exit_if()
+        if new_pred:
+            print(new_pred)
+            self.find_best([new_pred])
 
-       #all_dists += [0] * (self.rounds - len(all_dists))
-       #return best_pred, all_dists
+
+
     

@@ -10,9 +10,16 @@ for dir in "$EXAMPLES_DIR"/*/; do
     b_file="$dir"/ref.bin
    #s_file="$dir"/ref.s
 
+    echo "================================================"
     echo "Cleaning $task_name (keeping only .c files)..."
     find "$dir" -maxdepth 1 -type f ! -name 'ref.c' -delete
 
     clang -O3 -c "$c_file" -o "$b_file"
+
+    # Real disassembly
    #objdump -d --no-show-raw-insn "$b_file" > "$s_file"
+    
+   # Ideal but not practical assembly
+   #s_file="$dir"/ref.s
+   #clang -O3 -S "$c_file" -o "$s_file"
 done
