@@ -2,9 +2,8 @@ import re
 import os
 import openai
 from typing import List, Dict
-openai.base_url = 'https://aigc.x-see.cn/v1/'
+#openai.base_url = 'https://aigc.x-see.cn/v1/'
 openai.api_key = os.getenv("OPENAI_API_KEY")
-#openai.org_id = os.getenv("OPENAI_ORG_ID")
 
 class ChatBot():
     def __init__(self, model="gpt-4o", timeout=60):
@@ -23,7 +22,6 @@ class ChatBot():
     def answer(self, content):
         message = {"role": "user", "content": content}
         response = self.raw_query(openai, [message], model=self.model)
-        print(response)
         if response:
             msg = response.choices[0].message
             response_message = msg.content or getattr(msg, "reasoning_content", "")
