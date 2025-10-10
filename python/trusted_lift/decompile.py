@@ -24,7 +24,7 @@ class Decompiler:
 
         self.cfg_rewriter = CFGRewriter()
 
-        self.rounds = 4
+        self.rounds = 1
 
         self.best_pred = None
         self.best_asm = None
@@ -54,8 +54,11 @@ class Decompiler:
             else:
                 dist = 1
             dists.append(dist)
-        print(dists)
-        print(self.best_dist)
+        print("Edit distances   : ", dists)
+        print("Current best     : ", self.best_dist)
+        if self.best_pred == None:
+            return pred, error 
+        return self.best_pred, None
     
     def set_task(self, task_name: str, bin_fpath: str):
         self.folder = ".tmp/%s"%task_name
@@ -64,17 +67,27 @@ class Decompiler:
         shutil.copy(bin_fpath, bin_path)
         self.disassembler.apply(bin_path)
         self.asm = self.disassembler.asm
+        print("=================================")
+        print("Task name            :", task_name)
+        print("Binary               :", bin_fpath)
+        print("Log dir              :", self.folder)
 
     
     def apply(self):
         all_dists = []
         error = None
         for r in range(self.rounds):
+            # Predict and fix
             preds = self.llm_lifter.predict(self.asm, error, self.best_pred)
-            self.find_best(preds)
+            best_pred, error = self.find_best(preds)
+            # Completed, early stop
             if self.best_dist == 0:
                 break
-        return self.best_dist
+
+        # Invalid program
+        if self.best_dist == 1:
+            best_pred = None
+        return best_pred, self.best_dist
     
     def fix(self, log_path: str):
         # Read LLM generated files

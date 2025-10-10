@@ -22,7 +22,7 @@ def chat(prompt):
 
 
 class LLMLifter:
-    def __init__(self,  n_parallel: int = 2):
+    def __init__(self,  n_parallel: int = 5):
         assert n_parallel <= 10
         self.n_parallel = n_parallel
     
@@ -52,7 +52,7 @@ class LLMLifter:
         prompts = [prompt] * self.n_parallel
         return self.call_llm(prompts)
 
-    def gen_prompt(self, asm, skh, error_info):
+    def gen_prompt(self, asm, error_info):
         prompt =f"""Here is a disasembled assembly, what is the source C code?\n {asm}"""
         if error_info != None:
             code, error = error_info

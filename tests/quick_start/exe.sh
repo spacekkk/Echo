@@ -1,3 +1,3 @@
-clang -O3 *.c kernel_gt.ll
+clang -O3 main.c res.c
 ./a.out
 rm a.out
