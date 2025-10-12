@@ -1,5 +1,6 @@
 import os
 import csv
+from tqdm import tqdm
 from trusted_lift.decompile import Decompiler
 
 def lift(name, bin_path):
@@ -10,6 +11,16 @@ def fix(name, bin_path, log_path):
     decompiler = Decompiler()
     decompiler.set_task(name, bin_path)
     return decompiler.fix(os.path.join(log_path, name))
+
+def gen_pseudo():
+    root = os.path.realpath("../../benchmarks/bruce/examples")
+    tasks = [d for d in os.listdir(root)
+             if os.path.isdir(os.path.join(root, d))]
+    for name in tqdm(tasks):
+        task_dir = os.path.join(root, name)
+        bin_path = os.path.join(task_dir, "ref.o")
+        print("Running ghidra for ", bin_path)
+        os.system("python3 ../../scripts/run_ghidra.py --bin " + bin_path)
 
 
 def main():
@@ -22,7 +33,7 @@ def main():
     results = []
     for name in tasks:
         task_dir = os.path.join(root, name)
-        bin_path = os.path.join(task_dir, "ref.bin")
+        bin_path = os.path.join(task_dir, "ref.o")
         print(f"\nRunning task: {name}")
        #result = lift(name, bin_path)
         result = fix(name, bin_path, "llm_res")
@@ -46,4 +57,5 @@ def main():
 
 
 if __name__ == "__main__":
+  # gen_pseudo()
     main()

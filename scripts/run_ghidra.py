@@ -7,14 +7,14 @@ from tqdm import tqdm,trange
 
 class Ghidra:
     def __init__(self):
-        self.timeout_duration = 10
+        self.timeout_duration = 60
         script_path = os.path.abspath(__file__)
         script_dir = os.path.dirname(script_path)
         self.ghidra_path = os.path.join(script_dir, "../thirdparty/ghidra_11.4.2_PUBLIC/support/analyzeHeadless")
         self.postscript = os.path.join(script_dir, "ghidra_helper.py")
-        self.output_path = "out.c"
     
     def gen_pseudo(self, bin_path: str):
+        self.output_path = bin_path.replace(".o", ".p")
         tmp_dir = tempfile.TemporaryDirectory() 
         command = [
             self.ghidra_path,
