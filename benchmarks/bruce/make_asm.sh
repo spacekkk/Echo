@@ -7,7 +7,7 @@ for dir in "$EXAMPLES_DIR"/*/; do
     task_name="$(basename "$dir")"
 
     c_file="$dir"/ref.c
-    b_file="$dir"/ref.bin
+    b_file="$dir"/ref.o
    #s_file="$dir"/ref.s
 
     echo "================================================"
