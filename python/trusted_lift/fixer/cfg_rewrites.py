@@ -77,7 +77,7 @@ class CFGRewriter:
                         prefix = "else "
                     else:
                         prefix = ""
-                        self.record("else ")
+                        self.record("else ", stmts[1])
                         self.indent += 1
                 self.visit(stmts[1], prefix)
                 self.indent -= 1
