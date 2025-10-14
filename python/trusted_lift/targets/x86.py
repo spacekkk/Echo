@@ -37,3 +37,37 @@ class X86Model:
             gpr8_low, gpr8_high, gpr16, gpr32, gpr64,
             mmx_regs, xmm_regs, ymm_regs, zmm_regs,
         ]
+
+        self.jump_instructions = {
+            'jmp',      # unconditional jump
+            'call',     # call subroutine
+            'ret',      # return
+            'retq',      # return
+
+            # conditionals (equal / not equal)
+            'je', 'jz',         # jump if equal / zero
+            'jne', 'jnz',       # jump if not equal / not zero
+
+            # unsigned comparisons
+            'ja', 'jnbe',       # jump if above (CF=0 and ZF=0)
+            'jae', 'jnb',       # jump if above or equal (CF=0)
+            'jb', 'jnae',       # jump if below (CF=1)
+            'jbe', 'jna',       # jump if below or equal (CF=1 or ZF=1)
+
+            # signed comparisons
+            'jg', 'jnle',       # jump if greater (ZF=0 and SF=OF)
+            'jge', 'jnl',       # jump if greater or equal (SF=OF)
+            'jl', 'jnge',       # jump if less (SF≠OF)
+            'jle', 'jng',       # jump if less or equal (ZF=1 or SF≠OF)
+
+            # flags
+            'jc', 'jnc',        # carry flag
+            'jo', 'jno',        # overflow flag
+            'js', 'jns',        # sign flag
+            'jp', 'jpe',        # parity even
+            'jnp', 'jpo',       # parity odd
+
+            # loop and counter based
+            'loop', 'loope', 'loopz', 'loopne', 'loopnz',
+            'jcxz', 'jecxz', 'jrcxz',
+        }

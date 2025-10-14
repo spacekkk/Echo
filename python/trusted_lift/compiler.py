@@ -2,25 +2,141 @@ import os
 import time
 import subprocess
 from trusted_lift.utils import *
+from trusted_lift.disassembler import DisAssembler
 
 class Compiler:
-    def __init__(self, compiler: str = "clang", flags: list = ["-O3"]):
-        self.compiler = compiler
+    def __init__(self, folder:str,
+                       compiler: str = "clang",
+                       flags: list = ["-O3"]):
         self.flags = flags
+        self.folder = folder
+        self.compiler = compiler
+        self.disassembler = DisAssembler()
+
+        self.code_info = {}
+        self.idx2code = []
+        self.gt_asm = None
     
-    def apply(self, fpath: str):
-        if not fpath.endswith(".c"):
-            raise ValueError(f"{fpath} should end with .c")
-        if not os.path.exists(fpath):
-            raise FileNotFoundError(fpath)
-        self.perfect_asm_path = fpath.replace(".c", ".s")
-        self.bin_path = fpath.replace(".c", ".o")
-        asm_cmd = [self.compiler, "-g", "-S", "-fno-verbose-asm"] + self.flags\
-                 + [fpath, "-o", self.perfect_asm_path]
+    def show_flag(self):
+        return self.compiler + " " + " ".join(self.flags)
+    
+    # C -> binary -> assembly
+    def apply(self, code: str):
+        # Allow repeat
+        if code not in self.code_info:
+            idx = len(self.idx2code)
+            self.idx2code.append(code)
+            self.code_info[code] = {}
+        else:
+            idx = self.idx2code.index(code)
+        # Compile to binary with dbg info
+        path = os.path.join(self.folder, "kernel_%d.c"%idx)
+        with open(path, "w") as f:
+            f.write(code)
+        bin_path = path.replace(".c", ".o")
+        asm_cmd = [self.compiler, "-g", ] + self.flags + [ "-c", path, "-o", bin_path]
         res = subprocess.run(asm_cmd, capture_output=True, text=True)
+
+        # Then disassemble
+        asm, error = None, None
         if res.stderr:
-            return res.stderr
-        asm_cmd = [self.compiler, "-c", self.perfect_asm_path, "-o", self.bin_path]
-        res = subprocess.run(asm_cmd, capture_output=True, text=True)
-        assert not res.stderr
+            error = res.stderr
+        else:
+            self.disassembler.apply(bin_path)
+            asm = self.disassembler.asm
+            self.code_info[code]["dbg"] = list(self.disassembler.dbg_infos)
+        self.code_info[code]["asm"] = asm
+        self.code_info[code]["error"] = res.stderr
+        # Generate rowno info when valid
+        if not res.stderr:
+            self.gen_cfg_info(code)
+        return self.code_info[code]["asm"], self.code_info[code]["error"]
+    
+    def gen_cfg_info(self, code: str):
+        # Call apply first if it is a new piece of code
+        assert code in self.code_info
+        asm = self.code_info[code]["asm"]
+        dbg_info = self.code_info[code]["dbg"]
+        lines = asm.split("\n")
+        # collect lines of branch insts and bb labels
+        cfg_lines = []
+        cfg_linenos = []
+        for idx, line in enumerate(lines):
+            if line_is_bblabel(line) or line_is_br(line):
+                cfg_lines.append(line)
+                cfg_linenos.append(idx)
+
+        # Infer the rowno in the source code
+        # Only attach to bb labels
+        cfg_rownos = []
+        for lineno, rowno in dbg_info:
+            for idx, cfg_lineno in enumerate(cfg_linenos):
+                if idx == len(cfg_linenos) - 1:
+                    continue
+                if not line_is_bblabel(lines[cfg_lineno]):
+                    continue
+                # This can be label or a jump inst
+                nxt_cfg_lineno = cfg_linenos[idx + 1] 
+                # Record rowno if the line with dbg is in current bb
+                if cfg_lineno <= lineno and lineno < nxt_cfg_lineno:
+                    cfg_rownos.append((idx, rowno))
+        self.code_info[code]["asm_cfg"] = (cfg_lines, cfg_rownos)
+    
+    def dump_cfg_info(self, code: str):
+        assert code in self.code_info
+        asm = self.code_info[code]["asm"]
+        lines = asm.split("\n") 
+        cfg_lines, cfg_rownos = self.code_info[code]["asm_cfg"]
+        line_wth_tag = list(cfg_lines)
+        visited = set()
+        for line_no, row_no in cfg_rownos:
+            if line_no in visited:
+                continue
+            line_wth_tag[line_no] += "\t\t[C Source Line: %3d] "%row_no 
+            visited.add(line_no)
+        return "\n".join(line_wth_tag)
+    
+    def dump_code(self, code: str):
+        lines = code.split("\n")
+        line_wth_tag = []
+        for idx, line in enumerate(lines):
+            line_wth_tag.append("[Line: %3d]    "%idx + line) 
+        return "\n".join(line_wth_tag)
+    
+    # Compare generated asm and ground truth asm to find the first non-matching point in C
+    def get_first_non_match_line(self, code: str):
+        cfg_lines, cfg_rownos = self.code_info[code]["asm_cfg"]
+
+        gt_lines = self.gt_asm.split("\n") 
+        gt_cfg_lines = []
+        for idx, line in enumerate(gt_lines):
+            if line_is_bblabel(line) or line_is_br(line):
+                gt_cfg_lines.append(line)
+        
+        error_pos = self.first_diff_index(cfg_lines, gt_cfg_lines)
+        if error_pos == None:
+            return None
+        if error_pos == len(cfg_lines):
+            error_pos -= 1
+        error_row = len(code.split("\n")) - 1
+        for line_no, row_no in cfg_rownos:
+            if line_no <= error_pos:
+                error_row = row_no
+        return error_row
+
+    def first_diff_index(self, cfg_lines, gt_cfg_lines):
+        min_len = min(len(cfg_lines), len(gt_cfg_lines))
+        for i in range(min_len):
+            if cfg_lines[i] != gt_cfg_lines[i]:
+                return i 
+        if len(cfg_lines) != len(gt_cfg_lines):
+            return min_len
         return None
+
+
+
+
+
+        
+
+

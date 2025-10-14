@@ -9,15 +9,12 @@ from trusted_lift.compiler import Compiler
 from trusted_lift.utils import *
 from trusted_lift.lifter.llm_lifter.llm import LLMLifter
 from trusted_lift.lifter.domain_specific.slade.model import SladeModel
-from trusted_lift.fixer.fingerprints import *
 from trusted_lift.metric import edit_dist
 from trusted_lift.fixer.cfg_rewrites import CFGRewriter
 
 
 class Decompiler:
     def __init__(self):
-        self.disassembler = DisAssembler()
-        self.compiler = Compiler()
 
         self.llm_lifter = LLMLifter()
      #  self.domain_specific_lm = SladeModel()
@@ -30,21 +27,10 @@ class Decompiler:
         self.best_asm = None
         self.best_dist = 1
     
-    def get_asm(self, pred: str, idx: int):
-        path = os.path.join(self.folder, "kernel_%d.c"%idx)
-        with open(path, "w") as f:
-            f.write(pred)
-        error = self.compiler.apply(path)
-        if error:
-            return None, error
-        self.disassembler.apply(self.compiler.bin_path)
-        return self.disassembler.asm, None
-
-    
     def find_best(self, preds: list):
         dists = []
-        for idx, pred in enumerate(preds):
-            asm_pred, error = self.get_asm(pred, idx)
+        for pred in preds:
+            asm_pred, error = self.compiler.apply(pred)
             if not error:
                 dist = edit_dist(self.asm, asm_pred)
                 if dist < self.best_dist:
@@ -65,12 +51,16 @@ class Decompiler:
         os.makedirs(self.folder, exist_ok=True)
         bin_path = os.path.join(self.folder, "kernel.o")
         shutil.copy(bin_fpath, bin_path)
-        self.disassembler.apply(bin_path)
-        self.asm = self.disassembler.asm
+
+        self.compiler = Compiler(self.folder)
+        self.compiler.disassembler.apply(bin_path)
+        self.asm = self.compiler.disassembler.asm
+        self.compiler.gt_asm = self.asm
         print("=================================")
         print("Task name            :", task_name)
         print("Binary               :", bin_fpath)
         print("Log dir              :", self.folder)
+        print("Compiler flag        :", self.compiler.show_flag())
 
     
     def apply(self):
@@ -95,12 +85,16 @@ class Decompiler:
         for i in range(10):
             with open(os.path.join(log_path, "kernel_%d.c"%i), "r") as f:
                 preds.append(f.read())
+        preds = [preds[1]]
         self.find_best(preds)
         self.cfg_rewriter.parse(self.best_pred)
-        new_pred = self.cfg_rewriter.remove_early_exit_if()
-        if new_pred:
-            print(new_pred)
-            self.find_best([new_pred])
+        lines = self.best_pred.split("\n")
+        print("Bug location:")
+        print(lines[self.compiler.get_first_non_match_line(self.best_pred)])
+      # new_pred = self.cfg_rewriter.remove_early_exit_if()
+      # if new_pred:
+      #     print(new_pred)
+      #     self.find_best([new_pred])
 
 
 
