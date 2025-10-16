@@ -41,19 +41,27 @@ class SladeModel:
         detok = re.sub('# (/\w+)*', '', detok)
         detok = detok.replace('__attribute__((used))', '')
         return detok
+    
+    def preprocess_asm(self, asm: str):
+        lines = asm.split("\n")
+        fname = lines[0].replace("\t","")
+        pre_asm = ".globl %s\n.type %s. @function\n"
+        asm = "\n".join(lines[1:])
+        asm = asm.replace("LBB_start", "\t.cfi_startproc")
+        asm += "\n\t.cfi_endproc\n\n"
+        asm = pre_asm + asm
+        return asm, fname
+
 
     def predict(self, asm: str, partial_code: str="", ntimes:int = 10):
+        asm, fname = self.preprocess_asm(asm)
         tokenized_src = self.tokenize_opt3_to_c(asm)
      #  partial_code = """
      #  """
         print(partial_code)
         tokenized_tgt = self.tokenize_partial(partial_code)
         print(tokenized_tgt)
-      # if len(tokenized_src) > self.model.config.max_position_embeddings:
-      #     print(len(tokenized_src))
-      #     print(self.model.config.max_position_embeddings)
-      #     print('Too long')
-      #     return ['']
+        self.model.config.num_beams = 10
         seq_len = self.model.config.max_position_embeddings
         tokenized_src = torch.LongTensor(tokenized_src).to(self.device)[:seq_len].unsqueeze(0)
         tokenized_tgt = torch.LongTensor(tokenized_tgt).to(self.device)[:seq_len].unsqueeze(0)
@@ -63,25 +71,23 @@ class SladeModel:
                                     max_new_tokens=1024,
 
                                     # Do beam search
-                                  # num_beams = 10,
-                                  # num_return_sequences = 10,
+                                    num_beams = 10,
 
                                     # Do sampling instead of beam search
-                                    do_sample=True,
-                                    num_beams=1,
-                                    top_p=0.9,
-                                    top_k=50,
-                                    temperature=1,
-                                    num_return_sequences = ntimes,
+                                  # do_sample=True,
+                                  # top_p=0.9,
+                                  # top_k=50,
+                                  # temperature=0.5,
 
+                                    num_return_sequences = ntimes,
                                     length_penalty = 1,
                                     min_length = 1,
-                                    early_stopping=True,
                                 )
         hyps = []
         output = output.view(ntimes, -1).cpu()
         detokenized = []
         for i in range(ntimes):
             code = self.detokenize(output[i,:].tolist())
+            code = code.replace("ss ", fname)
             detokenized.append(code)
         return detokenized
