@@ -10,19 +10,14 @@ from trusted_lift.utils import *
 from trusted_lift.lifter.llm_lifter.llm import LLMLifter
 from trusted_lift.lifter.domain_specific.slade.model import SladeModel
 from trusted_lift.metric import edit_dist
-from trusted_lift.fixer.cfg_rewrites import CFGRewriter
+from trusted_lift.fixer.rewriter import Rewriter
 
 
 class Decompiler:
     def __init__(self):
-
         self.llm_lifter = LLMLifter()
-     #  self.domain_specific_lm = SladeModel()
-
-        self.cfg_rewriter = CFGRewriter()
-
+        self.ds_model = SladeModel()
         self.rounds = 1
-
         self.best_pred = None
         self.best_asm = None
         self.best_dist = 1
@@ -56,6 +51,8 @@ class Decompiler:
         self.compiler.disassembler.apply(bin_path)
         self.asm = self.compiler.disassembler.asm
         self.compiler.gt_asm = self.asm
+        self.rewriter = Rewriter(self.asm)
+
         print("=================================")
         print("Task name            :", task_name)
         print("Binary               :", bin_fpath)
@@ -69,10 +66,20 @@ class Decompiler:
         for r in range(self.rounds):
             # Predict and fix
             preds = self.llm_lifter.predict(self.asm, error, self.best_pred)
+           #preds = self.ds_model.predict(self.asm)
             best_pred, error = self.find_best(preds)
+            print(self.best_pred)
             # Completed, early stop
             if self.best_dist == 0:
                 break
+
+        for idx, pred in enumerate(preds):
+            with open(os.path.join(self.folder, "kernel_%d.c"%idx), "w") as f:
+                try:
+                    f.write(pred)
+                except Exception as ex:
+                    print(ex)
+                    continue
 
         # Invalid program
         if self.best_dist == 1:
@@ -85,16 +92,9 @@ class Decompiler:
         for i in range(10):
             with open(os.path.join(log_path, "kernel_%d.c"%i), "r") as f:
                 preds.append(f.read())
-        preds = [preds[1]]
+       #preds = [preds[1]]
         self.find_best(preds)
-        self.cfg_rewriter.parse(self.best_pred)
-        lines = self.best_pred.split("\n")
-        print("Bug location:")
-        print(lines[self.compiler.get_first_non_match_line(self.best_pred)])
-      # new_pred = self.cfg_rewriter.remove_early_exit_if()
-      # if new_pred:
-      #     print(new_pred)
-      #     self.find_best([new_pred])
+        self.rewriter.apply(self.best_pred, self.best_dist, self.compiler)
 
 
 

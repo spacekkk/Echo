@@ -5,7 +5,8 @@ from trusted_lift.decompile import Decompiler
 
 def lift(name, bin_path):
     decompiler = Decompiler()
-    return decompiler.apply(name, bin_path)
+    decompiler.set_task(name, bin_path)
+    return decompiler.apply()[1]
 
 def fix(name, bin_path, log_path):
     decompiler = Decompiler()
@@ -35,14 +36,14 @@ def main():
         task_dir = os.path.join(root, name)
         bin_path = os.path.join(task_dir, "ref.o")
         print(f"\nRunning task: {name}")
-       #result = lift(name, bin_path)
-        result = fix(name, bin_path, "llm_res")
+        result = lift(name, bin_path)
+      # result = fix(name, bin_path, "llm_res")
         results.append({
             "task": name,
             "dist": result
         })
-        # Debug
-        assert 0
+       ## Debug
+       #assert 0
     # Save results to CSV
     csv_path = "lift_results.csv"
     with open(csv_path, "w", newline="", encoding="utf-8") as f:

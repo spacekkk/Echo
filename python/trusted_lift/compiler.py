@@ -6,7 +6,7 @@ from trusted_lift.disassembler import DisAssembler
 
 class Compiler:
     def __init__(self, folder:str,
-                       compiler: str = "clang",
+                       compiler: str = "gcc",
                        flags: list = ["-O3"]):
         self.flags = flags
         self.folder = folder
@@ -22,34 +22,31 @@ class Compiler:
     
     # C -> binary -> assembly
     def apply(self, code: str):
-        # Allow repeat
+        # No repeat
         if code not in self.code_info:
             idx = len(self.idx2code)
             self.idx2code.append(code)
             self.code_info[code] = {}
-        else:
-            idx = self.idx2code.index(code)
-        # Compile to binary with dbg info
-        path = os.path.join(self.folder, "kernel_%d.c"%idx)
-        with open(path, "w") as f:
-            f.write(code)
-        bin_path = path.replace(".c", ".o")
-        asm_cmd = [self.compiler, "-g", ] + self.flags + [ "-c", path, "-o", bin_path]
-        res = subprocess.run(asm_cmd, capture_output=True, text=True)
-
-        # Then disassemble
-        asm, error = None, None
-        if res.stderr:
-            error = res.stderr
-        else:
-            self.disassembler.apply(bin_path)
-            asm = self.disassembler.asm
-            self.code_info[code]["dbg"] = list(self.disassembler.dbg_infos)
-        self.code_info[code]["asm"] = asm
-        self.code_info[code]["error"] = res.stderr
-        # Generate rowno info when valid
-        if not res.stderr:
-            self.gen_cfg_info(code)
+            # Compile to binary with dbg info
+            path = os.path.join(self.folder, "kernel_%d.c"%idx)
+            with open(path, "w") as f:
+                f.write(code)
+            bin_path = path.replace(".c", ".o")
+            asm_cmd = [self.compiler, "-g", ] + self.flags + [ "-c", path, "-o", bin_path]
+            res = subprocess.run(asm_cmd, capture_output=True, text=True)
+            # Then disassemble
+            asm, error = None, None
+            if res.stderr:
+                error = res.stderr
+            else:
+                self.disassembler.apply(bin_path)
+                asm = self.disassembler.asm
+                self.code_info[code]["dbg"] = list(self.disassembler.dbg_infos)
+            self.code_info[code]["asm"] = asm
+            self.code_info[code]["error"] = res.stderr
+            # Generate rowno info when valid
+            if not res.stderr:
+                self.gen_cfg_info(code)
         return self.code_info[code]["asm"], self.code_info[code]["error"]
     
     def gen_cfg_info(self, code: str):

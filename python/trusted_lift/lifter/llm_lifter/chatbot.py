@@ -2,7 +2,7 @@ import re
 import os
 import openai
 from typing import List, Dict
-#openai.base_url = 'https://aigc.x-see.cn/v1/'
+openai.base_url = 'https://aigc.x-see.cn/v1/'
 openai.api_key = os.getenv("OPENAI_API_KEY")
 
 class ChatBot():

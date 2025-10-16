@@ -68,6 +68,7 @@ Return the output C program in the following format:
 ```c
 (Your code here)
 ```
-Remember to include headers.
+1. Remember to include headers.
+2. The code should not be optimized (No vectorization and loop unroll).
         """
         return prompt
