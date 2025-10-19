@@ -47,13 +47,17 @@ class LLMLifter:
         print("LLM responsed time ", time.time() - s)
         return codes
     
-    def predict(self, asm: str, error: str = None, prev_best = None):
-        prompt = self.gen_prompt(asm, [prev_best, error])
+    def predict(self, asm: str, error: str = None, prev_best = None, p_code = None):
+        prompt = self.gen_prompt(asm, [prev_best, error], p_code)
         prompts = [prompt] * self.n_parallel
         return self.call_llm(prompts)
 
-    def gen_prompt(self, asm, error_info):
-        prompt =f"""Here is a disasembled assembly, what is the source C code?\n {asm}"""
+    def gen_prompt(self, asm, error_info, p_code):
+        if p_code == None:
+            prompt =f"""Here is a disasembled assembly, what is the source C code?\n {asm}"""
+        else:
+            prompt =f"""Here is a decompiled pseudo code, what is the source C code? Make the C code as human readable as possible.\n {p_code}"""
+
         if error_info != None:
             code, error = error_info
             prompt += f"""
@@ -70,5 +74,7 @@ Return the output C program in the following format:
 ```
 1. Remember to include headers.
 2. The code should not be optimized (No vectorization and loop unroll).
+3. Only output one function!
+4. No neccesary boundary checking statements, as human-readable as possible.
         """
         return prompt

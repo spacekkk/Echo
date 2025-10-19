@@ -1,0 +1,1684 @@
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+
+Running task: replace_first
+=================================
+Task name            : replace_first
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/replace_first/ref.o
+Log dir              : .tmp/replace_first
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 0.9464052287581699, 0.7163398692810458, 1, 0.7163398692810458, 1, 1, 1]
+Current best     :  0.7163398692810458
+   void replace_first( int *s, int n ) { int i; if ( n < 0 ) return ; for ( i = 0; i < n; i++ ) s[i] = *s; }
+
+Running task: vcopy
+=================================
+Task name            : vcopy
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vcopy/ref.o
+Log dir              : .tmp/vcopy
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.18463180362860193, 0.09701492537313433, 1, 0.09701492537313433, 0.09701492537313433, 1, 1, 0.09701492537313433, 1, 1]
+Current best     :  0.09701492537313433
+   void vcopy(unsigned long addr, int *pos, int n, int *q) { int i; for (i = 0; i < n; i++) { pos[i] = q[i]; } }
+
+Running task: collatz
+=================================
+Task name            : collatz
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/collatz/ref.o
+Log dir              : .tmp/collatz
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 0.8698884758364313, 1, 1, 1]
+Current best     :  0.8698884758364313
+   void collatz(int n) { int i; if (n > 1) { for (i = 0; i < n; i++) { if (n & 1) { break; } } } }
+
+Running task: count_odds
+=================================
+Task name            : count_odds
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/count_odds/ref.o
+Log dir              : .tmp/count_odds
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: clamp
+=================================
+Task name            : clamp
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/clamp/ref.o
+Log dir              : .tmp/clamp
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.020161290322580645, 0.020161290322580645, 0.020161290322580645, 0.020161290322580645, 0.020161290322580645, 0.358974358974359, 0.020161290322580645, 0.358974358974359, 0.020161290322580645, 0.358974358974359]
+Current best     :  0.020161290322580645
+ void s (int *tab, int nb) { int i; for (i = 0; i < nb; i++) { if (tab[i] < 0) tab[i] = 0; else continue; } }
+
+Running task: str_rchr
+=================================
+Task name            : str_rchr
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_rchr/ref.o
+Log dir              : .tmp/str_rchr
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: convol
+=================================
+Task name            : convol
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/convol/ref.o
+Log dir              : .tmp/convol
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: str_spn
+=================================
+Task name            : str_spn
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_spn/ref.o
+Log dir              : .tmp/str_spn
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.9166666666666666, 0.9166666666666666, 0.9166666666666666, 0.9166666666666666, 0.9166666666666666, 0.9166666666666666, 0.9166666666666666, 0.9166666666666666, 0.9166666666666666, 0.9166666666666666]
+Current best     :  0.9166666666666666
+ unsigned char s ( unsigned char *s1, unsigned char *s2 ) { unsigned char a = 0; unsigned char b = 0; while ( a ) { if ( a ) { if ( *s1 == b ) { b = 1; } else { if ( *s2 == a ) { b = 0; } else { b = *s2; } } s1++; s2++; } else { a = 0; } } return a; }
+
+Running task: sum_abs
+=================================
+Task name            : sum_abs
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/sum_abs/ref.o
+Log dir              : .tmp/sum_abs
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: eq
+=================================
+Task name            : eq
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/eq/ref.o
+Log dir              : .tmp/eq
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: vneg
+=================================
+Task name            : vneg
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vneg/ref.o
+Log dir              : .tmp/vneg
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: swap
+=================================
+Task name            : swap
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/swap/ref.o
+Log dir              : .tmp/swap
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.5282131661442007, 0.5450310559006211, 0.5266457680250783, 0.7061128526645768, 0.5440640932265113, 0.8158307210031348, 0.8064263322884012, 0.79858934169279, 0.7766457680250783, 0.5282131661442007]
+Current best     :  0.5266457680250783
+   void swap(unsigned long addr, unsigned long *s1, int n, unsigned long *s2) { int i; for (i = 0; i < n; i++) s1[i] = s2[i], s1[i] = *s2; }
+
+Running task: str_cmp
+=================================
+Task name            : str_cmp
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_cmp/ref.o
+Log dir              : .tmp/str_cmp
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.9089316987740805, 0.9141856392294221, 0.9141856392294221, 0.9141856392294221, 0.9089316987740805, 0.9089316987740805, 0.9124343257443083, 0.7408056042031523, 1, 0.7162872154115587]
+Current best     :  0.7162872154115587
+    int str_cmp(const char *string1, const char *string2) { int a = 0, b = 0, c; for (;;) { a = *string1++; b = *string2++; if (a == 0) { if (b) { if (c > 0) return 1; else return 0; } else return -1; } } }
+
+Running task: fir
+=================================
+Task name            : fir
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/fir/ref.o
+Log dir              : .tmp/fir
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.9341825902335457, 0.9341825902335457, 1, 1, 0.9341825902335457, 0.9341825902335457, 1, 1, 1, 0.9341825902335457]
+Current best     :  0.9341825902335457
+    void fir(int *tab1, int *tab2, int *tab3, int n) { int i; }
+
+Running task: mem_set
+=================================
+Task name            : mem_set
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/mem_set/ref.o
+Log dir              : .tmp/mem_set
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: sort
+=================================
+Task name            : sort
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/sort/ref.o
+Log dir              : .tmp/sort
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: dag_src
+=================================
+Task name            : dag_src
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/dag_src/ref.o
+Log dir              : .tmp/dag_src
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: n_m_sum
+=================================
+Task name            : n_m_sum
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/n_m_sum/ref.o
+Log dir              : .tmp/n_m_sum
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  /home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+[0.32213845099383137, 0.3927621075039915, 0.8677176148046607, 0.32213845099383137, 0.229064039408867, 0.32213845099383137, 0.32213845099383137, 0.32213845099383137, 0.24002493765586036, 0.32213845099383137]
+Current best     :  0.229064039408867
+    unsigned short n_m_sum(int from, int to) { int i; unsigned short w = 0; for (i = from; i < to; i++) w += i; return w; }
+
+Running task: array_inc
+=================================
+Task name            : array_inc
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/array_inc/ref.o
+Log dir              : .tmp/array_inc
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+Current best     :  0.0
+   void array_inc(unsigned int *array, int nelts) { int i; for (i = 0; i < nelts; i++) array[i]++; }
+
+Running task: sum_of_lists_multiplied_after_dividing_by_three
+=================================
+Task name            : sum_of_lists_multiplied_after_dividing_by_three
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/sum_of_lists_multiplied_after_dividing_by_three/ref.o
+Log dir              : .tmp/sum_of_lists_multiplied_after_dividing_by_three
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: fact
+=================================
+Task name            : fact
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/fact/ref.o
+Log dir              : .tmp/fact
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8181818181818182]
+Current best     :  0.8181818181818182
+    void fact(int level) { if (level <= 1) return ; unsigned long long s = level * (unsigned long long) s; s *= 2; }
+
+Running task: diveq_sca
+=================================
+Task name            : diveq_sca
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/diveq_sca/ref.o
+Log dir              : .tmp/diveq_sca
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: mem_cpy
+=================================
+Task name            : mem_cpy
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/mem_cpy/ref.o
+Log dir              : .tmp/mem_cpy
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.10435779816513761, 0.6149104784267684, 0.10435779816513761, 1, 0.6149104784267684, 0.10435779816513761, 0.6149104784267684, 0.6149104784267684, 0.5423090099349093, 1]
+Current best     :  0.10435779816513761
+   void mem_cpy(unsigned long addr, unsigned char *s, int size, unsigned char *u) { int i; for (i = 0; i < size; i++) u[i] = s[i]; }
+
+Running task: fourth_in_place
+=================================
+Task name            : fourth_in_place
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/fourth_in_place/ref.o
+Log dir              : .tmp/fourth_in_place
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.5652351738241309, 0.5652351738241309, 0.5652351738241309, 0.3118594436310395, 0.23547880690737832, 0.23547880690737832, 0.5725646123260437, 0.2456861133935908, 0.23547880690737832, 1]
+Current best     :  0.23547880690737832
+   void fourth_in_place(unsigned long pc, int np, unsigned int *q) { int i; for (i = 0; i < np; i++) q[i] = q[i] * q[i + 1] * q[i ]; }
+
+Running task: min_elt
+=================================
+Task name            : min_elt
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/min_elt/ref.o
+Log dir              : .tmp/min_elt
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.9590733590733591, 0.9544401544401544, 0.9590733590733591, 0.3382239382239382, 0.3196911196911197, 1, 0.9590733590733591, 0.9544401544401544, 1, 1]
+Current best     :  0.3196911196911197
+    int min_elt(const int *s, int n, int ss) { int min =0x7fffffff; int i; for (i = 0; i < n; i++) { if (min > ss) min = ss; } return min; }
+
+Running task: cube_in_place
+=================================
+Task name            : cube_in_place
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/cube_in_place/ref.o
+Log dir              : .tmp/cube_in_place
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.30303030303030304, 1, 1, 1, 0.3177933177933178, 1, 1, 0.3177933177933178, 1, 1]
+Current best     :  0.30303030303030304
+   void cube_in_place(unsigned long x, int n, int *ps) { int i; for (i = 0; i < n; i++) { ps[i] = ps[i] * ps[i + 1]; } }
+
+Running task: a_pow_n
+=================================
+Task name            : a_pow_n
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/a_pow_n/ref.o
+Log dir              : .tmp/a_pow_n
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 0.36824324324324326, 1, 0.4423676012461059, 0.4785100286532951, 0.4423676012461059, 1, 1, 0.38461538461538464]
+Current best     :  0.36824324324324326
+    int a_pow_n(int min, int max) { int i; for (i = 0; i < max; i++) { int s = min * i; if (i == (max + 1)) return s; } return 1; }
+
+Running task: matinit
+=================================
+Task name            : matinit
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/matinit/ref.o
+Log dir              : .tmp/matinit
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 0.9704391891891891, 1, 1, 0.9704391891891891, 0.9704391891891891, 1, 1]
+Current best     :  0.9704391891891891
+   void matinit(unsigned long addr, unsigned int bb1, int nb1, int nb2) { int i, j; for (i = 0; i < nb1; i++) { for (j = 0; j < nb2; j++) { addr += nb2 * i; addr += nb2; } } }
+
+Running task: voffset
+=================================
+Task name            : voffset
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/voffset/ref.o
+Log dir              : .tmp/voffset
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.6223199560197911, 0.716, 0.9533333333333334, 0.6105020196191575, 0.3710972346119536, 0.716, 1, 0.3710972346119536, 0.44568006843455943, 1]
+Current best     :  0.3710972346119536
+   void voffset(unsigned short *s1, unsigned short a, int n) { int i; for (i = 0; i < n; i++) *(s1 + i) += a; }
+
+Running task: fib_n
+=================================
+Task name            : fib_n
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/fib_n/ref.o
+Log dir              : .tmp/fib_n
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.6862745098039216, 0.6627450980392157, 0.6627450980392157, 0.6549019607843137, 0.6627450980392157, 0.7176470588235294, 0.6862745098039216, 0.6588235294117647, 0.8235294117647058, 0.8235294117647058]
+Current best     :  0.6549019607843137
+ unsigned int s ( int n ) { unsigned int reg; if ( n <= 1 ) return reg; else { reg = n - 1; reg = reg - reg; } if ( n <= 1 ) return reg; else { reg = n - reg; reg = reg - reg; } if ( n <= 1 ) return reg; else { reg = n - reg; reg = reg + reg; } reg = reg + reg; return reg; }
+
+Running task: str_ncpy
+=================================
+Task name            : str_ncpy
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_ncpy/ref.o
+Log dir              : .tmp/str_ncpy
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: matmul_sca
+=================================
+Task name            : matmul_sca
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/matmul_sca/ref.o
+Log dir              : .tmp/matmul_sca
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: binary_mul_sum
+=================================
+Task name            : binary_mul_sum
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/binary_mul_sum/ref.o
+Log dir              : .tmp/binary_mul_sum
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: length
+=================================
+Task name            : /home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+length
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/length/ref.o
+Log dir              : .tmp/length
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: vfill
+=================================
+Task name            : vfill
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vfill/ref.o
+Log dir              : .tmp/vfill
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.953125, 0.8025568181818182, 1, 1, 1, 0.6960227272727273, 0.953125, 1, 0.953125, 1]
+Current best     :  0.6960227272727273
+   void vfill(unsigned long fbb1, unsigned int fbb2, int n) { int i; for (i = 0; i < n; i++) *((int *)(fbb1 + i)) = fbb2; }
+
+Running task: array_prod
+=================================
+Task name            : array_prod
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/array_prod/ref.o
+Log dir              : .tmp/array_prod
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.4901785714285714, 0.49910714285714286, 0.4901785714285714, 0.0, 0.4928571428571429, 0.4901785714285714, 1, 1, 1, 1]
+Current best     :  0.0
+ unsigned int array_prod(unsigned int* array, int length) { unsigned int result = 1; int i; for (i = 0; i < length; i++) { result *= array[i]; } return result; }
+
+Running task: n_m_prod
+=================================
+Task name            : n_m_prod
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/n_m_prod/ref.o
+Log dir              : .tmp/n_m_prod
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.8578680203045685, 0.8578680203045685, 1, 0.8578680203045685, 0.8578680203045685, 0.8578680203045685, 0.8578680203045685, 0.8578680203045685, 0.8578680203045685, 0.8578680203045685]
+Current best     :  0.8578680203045685
+    void s (int n, int m) { int i; for (i = n; i < m; i++) { int j = i * j; } }
+
+Running task: str_ncmp
+=================================
+Task name            : str_ncmp
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_ncmp/ref.o
+Log dir              : .tmp/str_ncmp
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.5321252059308073, 0.5189456342668863, 0.5321252059308073, 0.4464579901153213, 0.5321252059308073, 0.5354200988467874, 0.4464579901153213, 0.42174629324546953, 0.5024711696869851, 0.5024711696869851]
+Current best     :  0.42174629324546953
+    unsigned int s (const char *s1, const char *s2, int maxlen) { int len = 0; int i; for (i = 0; s1[i] && i < maxlen; i++) { if (!len) len -= s1[i] - s2[i]; } if (len > 0) return 1; else if (len < 0) return -1; else return 0; }
+
+Running task: vsub
+=================================
+Task name            : vsub
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vsub/ref.o
+Log dir              : .tmp/vsub
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.0, 0.0, 0.0, 0.0, 0.011645962732919254, 0.011645962732919254, 0.011645962732919254, 0.0, 0.9749804534792806, 0.011645962732919254]
+Current best     :  0.0
+   void vsub(const int *a, const int *b, int *c, int n) { int i; for (i = 0; i < n; i++) c[i] = a[i] - b[i]; }
+
+Running task: str_cspn
+=================================
+Task name            : str_cspn
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_cspn/ref.o
+Log dir              : .tmp/str_cspn
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.5469061876247505, 0.5469061876247505, 0.5688622754491018, 0.5469061876247505, 0.5469061876247505, 0.5688622754491018, 0.5469061876247505, 1, 0.5688622754491018, 1]
+Current best     :  0.5469061876247505
+    int str_cspn(const char *s1, const char *s2) { int count = 0; for (; *s1 != '\0' && *s2 != '\0'; s1++, s2++) { if (*s1 == *s2) return count; } return count; }
+
+Running task: matsub
+=================================
+Task name            : matsub
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/matsub/ref.o
+Log dir              : .tmp/matsub
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: sum_n
+=================================
+Task name            : sum_n
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/sum_n/ref.o
+Log dir              : .tmp/sum_n
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.9101471727343144, 0.9101471727343144, 0.8009295120061968, 0.8567002323780015, 0.8567002323780015, 1, 0.8567002323780015, 0.8125484120836561, 1, 1]
+Current best     :  0.8009295120061968
+   int sum_n(int nbits) { int i; int res = 0; for (i = 0; i < nbits; i++) { res <<= 1; res += *(unsigned char *)&nbits + i; } return res; }
+
+Running task: even_after_div_three
+=================================
+Task name            : even_after_div_three
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/even_after_div_three/ref.o
+Log dir              : .tmp/even_after_div_three
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: vmul
+=================================
+Task name            : vmul
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vmul/ref.o
+Log dir              : .tmp/vmul
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1, 0.0]
+Current best     :  0.0
+   void vmul(int *a, int *b, int *c, int n) { int i; for (i = 0; i < n; i++) c[i] = a[i] * b[i]; }
+
+Running task: min
+=================================
+Task name            : min
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/min/ref.o
+Log dir              : .tmp/min
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: matscal
+=================================
+Task name            : matscal
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/matscal/ref.o
+Log dir              : .tmp/matscal
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 0.9782067247820673, 1, 0.9782067247820673, 1, 1, 1, 1, 0.9782067247820673]
+Current best     :  0.9782067247820673
+   void matscal(unsigned long v, unsigned int s, int n, int k) { int i; for (i = 0; i < n; i++) { int u; u = v * 2 + i; v += u; v += u; v += u; v *= s; v *= s; } }
+
+Running task: diveq
+=================================
+Task name            : diveq
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/diveq/ref.o
+Log dir              : .tmp/diveq
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: str_chr
+=================================
+Task name            : str_chr
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_chr/ref.o
+Log dir              : .tmp/str_chr
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.7090163934426229]
+Current best     :  0.7090163934426229
+ unsigned char * s (unsigned char *s, unsigned char k) { s[k] = 0; return s; }
+
+Running task: evens
+=================================
+Task name            : evens
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/evens/ref.o
+Log dir              : .tmp/evens
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: mirror_image
+=================================
+Task name            : mirror_image
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/mirror_image/ref.o
+Log dir              : .tmp/mirror_image
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: last_elem
+=================================
+Task name            : last_elem
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/last_elem/ref.o
+Log dir              : .tmp/last_elem
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: str_len
+=================================
+Task name            : str_len
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_len/ref.o
+Log dir              : .tmp/str_len
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.6632302405498282, 0.0, 0.5395189003436426, 0.5601374570446735, 0.5601374570446735, 0.5257731958762887, 1, 0.563573883161512, 0.570446735395189, 0.46735395189003437]
+Current best     :  0.0
+    unsigned short str_len(unsigned char *s) { unsigned short s1; s1 = 0; while (*s++ != 0) s1++; return s1; }
+
+Running task: reverse
+=================================
+Task name            : reverse
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/reverse/ref.o
+Log dir              : .tmp/reverse
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: norm
+=================================
+Task name            : norm
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/norm/ref.o
+Log dir              : .tmp/norm
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.3434566537824406, 0.4762456546929316, 0.5567786790266512, 0.5997693194925029, 0.5544611819235226, 0.5979142526071842, 0.5614136732329085, 0.5718424101969872, 0.5463499420625724, 0.5689455388180765]
+Current best     :  0.3434566537824406
+   void ss(float *src, float *dst, int npts, float *work) { int i; for (i = 0; i < npts; i++) work[i] /= npts; for (i = 0; i < npts; i++) work[i] /= npts; }
+
+Running task: subtract_of_min_reverse
+=================================
+Task name            : subtract_of_min_reverse
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/subtract_of_min_reverse/ref.o
+Log dir              : .tmp/subtract_of_min_reverse
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: multiply_evens
+=================================
+Task name            : multiply_evens
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/multiply_evens/ref.o
+Log dir              : .tmp/multiply_evens
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: muleq_sca
+=================================
+Task name            : muleq_sca
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/muleq_sca/ref.o
+Log dir              : .tmp/muleq_sca
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: triangle_sum
+=================================
+Task name            : triangle_sum
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/triangle_sum/ref.o
+Log dir              : .tmp/triangle_sum
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: sum_elts
+=================================
+Task name            : sum_elts
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/sum_elts/ref.o
+Log dir              : .tmp/sum_elts
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: mem_chr
+=================================
+Task name            : mem_chr
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/mem_chr/ref.o
+Log dir              : .tmp/mem_chr
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: digits
+=================================
+Task name            : digits
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/digits/ref.o
+Log dir              : .tmp/digits
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: pluseq
+=================================
+Task name            : pluseq
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/pluseq/ref.o
+Log dir              : .tmp/pluseq
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.030381944444444444, 0.030381944444444444, 0.4244791666666667, 0.030381944444444444, 0.030381944444444444, 0.09560067681895093, 0.4244791666666667, 0.030381944444444444, 0.030381944444444444, 0.09098567818028644]
+Current best     :  0.030381944444444444
+   void pluseq(unsigned long v, unsigned int *a, int n, unsigned int *b) { int i; for (i = 0; i < n; i++) b[i] += a[i]; }
+
+Running task: add
+=================================
+Task name            : add
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/add/ref.o
+Log dir              : .tmp/add
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.6217415418746534, 0.7198391420911529, 0.9584450402144772, 0.609784507862551, 0.37242614145031333, 0.7198391420911529, 1, 0.37242614145031333, 0.4472103004291845, 1]
+Current best     :  0.37242614145031333
+   void add(unsigned short *s1, unsigned short a, int n) { int i; for (i = 0; i < n; i++) *(s1 + i) += a; }
+
+Running task: sum_of_squares
+=================================
+Task name            : sum_of_squares
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/sum_of_squares/ref.o
+Log dir              : .tmp/sum_of_squares
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.5045563549160671, 1, 0.5045563549160671, 0.5045563549160671, 0.5991224571200638, 0.5114176974310181, 0.41304347826086957, 1, 1, 1]
+Current best     :  0.41304347826086957
+    unsigned short sum_of_squares(unsigned long addr, int nwords, int *words) { int i; unsigned short res = 0; for (i = 0; i < nwords; i++) { res += words[i] * words[i]; } return res; }
+
+Running task: digit_prod
+=================================
+Task name            : digit_prod
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/digit_prod/ref.o
+Log dir              : .tmp/digit_prod
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 0.4178272980501393, 1, 1, 1, 0.5403899721448467, 1, 1]
+Current best     :  0.4178272980501393
+    unsigned int digit_prod(int n) { if (n < 2) return (unsigned int) n; else { unsigned int i = n / 10; return (unsigned int) i * (n % 10); } }
+
+Running task: str_cpy
+=================================
+Task name            : str_cpy
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_cpy/ref.o
+Log dir              : .tmp/str_cpy
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.3057553956834532, 0.0, 0.36162361623616235, 0.36162361623616235, 0.3057553956834532, 0.208, 0.0, 0.0, 0.39490445859872614, 0.3057553956834532]
+Current best     :  0.0
+ void str_cpy(unsigned char *s1, unsigned char *s2) { int i; for (i = 0; s2[i] != 0; i++) { if (s2[i] != 0) s1[i] = s2[i]; else break; s1[i] = s2[i]; } }
+
+Running task: vabs
+=================================
+Task name            : vabs
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vabs/ref.o
+Log dir              : .tmp/vabs
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: square_root
+=================================
+Task name            : square_root
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/square_root/ref.o
+Log dir              : .tmp/square_root
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: matadd
+=================================
+Task name            : matadd
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/matadd/ref.o
+Log dir              : .tmp/matadd
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+This is a friendly reminder - the current text generation call will exceed the model's predefined maximum length (1024). Depending on the model, you may observe exceptions, performance degradation, or nothing at all.
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+
+Running task: mem_move
+=================================
+Task name            : mem_move
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/mem_move/ref.o
+Log dir              : .tmp/mem_move
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.3297653355290243, 0.3297653355290243, 0.32400164676821736, 1, 1, 0.32400164676821736, 1, 0.33182379580074106, 1, 1]
+Current best     :  0.32400164676821736
+   void mem_move(unsigned char *R1, unsigned char *R2, int N) { int i; if (R1 < R2 || R1 > R2 + N) { for (i = 0; i < N; i++) R1[i] = R2[i]; } }
+
+Running task: vadd
+=================================
+Task name            : vadd
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vadd/ref.o
+Log dir              : .tmp/vadd
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.0, 0.0, 1, 0.0, 1, 0.0, 1, 0.9749804534792806, 1, 0.0]
+Current best     :  0.0
+   void vadd(int *a, int *b, int *c, int n) { int i; for (i = 0; i < n; i++) c[i] = a[i] + b[i]; }
+
+Running task: muleq
+=================================
+Task name            : muleq
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/muleq/ref.o
+Log dir              : .tmp/muleq
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.08130699088145897, 1, 1, 1, 1, 1, 0.43993879112471307, 0.08130699088145897, 0.29839326702371843, 1]
+Current best     :  0.08130699088145897
+   void muleq(unsigned long n, unsigned int *a, int nb, unsigned int *b) { int i; for (i = 0; i < nb; i++) b[i] = b[i] * a[i]; }
+
+Running task: elementwise_sum_of_negated_sum_and_max
+=================================
+Task name            : elementwise_sum_of_negated_sum_and_max
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/elementwise_sum_of_negated_sum_and_max/ref.o
+Log dir              : .tmp/elementwise_sum_of_negated_sum_and_max
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: str_ncat
+=================================
+Task name            : str_ncat
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_ncat/ref.o
+Log dir              : .tmp/str_ncat
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 0.7164634146341463, 0.6951219512195121, 1, 0.7164634146341463, 1, 1, 0.7164634146341463, 0.9115853658536586]
+Current best     :  0.6951219512195121
+    void str_ncat(unsigned char *s1, unsigned char *s2, int len) { int i; s1[i] = s2[i]; }
+
+Running task: int_sqrt
+=================================
+Task name            : int_sqrt
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/int_sqrt/ref.o
+Log dir              : .tmp/int_sqrt
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.7692307692307693, 1, 0.4807692307692308, 0.5615384615384615, 0.5615384615384615, 0.7692307692307693, 1, 0.47692307692307695, 0.5346153846153846, 0.5615384615384615]
+Current best     :  0.47692307692307695
+ unsigned int int_sqrt(unsigned int number) { int j = 0; for (; j >= 0; j--) { int x = number - j; if (x < 0) { return 0xffffffff; } *((unsigned short *)(0xfffff0000)) = x; } }
+
+Running task: prod_elts
+=================================
+Task name            : prod_elts
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/prod_elts/ref.o
+Log dir              : .tmp/prod_elts
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: lerp
+=================================
+Task name            : lerp
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/lerp/ref.o
+Log dir              : .tmp/lerp
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.8987341772151899, 0.6006904487917146, 0.08630609896432681, 1, 0.6973532796317606, 1, 1, 1, 1, 0.8987341772151899]
+Current best     :  0.08630609896432681
+   void ss(float *out, float *m1, float *m2, int n, float a, float b, float *p) { int i; for (i = 0; i < n; i++) out[i] = a * m1[i] + b * m2[i]; }
+
+Running task: max
+=================================
+Task name            : max
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/max/ref.o
+Log dir              : .tmp/max
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: mean
+=================================
+Task name            : mean
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/mean/ref.o
+Log dir              : .tmp/mean
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.023483365949119372, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  0.023483365949119372
+   float ss(float *bb, int nbb) { int i; float s = 0.0; for (i = 0; i < nbb; i++) { s += bb[i]; } return s / nbb; }
+
+Running task: min_so_far_subtracted
+=================================
+Task name            : min_so_far_subtracted
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/min_so_far_subtracted/ref.o
+Log dir              : .tmp/min_so_far_subtracted
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: max_elt
+=================================
+Task name            : max_elt
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/max_elt/ref.o
+Log dir              : .tmp/max_elt
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.45248868778280543, 0.7583841463414634, 0.9550304878048781, 0.45248868778280543, 0.9550304878048781, 1, 1, 1, 1, 1]
+Current best     :  0.45248868778280543
+ unsigned int max_elt(unsigned short *s, int n, int m) { int i; unsigned int result =0x80000000; for (i = 0; i < n; i++) { result = (result > s[i]) ? s[i] : result; } return result; }
+
+Running task: matmul
+=================================
+Task name            : matmul
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/matmul/ref.o
+Log dir              : .tmp/matmul
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: array_sum
+=================================
+Task name            : array_sum
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/array_sum/ref.o
+Log dir              : .tmp/array_sum
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: sum_of_positives
+=================================
+Task name            : sum_of_positives
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/sum_of_positives/ref.o
+Log dir              : .tmp/sum_of_positives
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.5055928411633109, 0.4208566108007449, 0.5055928411633109, 0.5078299776286354, 0.31767337807606266, 0.5055928411633109, 0.4004474272930649, 0.48939929328621906, 0.4157782515991471, 0.5880893300248139]
+Current best     :  0.31767337807606266
+    void sum_of_positives(int *a, int *b, int *res, int n) { int i, j; for (i = 0, j = 0; i < n; i++, j++) { if (a[j] < 1) continue; if (a[j] > b[i]) res[j] = b[i]; else res[j] = a[j] + b[i]; } }
+
+Running task: sum_n_squared
+=================================
+Task name            : sum_n_squared
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/sum_n_squared/ref.o
+Log dir              : .tmp/sum_n_squared
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: replace_last
+=================================
+Task name            : replace_last
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/replace_last/ref.o
+Log dir              : .tmp/replace_last
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 0.4201058201058201, 0.4235181644359465, 0.5, 0.4201058201058201, 0.9476439790575916, 1, 0.6282722513089005, 0.9476439790575916, 1]
+Current best     :  0.4201058201058201
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+    void replace_last( int from[], int n, int bb[] ) { int i; for ( i = 0; i < n; i++ ) { bb[i] = from[i]; } }
+
+Running task: vscal
+=================================
+Task name            : vscal
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vscal/ref.o
+Log dir              : .tmp/vscal
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: prod_n_squared
+=================================
+Task name            : prod_n_squared
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/prod_n_squared/ref.o
+Log dir              : .tmp/prod_n_squared
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: ger
+=================================
+Task name            : ger
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/ger/ref.o
+Log dir              : .tmp/ger
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: search
+=================================
+Task name            : search
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/search/ref.o
+Log dir              : .tmp/search
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: subeq
+=================================
+Task name            : subeq
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/subeq/ref.o
+Log dir              : .tmp/subeq
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.4274543874891399, 1, 0.7958297132927888, 1, 0.4274543874891399, 0.4274543874891399, 0.4274543874891399, 0.4274543874891399, 1, 0.5178105994787141]
+Current best     :  0.4274543874891399
+   void subeq(unsigned long start, unsigned long args[], int n, unsigned long bb[]) { int i; for (i = 0; i < n; i++) bb[i] -= args[i]; }
+
+Running task: binary_digits
+=================================
+Task name            : binary_digits
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/binary_digits/ref.o
+Log dir              : .tmp/binary_digits
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: gemv
+=================================
+Task name            : gemv
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/gemv/ref.o
+Log dir              : .tmp/gemv
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 0.9804520464263897, 1, 1, 1, 0.9804520464263897, 1]
+Current best     :  0.9804520464263897
+   void gemv(int q, int n, float a[], float b[], float c[]) { int i; for (i = 0; i < q; i++) { float s = 0.0f; s += a[i] * b[i + (n - 1) * i]; } c[i] = c[i]; }
+
+Running task: fact_fact
+=================================
+Task name            : fact_fact
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/fact_fact/ref.o
+Log dir              : .tmp/fact_fact
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: len
+=================================
+Task name            : len
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/len/ref.o
+Log dir              : .tmp/len
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: dot
+=================================
+Task name            : dot
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/dot/ref.o
+Log dir              : .tmp/dot
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 0.17964533538936006, 1, 1, 0.17978395061728394, 0.21326676176890158, 0.3179453836150845, 1, 0.3179453836150845, 1]
+Current best     :  0.17964533538936006
+ unsigned long dot(unsigned long n, unsigned int *x, int m, unsigned int *y) { int i; unsigned long res = 0; for (i = 0; i < m; i++) { res += y[i] * x[i]; } return res; }
+
+Running task: triangle_prod
+=================================
+Task name            : triangle_prod
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/triangle_prod/ref.o
+Log dir              : .tmp/triangle_prod
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: w_vec
+=================================
+Task name            : w_vec
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/w_vec/ref.o
+Log dir              : .tmp/w_vec
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: vrecip
+=================================
+Task name            : vrecip
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/vrecip/ref.o
+Log dir              : .tmp/vrecip
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: subeq_sca
+=================================
+Task name            : subeq_sca
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/subeq_sca/ref.o
+Log dir              : .tmp/subeq_sca
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.9507978723404256, 0.9507978723404256, 0.9507978723404256, 0.6555851063829787, 0.660904255319149, 0.9507978723404256, 0.9507978723404256, 0.9507978723404256, 0.9507978723404256, 0.6555851063829787]
+Current best     :  0.6555851063829787
+   void subeq_sca(unsigned long start, int count, int argc, unsigned short *argv[]) { int i; for (i = 0; i < argc; i++) *((unsigned long *)(start + i)) = *((unsigned long *)(argv + i)); }
+
+Running task: reverse_int
+=================================
+Task name            : reverse_int
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/reverse_int/ref.o
+Log dir              : .tmp/reverse_int
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.9012658227848102]
+Current best     :  0.9012658227848102
+    unsigned int reverse_int(int n) { int bb; }
+
+Running task: count_each
+=================================
+Task name            : count_each
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/count_each/ref.o
+Log dir              : .tmp/count_each
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: multiply_min_diff
+=================================
+Task name            : multiply_min_diff
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/multiply_min_diff/ref.o
+Log dir              : .tmp/multiply_min_diff
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: last_zero_idx
+=================================
+Task name            : last_zero_idx
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/last_zero_idx/ref.o
+Log dir              : .tmp/last_zero_idx
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.9372937293729373, 1, 1, 1, 1, 0.8145214521452145, 1, 0.8712871287128713, 0.864026402640264, 1]
+Current best     :  0.8145214521452145
+    int last_zero_idx(const int *i, int n) { int k; if (n <= 0) return 0; for (k = 0; k < n; k++) { if (i[k]) k = 1; } return k; }
+
+Running task: negate
+=================================
+Task name            : negate
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/negate/ref.o
+Log dir              : .tmp/negate
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+Running task: prod_sq_elts
+=================================
+Task name            : prod_sq_elts
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/prod_sq_elts/ref.o
+Log dir              : .tmp/prod_sq_elts
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+/home/jun/.local/lib/python3.10/site-packages/transformers/generation/utils.py:1720: UserWarning: You have modified the pretrained model configuration to control generation. This is a deprecated strategy to control generation and will be removed in v5. Please use and modify the model generation configuration (see https://huggingface.co/docs/transformers/generation_strategies#default-text-generation-configuration )
+  warnings.warn(
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.8270106221547799, 0.8194233687405159, 0.8300455235204856, 0.8391502276176024, 0.8057663125948407, 0.8406676783004552, 0.8391502276176024, 0.9658573596358119, 1, 0.9658573596358119]
+Current best     :  0.8057663125948407
+    int ss(unsigned short *s, int n) { int i; for (i = 0; i < n; i++) { unsigned long tmp; tmp = s[i] * s[i]; if (tmp & 3) { *((unsigned long *)(s + i)) = tmp; } } return 1; }
+
+Running task: noteq
+=================================
+Task name            : noteq
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/noteq/ref.o
+Log dir              : .tmp/noteq
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.7776967930029155, 0.7776967930029155, 0.7776967930029155, 0.7769679300291545, 0.8559077809798271, 0.8559077809798271, 0.8559077809798271, 0.7975376196990424, 0.9048991354466859, 0.9048991354466859]
+Current best     :  0.7769679300291545
+    int noteq(int *x, int *y, int n) { int i, s = 0; for (i = 0; i < n; i++) { if (x[i] == y[i]) s = 1; } return s; }
+
+Running task: str_cat
+=================================
+Task name            : str_cat
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/str_cat/ref.o
+Log dir              : .tmp/str_cat
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.5308641975308642, 1, 1, 1, 1, 0.6553398058252428, 0.7916041979010495, 0.5097087378640777, 0.8592233009708737, 0.7135922330097088]
+Current best     :  0.5097087378640777
+ void ss(char *s1, char *s2) { int i; for (i = 0; i < 128; i++) { s1[i] = (char) (((unsigned int) *s1) + i); } }
+
+Running task: member
+=================================
+Task name            : member
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/member/ref.o
+Log dir              : .tmp/member
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 0.8536847767616998, 0.8241379310344827, 1, 0.8241379310344827, 0.8241379310344827, 1, 0.8536847767616998, 0.7487179487179487]
+Current best     :  0.7487179487179487
+ unsigned int s (unsigned short *s, int n, unsigned int start) { unsigned int i; unsigned int result = 0; for (i = 0; i < n; i++) { result |= ((unsigned int *) s)[i] &0xffff; } return result; }
+
+Running task: mem_cmp
+=================================
+Task name            : mem_cmp
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/mem_cmp/ref.o
+Log dir              : .tmp/mem_cmp
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.4322033898305085, 0.5911016949152542, 0.4258474576271186, 0.4703389830508475, 1, 0.4597457627118644, 0.548728813559322, 0.5360169491525424, 0.5042372881355932, 1]
+Current best     :  0.4258474576271186
+   int mem_cmp(const char *a, const char *b, int n) { int i, c1, c2; for (i = 0; i < n; ++i) { c1 = (int) a[i] - (int) b[i - 1]; c2 = (int) c1 - (int) b[i - 1]; if (c1 && c2) return 1; } return 0; }
+
+Running task: len_sq
+=================================
+Task name            : len_sq
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/len_sq/ref.o
+Log dir              : .tmp/len_sq
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [0.004677268475210477, 0.004677268475210477, 0.023386342376052385, 0.004677268475210477, 0.018709073900841908, 0.004677268475210477, 0.023386342376052385, 0.004677268475210477, 0.19405320813771518, 1]
+Current best     :  0.004677268475210477
+   float ss(const float *bbs, int nbs) { float ret = 0.0f; int i; for (i = 0; i < nbs; i++) { ret += bbs[i] * bbs[i]; } return ret; }
+
+Running task: merge
+=================================
+Task name            : merge
+Binary               : /home/jun/work/super/trusted_lift/benchmarks/bruce/examples/merge/ref.o
+Log dir              : .tmp/merge
+Compiler flag        : gcc -O3
+
+[]
+Edit distances   :  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+Current best     :  1
+None
+
+📄 Results saved to lift_results.csv
+=== Summary ===
+replace_first: 0.7163398692810458
+vcopy: 0.09701492537313433
+collatz: 0.8698884758364313
+count_odds: 1
+clamp: 0.020161290322580645
+str_rchr: 1
+convol: 1
+str_spn: 0.9166666666666666
+sum_abs: 1
+eq: 1
+vneg: 1
+swap: 0.5266457680250783
+str_cmp: 0.7162872154115587
+fir: 0.9341825902335457
+mem_set: 1
+sort: 1
+dag_src: 1
+n_m_sum: 0.229064039408867
+array_inc: 0.0
+sum_of_lists_multiplied_after_dividing_by_three: 1
+fact: 0.8181818181818182
+diveq_sca: 1
+mem_cpy: 0.10435779816513761
+fourth_in_place: 0.23547880690737832
+min_elt: 0.3196911196911197
+cube_in_place: 0.30303030303030304
+a_pow_n: 0.36824324324324326
+matinit: 0.9704391891891891
+voffset: 0.3710972346119536
+fib_n: 0.6549019607843137
+str_ncpy: 1
+matmul_sca: 1
+binary_mul_sum: 1
+length: 1
+vfill: 0.6960227272727273
+array_prod: 0.0
+n_m_prod: 0.8578680203045685
+str_ncmp: 0.42174629324546953
+vsub: 0.0
+str_cspn: 0.5469061876247505
+matsub: 1
+sum_n: 0.8009295120061968
+even_after_div_three: 1
+vmul: 0.0
+min: 1
+matscal: 0.9782067247820673
+diveq: 1
+str_chr: 0.7090163934426229
+evens: 1
+mirror_image: 1
+last_elem: 1
+str_len: 0.0
+reverse: 1
+norm: 0.3434566537824406
+subtract_of_min_reverse: 1
+multiply_evens: 1
+muleq_sca: 1
+triangle_sum: 1
+sum_elts: 1
+mem_chr: 1
+digits: 1
+pluseq: 0.030381944444444444
+add: 0.37242614145031333
+sum_of_squares: 0.41304347826086957
+digit_prod: 0.4178272980501393
+str_cpy: 0.0
+vabs: 1
+square_root: 1
+matadd: 1
+mem_move: 0.32400164676821736
+vadd: 0.0
+muleq: 0.08130699088145897
+elementwise_sum_of_negated_sum_and_max: 1
+str_ncat: 0.6951219512195121
+int_sqrt: 0.47692307692307695
+prod_elts: 1
+lerp: 0.08630609896432681
+max: 1
+mean: 0.023483365949119372
+min_so_far_subtracted: 1
+max_elt: 0.45248868778280543
+matmul: 1
+array_sum: 1
+sum_of_positives: 0.31767337807606266
+sum_n_squared: 1
+replace_last: 0.4201058201058201
+vscal: 1
+prod_n_squared: 1
+ger: 1
+search: 1
+subeq: 0.4274543874891399
+binary_digits: 1
+gemv: 0.9804520464263897
+fact_fact: 1
+len: 1
+dot: 0.17964533538936006
+triangle_prod: 1
+w_vec: 1
+vrecip: 1
+subeq_sca: 0.6555851063829787
+reverse_int: 0.9012658227848102
+count_each: 1
+multiply_min_diff: 1
+last_zero_idx: 0.8145214521452145
+negate: 1
+prod_sq_elts: 0.8057663125948407
+noteq: 0.7769679300291545
+str_cat: 0.5097087378640777
+member: 0.7487179487179487
+mem_cmp: 0.4258474576271186
+len_sq: 0.004677268475210477
+merge: 1
