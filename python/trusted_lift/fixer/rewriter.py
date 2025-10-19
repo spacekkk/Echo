@@ -42,6 +42,12 @@ NAME = {
     CK.CONTINUE_STMT: "continue",
     CK.RETURN_STMT: "return",
 }
+DTYPE_PATTERNS = [
+    ("size_t", ["int"]),
+    ("long", ["int"]),
+    ("void *", ["char *"]),
+  # ("int", ["char"])
+    ]
 
 def get_sys_includes():
     p = subprocess.run(["clang","-E","-x","c","-","-v"], input="", text=True, capture_output=True)
@@ -93,6 +99,10 @@ class Rewriter:
                 self.decl_info.append(node)
             for c in node.get_children():
                 self.visit(c)
+        elif k == CK.FUNCTION_DECL:
+            self.func_decl = node
+            for c in node.get_children():
+                self.visit(c)
         else:
             for c in node.get_children():
                 self.visit(c)
@@ -113,6 +123,16 @@ class Rewriter:
         re = node.extent.end.line
         return rs, re
 
+    def get_nodes_line_range(self, nodes:list):
+        rs, re = self.get_line_range(nodes[0])
+        for node in nodes[1:]:
+            trs, tre = self.get_line_range(node)
+            if trs < rs:
+                rs = trs
+            if tre > re:
+                re = tre
+        return rs, re
+
     def show(self):
         code_lines = self.code.split("\n")
         for tup in self.info:
@@ -127,14 +147,10 @@ class Rewriter:
         line_st = node.extent.start.line - 1
         line_end = node.extent.end.line
         return line_st, line_end
-        
-    def get_node_content(self, node, lines: list):
-        # row 
-        line_st, line_end = self.get_line_range(node)
-        # column
-        col_start = node.extent.start.column - 1
-        col_end = node.extent.end.column - 1
-
+    
+    def get_content(self, row_range, col_range, lines):
+        line_st, line_end = row_range
+        col_start, col_end = col_range
         ref_lines = lines[line_st: line_end]
         if (line_st == line_end - 1):
             # Single line
@@ -150,11 +166,46 @@ class Rewriter:
                 else:
                     content += line + "\n"
         return content
+        
+    def get_node_content(self, node, lines: list):
+        # row 
+        row_range = self.get_line_range(node)
+        # column
+        col_start = node.extent.start.column - 1
+        col_end = node.extent.end.column - 1
+
+        return self.get_content(row_range, [col_start, col_end], lines)
+    
+    def get_nodes_conent(self, nodes: list, lines:list):
+        line_st, line_end = self.get_line_range(nodes[0])
+        col_st = nodes[0].extent.start.column - 1
+        col_end = nodes[0].extent.end.column - 1
+        width = 100000
+        st = line_st * width + col_st
+        ed = line_end * width + col_end
+
+        for node in nodes[1:]:
+            lst, lend = self.get_line_range(node)
+            cst = node.extent.start.column - 1
+            cend = node.extent.end.column - 1
+            new_st = lst * width + cst
+            new_ed = lend * width + cend
+            if new_st < st:
+                line_st = lst
+                col_st = cst
+                st = new_st
+            if new_ed > ed:
+                line_end = lend
+                col_end = cend
+                ed = new_ed
+        return self.get_content([line_st, line_end], [col_st, col_end], lines)
+
+
+
     
     def set_content(self, lines:list, line_range:list,
                     rmap: list):
         st, end = line_range
-        print("Setting ", line_range)
         front = "\n".join(lines[:st])
         back = "\n".join(lines[end:])
         mid = "\n".join(lines[st:end])
@@ -163,20 +214,21 @@ class Rewriter:
         return front + "\n" + mid + "\n" + back
         
 
-    
-    # Mutate the data type of function parameters.
-    def mutate_param_dtype(self, code: str):
+    def mutate_dtype_all(self, code: str):
+        cands = [x for x in DTYPE_PATTERNS if x[0] in code]
+        if cands == []:
+            return None
+        src, dsts = random.choice(cands)
+        dst = random.choice(dsts)
+        return code.replace(src, dst)
+
+
+    def mutate_dtype_single(self, code: str):
         self.parse(code)
-        params = [x for x in self.decl_info if x.kind == CK.PARM_DECL]
-        # Only mutate certain patterns
+        params = [x for x in self.decl_info]
         def filter(node):
-            patterns = [
-                ("size_t", ["int"]),
-                ("long", ["int"]),
-                ("int", ["char"])
-                ]
             matches = []
-            for src, dsts in patterns:
+            for src, dsts in DTYPE_PATTERNS:
                 if src in node.type.spelling:
                     dst = random.choice(dsts)
                     matches.append([src, dst])
@@ -216,6 +268,7 @@ class Rewriter:
         return code
     
     def rm_then_block(self, node, code:str):
+        print("rm then")
         assert node.kind == CK.IF_STMT
         line_range = self.get_line_range(node)
         children = list(node.get_children())
@@ -228,9 +281,7 @@ class Rewriter:
         else:
             new_content = ""
         content = "\n".join(lines[line_range[0] : line_range[1]])
-
         code = self.set_content(lines, line_range, [(content, new_content)])
-        print(code)
         return code
     
     def rm_loop(self, node, code:str):
@@ -244,11 +295,10 @@ class Rewriter:
 
     def mutate_if(self, node, code: str):
         functions = [
-          # self.mutate_condition,
+            self.mutate_condition,
             self.rm_then_block,
         ]
         func = random.choice(functions)
-        print(func)
         return func(node, code)
 
     def mutate_while(self, node, code: str):
@@ -256,7 +306,6 @@ class Rewriter:
             self.rm_loop,
         ]
         func = random.choice(functions)
-        print([x.kind for x in list(node.get_children())])
         return func(node, code)
 
 
@@ -265,7 +314,7 @@ class Rewriter:
         for _, node in self.cfg_info:
             line_st = node.extent.start.line - 1
             line_end = node.extent.end.line - 1
-            if line_st <= row_no and row_no <= line_end:
+            if line_st <= row_no and row_no <= line_end + 1:
                 return node
         assert 0
 
@@ -277,84 +326,94 @@ class Rewriter:
             if line_st >= row_no:
                 res.append(node)
         return res
-    
-    def mutate_node(self, code: str, best_dist: float,
-                          node, compiler):
-        assert code != None
-        new_code = None
-        if node.kind == CK.IF_STMT:
-            new_code = self.mutate_if(node, code)
-        elif node.kind == CK.WHILE_STMT:
-            new_code = self.mutate_while(node, code)
-        if new_code == None:
-            print(node.kind)
-            return code, best_dist
-        new_asm, error = compiler.apply(new_code)
-        assert not error
-        new_dist = edit_dist(self.gt_asm, new_asm)
-        print(new_dist, best_dist)
-        if new_dist < best_dist:
-            print("Find new best dist: %f vs %f "%(new_dist, best_dist))
-            best_dist = new_dist
-            code = new_code
-            assert code != None
-        return code, best_dist
-            
 
-    def apply(self, code: str, best_dist: float,
-              compiler: Compiler):
+    def mutate_dtype(self, code:str):
+        self.parse(code)
+        functions = [
+            self.mutate_dtype_single,
+            self.mutate_dtype_all,
+        ]
+        func = random.choice(functions)
+        code = func(code)
+        self.check_rewrite(code)
+        return code
+
+    def mutate_node(self, code: str):
+        if self.structure_repaired:
+            return code
+        self.parse(code)
+        row_no = self.compiler.get_first_non_match_line(code)
+        if row_no == None:
+            self.structure_repaired = True
+            print("Structure_repaired")
+            return code
+        print("<<<< Bug Loc: ", row_no)
+        print("<<<< Line   : ", code.split("\n")[row_no])
+        nodes = self.get_ast_nodes_after(row_no)
+        if len(nodes) == 0:
+            return code
+        nodes = [x for x in nodes if x.kind in {CK.IF_STMT, CK.WHILE_STMT, CK.FOR_STMT}]
+        node = random.choice(nodes)
+
+        if node.kind == CK.IF_STMT:
+            code = self.mutate_if(node, code)
+            self.check_rewrite(code)
+        return code
+    
+    def mutate_param_orders(self, code: str):
+        if not self.structure_repaired:
+            return
+        self.parse(code)
+        lines = code.split("\n")
+        args = []
+        for arg in self.func_decl.get_arguments():
+            args.append(arg)
+        line_range = self.get_nodes_line_range(args)
+        content = self.get_nodes_conent(args, lines)
+        random.shuffle(args)
+        new_content = ", ".join([self.get_node_content(x, lines) for x in args])
+        code = self.set_content(lines, line_range, [(content, new_content)])
+        self.check_rewrite(code)
+        return code
+
+            
+    def check_rewrite(self, code:str):
+        if code == None:
+            return
+        new_asm, error = self.compiler.apply(code)
+        if error:
+            return
+        new_dist = edit_dist(self.gt_asm, new_asm)
+        if new_dist < self.best_dist:
+            print("Find new best dist: %f vs %f "%(new_dist, self.best_dist))
+            self.best_dist = new_dist
+            self.best_code = code
+        return
+
+    def apply(self, code: str, best_dist: float, compiler: Compiler):
         if best_dist == 0:
             return code
-      # # Mutate data types
-      # for i in range(10):
-      #     self.parse(code)
-      #     new_code = self.mutate_param_dtype(code)
-      #     if new_code == None:
-      #         continue
-      #     new_asm, error = compiler.apply(new_code)
-      #     if error:
-      #         continue
-      #     assert not error
-      #     new_dist = edit_dist(self.gt_asm, new_asm)
-      #     if new_dist < best_dist:
-      #         print("Find new best dist: %f vs %f "%(new_dist, best_dist))
-      #         best_dist = new_dist
-      #         code = new_code
 
+        self.best_dist = best_dist
+        self.best_code = code
+        self.structure_repaired = False
+        self.compiler = compiler
+        
+        #------- Stucture-altering mutations
+        # Mutate data types
+        for i in range(20):
+            self.mutate_dtype(self.best_code)
         # Mutate an ast node after the bug location
         for i in range(10):
-            self.parse(code)
-            row_no = compiler.get_first_non_match_line(code)
-            if row_no == None:
-                print("CFG repair finished, current edit distance : %f "%new_dist)
-                break
-            nodes = self.get_ast_nodes_after(row_no)
-            node = random.choice(nodes)
-            if (node.extent.start.line != 7):
-                continue
-            print(node.extent.start.line)
-            print([node.kind, code.split("\n")[node.extent.start.line - 1]])
-            code, best_dist = self.mutate_node(code, best_dist, node, compiler)
-            assert code != None
-            if code == None:
-                continue
-            if best_dist == 0:
-                break
+            self.mutate_node(self.best_code)
 
 
-      # # Mutate according to bug location
-      # for i in range(10):
-      #     self.parse(code)
-      #     row_no = compiler.get_first_non_match_line(code)
-      #     if row_no == None:
-      #         print("CFG repair finished, current edit distance : %f "%new_dist)
-      #         break
-      #     print([row_no, code.split("\n")[row_no]])
-      #     node = self.get_ast_node(row_no)
-      #     code, best_dist = self.mutate_node(code, best_dist, node, compiler)
-      #     if best_dist == 0:
-      #         break
-        print(code)
-        return code
+        #------- Structure-preserving mutations 
+        # 1. Function Parameter reordering
+        for i in range(10):
+            self.mutate_param_orders(self.best_code)
+
+        print(self.best_code)
+        return self.best_code, self.best_dist
 
 

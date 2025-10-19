@@ -21,6 +21,8 @@ class Decompiler:
         self.best_pred = None
         self.best_asm = None
         self.best_dist = 1
+
+        self.use_p_code = False
     
     def find_best(self, preds: list):
         dists = []
@@ -47,11 +49,16 @@ class Decompiler:
         bin_path = os.path.join(self.folder, "kernel.o")
         shutil.copy(bin_fpath, bin_path)
 
+        pseudo_fpath = bin_fpath.replace(".o", ".p")
+        if self.use_p_code and os.path.exists(pseudo_fpath): 
+            with open(pseudo_fpath, "r") as f:
+                self.p_code = f.read()
+        else:
+            self.p_code = None
         self.compiler = Compiler(self.folder)
         self.compiler.disassembler.apply(bin_path)
         self.asm = self.compiler.disassembler.asm
         self.compiler.gt_asm = self.asm
-        self.rewriter = Rewriter(self.asm)
 
         print("=================================")
         print("Task name            :", task_name)
@@ -65,7 +72,7 @@ class Decompiler:
         error = None
         for r in range(self.rounds):
             # Predict and fix
-            preds = self.llm_lifter.predict(self.asm, error, self.best_pred)
+            preds = self.llm_lifter.predict(self.asm, error, self.best_pred, self.p_code)
            #preds = self.ds_model.predict(self.asm)
             best_pred, error = self.find_best(preds)
             print(self.best_pred)
@@ -89,12 +96,14 @@ class Decompiler:
     def fix(self, log_path: str):
         # Read LLM generated files
         preds = []
-        for i in range(10):
+        for i in range(5):
             with open(os.path.join(log_path, "kernel_%d.c"%i), "r") as f:
                 preds.append(f.read())
-       #preds = [preds[1]]
         self.find_best(preds)
-        self.rewriter.apply(self.best_pred, self.best_dist, self.compiler)
+
+        rewriter = Rewriter(self.asm)
+        self.best_pred, self.best_dist = rewriter.apply(self.best_pred, self.best_dist, self.compiler)
+        return self.best_dist
 
 
 
