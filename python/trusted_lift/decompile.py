@@ -101,8 +101,15 @@ class Decompiler:
                 preds.append(f.read())
         self.find_best(preds)
 
+        # Currently skip all wrong cases
+        if self.best_pred == None:
+            return 1
+
         rewriter = Rewriter(self.asm)
-        self.best_pred, self.best_dist = rewriter.apply(self.best_pred, self.best_dist, self.compiler)
+        rewriter.apply(self.best_pred, self.best_dist, self.compiler)
+
+        self.best_pred, self.best_dist = rewriter.best_code, rewriter.best_dist
+        print("Best idx: ", self.compiler.code_info[self.best_pred]["idx"])
         return self.best_dist
 
 

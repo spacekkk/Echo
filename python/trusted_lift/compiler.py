@@ -44,6 +44,7 @@ class Compiler:
                 self.code_info[code]["dbg"] = list(self.disassembler.dbg_infos)
             self.code_info[code]["asm"] = asm
             self.code_info[code]["error"] = res.stderr
+            self.code_info[code]["idx"] = idx
             # Generate rowno info when valid
             if not res.stderr:
                 self.gen_cfg_info(code)
