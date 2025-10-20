@@ -1,4 +1,5 @@
 import os
+import time
 from clang import cindex
 import subprocess
 import tempfile
@@ -75,6 +76,8 @@ class Rewriter:
     def visit(self, node, prefix: str = ""):
         k = node.kind
         do_record = node.location.file and node.location.file.name == self.main_path
+        if node.location.file and str(node.location.file).endswith(".h"):
+            return
         if k == CK.IF_STMT:
             if do_record:
                 self.cfg_info.append([prefix + NAME[k], node])
@@ -199,9 +202,13 @@ class Rewriter:
                 col_end = cend
                 ed = new_ed
         return self.get_content([line_st, line_end], [col_st, col_end], lines)
-
-
-
+    
+    def get_random_node(self, kind):
+        nodes = [x[1] for x in self.cfg_info]
+        nodes_filtered = [x for x in nodes if x.kind == kind]
+        if len(nodes_filtered) == 0:
+            return None
+        return random.choice(nodes_filtered)
     
     def set_content(self, lines:list, line_range:list,
                     rmap: list):
@@ -268,7 +275,6 @@ class Rewriter:
         return code
     
     def rm_then_block(self, node, code:str):
-        print("rm then")
         assert node.kind == CK.IF_STMT
         line_range = self.get_line_range(node)
         children = list(node.get_children())
@@ -308,8 +314,6 @@ class Rewriter:
         func = random.choice(functions)
         return func(node, code)
 
-
-    
     def get_ast_node(self, row_no: int):
         for _, node in self.cfg_info:
             line_st = node.extent.start.line - 1
@@ -347,18 +351,29 @@ class Rewriter:
             self.structure_repaired = True
             print("Structure_repaired")
             return code
-        print("<<<< Bug Loc: ", row_no)
-        print("<<<< Line   : ", code.split("\n")[row_no])
+      # print("<<<< Bug Loc: ", row_no)
+      # print("<<<< Line   : ", code.split("\n")[row_no])
         nodes = self.get_ast_nodes_after(row_no)
         if len(nodes) == 0:
             return code
         nodes = [x for x in nodes if x.kind in {CK.IF_STMT, CK.WHILE_STMT, CK.FOR_STMT}]
+        if len(nodes) == 0:
+            return code
         node = random.choice(nodes)
 
         if node.kind == CK.IF_STMT:
             code = self.mutate_if(node, code)
             self.check_rewrite(code)
         return code
+    
+    def mutate_node_random(self, code: str):
+        node = self.get_random_node(CK.IF_STMT)
+        if not node:
+            return code
+        code = self.rm_then_block(node, self.best_code)
+        self.check_rewrite(code)
+        return code
+
     
     def mutate_param_orders(self, code: str):
         if not self.structure_repaired:
@@ -375,7 +390,6 @@ class Rewriter:
         code = self.set_content(lines, line_range, [(content, new_content)])
         self.check_rewrite(code)
         return code
-
             
     def check_rewrite(self, code:str):
         if code == None:
@@ -391,20 +405,21 @@ class Rewriter:
         return
 
     def apply(self, code: str, best_dist: float, compiler: Compiler):
-        if best_dist == 0:
-            return code
-
         self.best_dist = best_dist
         self.best_code = code
         self.structure_repaired = False
         self.compiler = compiler
+
+        if best_dist == 0:
+            return
         
         #------- Stucture-altering mutations
-        # Mutate data types
-        for i in range(20):
-            self.mutate_dtype(self.best_code)
-        # Mutate an ast node after the bug location
         for i in range(10):
+            # Mutate data types
+            self.mutate_dtype(self.best_code)
+            # Randomly mutate nodes
+            self.mutate_node_random(self.best_code)
+            # Mutate an ast node after the bug location
             self.mutate_node(self.best_code)
 
 
@@ -414,6 +429,5 @@ class Rewriter:
             self.mutate_param_orders(self.best_code)
 
         print(self.best_code)
-        return self.best_code, self.best_dist
 
 
