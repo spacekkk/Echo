@@ -4,25 +4,24 @@ import subprocess
 import tempfile
 import shutil
 
-from trusted_lift.disassembler import DisAssembler
 from trusted_lift.compiler import Compiler
 from trusted_lift.utils import *
 from trusted_lift.lifter.llm_lifter.llm import LLMLifter
-from trusted_lift.lifter.domain_specific.slade.model import SladeModel
 from trusted_lift.metric import edit_dist
 from trusted_lift.fixer.rewriter import Rewriter
+from trusted_lift.lifter.domain_specific.llm4dec.model import LLM4DecModel
 
 
 class Decompiler:
     def __init__(self):
         self.llm_lifter = LLMLifter()
-        self.ds_model = SladeModel()
+        self.ds_model = LLM4DecModel(pseudo=True)
         self.rounds = 1
         self.best_pred = None
         self.best_asm = None
         self.best_dist = 1
 
-        self.use_p_code = False
+        self.use_p_code = True
     
     def find_best(self, preds: list):
         dists = []
@@ -51,7 +50,9 @@ class Decompiler:
 
         pseudo_fpath = bin_fpath.replace(".o", ".p")
         if self.use_p_code and os.path.exists(pseudo_fpath): 
-            with open(pseudo_fpath, "r") as f:
+            pseudo_path = os.path.join(self.folder, "kernel.p")
+            shutil.copy(pseudo_fpath, pseudo_path)
+            with open(pseudo_path, "r") as f:
                 self.p_code = f.read()
         else:
             self.p_code = None
@@ -72,8 +73,8 @@ class Decompiler:
         error = None
         for r in range(self.rounds):
             # Predict and fix
-            preds = self.llm_lifter.predict(self.asm, error, self.best_pred, self.p_code)
-           #preds = self.ds_model.predict(self.asm)
+          # preds = self.llm_lifter.predict(self.asm, error, self.best_pred, self.p_code)
+            preds = self.ds_model.predict(self.p_code)
             best_pred, error = self.find_best(preds)
             print(self.best_pred)
             # Completed, early stop
