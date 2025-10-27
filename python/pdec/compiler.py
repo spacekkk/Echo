@@ -1,8 +1,8 @@
 import os
 import time
 import subprocess
-from trusted_lift.utils import *
-from trusted_lift.disassembler import DisAssembler
+from pdec.utils import *
+from pdec.disassembler import DisAssembler
 
 class Compiler:
     def __init__(self, folder:str,

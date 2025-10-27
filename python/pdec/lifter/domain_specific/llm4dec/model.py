@@ -5,9 +5,11 @@ import torch
 class LLM4DecModel:
     def __init__(self, pseudo: bool = True):
         if pseudo:
+            # Download with  huggingface-cli download LLM4Binary/llm4decompile-1.3b-v2 first
             self.model_path = 'LLM4Binary/llm4decompile-1.3b-v2'  # V2 Model
         else:
-            self.model_path = 'LLM4Binary/llm4decompile-1.3b-v1'  # V1 Model
+            # Download with  huggingface-cli download LLM4Binary/llm4decompile-1.3b-v1.6 first
+            self.model_path = 'LLM4Binary/llm4decompile-1.3b-v1.6'  # V1.6 Model
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_path)
         self.model = AutoModelForCausalLM.from_pretrained(self.model_path,
                                 torch_dtype=torch.bfloat16).cuda()

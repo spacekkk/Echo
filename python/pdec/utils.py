@@ -1,12 +1,4 @@
-import re
-import os
-import json
-import math
-import editdistance
-import subprocess
-import tempfile
-from lift_tools import LiftTools
-from trusted_lift.targets.x86 import X86Model
+from pdec.targets.x86 import X86Model
 
 x86_br_insts = X86Model().jump_instructions
 

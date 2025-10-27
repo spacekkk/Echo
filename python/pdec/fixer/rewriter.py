@@ -4,9 +4,9 @@ from clang import cindex
 import subprocess
 import tempfile
 import random
-from trusted_lift.utils import *
-from trusted_lift.metric import edit_dist
-from trusted_lift.compiler import Compiler
+from pdec.utils import *
+from pdec.metric import edit_dist
+from pdec.compiler import Compiler
 
 # Configure this line correctly to your libclang path
 cindex.Config.set_library_file("/usr/lib/llvm-14/lib/libclang.so.1")
