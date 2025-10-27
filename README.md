@@ -1,4 +1,4 @@
-# Trusted Neural Lifting
+# PDec: Towards Perfect Decompilation
 
 ## Project structure
 - lib and include: not helpful currently, for future program analysis

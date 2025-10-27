@@ -1,7 +1,7 @@
 import os
 import csv
 from tqdm import tqdm
-from trusted_lift.decompile import Decompiler
+from pdec.decompile import Decompiler
 
 info = {
     "bruce": {
@@ -62,7 +62,7 @@ def test(dset_name:str, dofix: bool):
             result = lift(name, bin_path)
         dists[name] = result
         ## Debug
-        break
+       #break
 
     print("=== Summary ===")
     all_dists = [dists[x] for x in dists]
@@ -76,5 +76,5 @@ def test(dset_name:str, dofix: bool):
 
 if __name__ == "__main__":
   # gen_pseudo("bruce")
-    test("bruce", True)
-    test("dbench", True)
+    test("bruce", False)
+ #  test("dbench", True)
