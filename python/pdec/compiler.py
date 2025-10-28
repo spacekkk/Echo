@@ -1,14 +1,18 @@
 import os
-import time
+import argparse
+import tempfile
 import subprocess
 from pdec.utils import *
 from pdec.disassembler import DisAssembler
 
 class Compiler:
-    def __init__(self, folder:str,
+    def __init__(self, folder:str = None,
                        compiler: str = "gcc",
                        flags: list = ["-O3"]):
         self.flags = flags
+        if folder == None:
+            os.makedirs(".dump", exist_ok=True)
+            folder = ".dump"
         self.folder = folder
         self.compiler = compiler
         self.disassembler = DisAssembler()
@@ -36,9 +40,7 @@ class Compiler:
             res = subprocess.run(asm_cmd, capture_output=True, text=True)
             # Then disassemble
             asm, error = None, None
-            if res.stderr:
-                error = res.stderr
-            else:
+            if os.path.exists(bin_path) != False:
                 self.disassembler.apply(bin_path)
                 asm = self.disassembler.asm
                 self.code_info[code]["dbg"] = list(self.disassembler.dbg_infos)
@@ -131,8 +133,19 @@ class Compiler:
             return min_len
         return None
 
+if __name__ == "__main__":
+    argparser = argparse.ArgumentParser()
+    argparser.add_argument("-i", type=str)
+    argparser.add_argument("-c", type=str, default="gcc")
+    argparser.add_argument("-f", nargs="+", type=str, default=["-O3"])
+    argparser.add_argument("-p", type=str, default=None)
+    args = argparser.parse_args()
 
-
+    compiler = Compiler(args.p, compiler=args.c, flags=args.f)
+    with open(args.i, "r") as f:
+        code = f.read()
+    asm, error = compiler.apply(code)
+    print(asm)
 
 
         
