@@ -20,6 +20,9 @@ def process_data(json_path, output_root="examples"):
         if "openssl" in func_dep:
             print("Omit 1 case with openssl")
             continue
+        if "boost" in func_dep:
+            print("Omit 1 case with boost")
+            continue
         task_dir = os.path.join(output_root, f"task_{idx}")
         os.makedirs(task_dir, exist_ok=True)
 
