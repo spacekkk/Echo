@@ -1,4 +1,4 @@
-thirdparty
+#thirdparty
 checkpoints
 # Benchmark
 tests
@@ -69,6 +69,7 @@ Desktop.ini
 .idea/
 
 # ---- Logs & Others ----
+log
 *.log
 *.tmp
 *.bak
