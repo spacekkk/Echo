@@ -2,10 +2,23 @@ import os
 import re
 import subprocess
 from pdec.utils import *
+from elftools.elf.elffile import ELFFile
 
 class DisAssembler:
-    def __init__(self):
-        pass
+    def __init__(self, data_info: bool = False):
+        self.data_info = data_info
+    
+    def gen_data_info(self, fpath: str):
+        info = {".rodata": "",
+                ".data"  : "",}
+        with open(fpath, "rb") as f:
+            elf = ELFFile(f)
+            for section in elf.iter_sections():
+                if section.name in [".rodata.str1.1", ".rodata"]:
+                    info[".rodata"] += "\t" + str(section.data()) + "\n"
+                if section.name == ".data":
+                    info[".data"] += "\t" + str(section.data()) + "\n"
+            return info
     
     def apply(self, fpath: str):
         if not fpath.endswith(".o"):
@@ -50,7 +63,14 @@ class DisAssembler:
 
         self.asm = "\n".join(lines_nodbg)
         self.asm_path = fpath.replace(".o", ".s")
-
+        # Add data info
+        if self.data_info:
+            self.asm += "\n"
+            info = self.gen_data_info(fpath)
+            for key, val in info.items():
+                if val == "":
+                    continue
+                self.asm += key + ":\n" + val
         with open(self.asm_path, "w") as f:
             f.write(self.asm)
 
@@ -59,5 +79,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--path", type=str, required=True, help=".o file to disassemble")
     args = parser.parse_args()
-    disasm = DisAssembler()
+    disasm = DisAssembler(True)
     disasm.apply(args.path)

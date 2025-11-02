@@ -4,22 +4,30 @@ import tempfile
 import subprocess
 from pdec.utils import *
 from pdec.disassembler import DisAssembler
+import shutil
 
 class Compiler:
     def __init__(self, folder:str = None,
                        compiler: str = "gcc",
-                       flags: list = ["-O3"]):
+                       flags: list = ["-O3", "-lm"],
+                       data_info: bool = True):
         self.flags = flags
+        self.remove_folder = False
         if folder == None:
-            os.makedirs(".dump", exist_ok=True)
-            folder = ".dump"
-        self.folder = folder
+            self._tempdir = tempfile.TemporaryDirectory()
+            self.folder = self._tempdir.name
+            self.remove_folder = True
         self.compiler = compiler
-        self.disassembler = DisAssembler()
+        self.disassembler = DisAssembler(data_info)
 
         self.code_info = {}
         self.idx2code = []
         self.gt_asm = None
+    
+    def __del__(self):
+        if self.remove_folder:
+            self._tempdir.cleanup()
+
     
     def show_flag(self):
         return self.compiler + " " + " ".join(self.flags)
@@ -48,7 +56,7 @@ class Compiler:
             self.code_info[code]["error"] = res.stderr
             self.code_info[code]["idx"] = idx
             # Generate rowno info when valid
-            if not res.stderr:
+            if not res.stderr and os.path.exists(bin_path) != False:
                 self.gen_cfg_info(code)
         return self.code_info[code]["asm"], self.code_info[code]["error"]
     
