@@ -17,6 +17,8 @@ class Compiler:
             self._tempdir = tempfile.TemporaryDirectory()
             self.folder = self._tempdir.name
             self.remove_folder = True
+        else:
+            self.folder = folder
         self.compiler = compiler
         self.disassembler = DisAssembler(data_info)
 

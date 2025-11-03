@@ -10,6 +10,7 @@ from pdec.lifter.llm_lifter.llm import LLMLifter
 from pdec.metric import edit_dist
 from pdec.fixer.rewriter import Rewriter
 from pdec.lifter.domain_specific.llm4dec.model import LLM4DecModel
+from pdec.lifter.domain_specific.pdec.model import PDecModel
 
 
 class Decompiler:
@@ -25,7 +26,8 @@ class Decompiler:
         self.use_ds_model = True
 
         if self.use_ds_model:
-            self.ds_model = LLM4DecModel(pseudo=self.use_p_code)
+           #self.ds_model = LLM4DecModel(pseudo=self.use_p_code)
+            self.ds_model = PDecModel()
     
     def find_best(self, preds: list):
         dists = []
