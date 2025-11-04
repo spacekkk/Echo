@@ -1,7 +1,7 @@
 #!/bin/bash
 #- Job parameters
 
-#SBATCH -J mygpu # The job name
+#SBATCH -J pdec-sft # The job name
 #SBATCH -o log/ret-%j.out # Write the standard output to file named 'ret<job_number>.out'
 #SBATCH -e log/ret-%j.err # Write the standard error to file named 'ret<job_number>.err'
 
