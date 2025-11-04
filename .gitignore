@@ -76,3 +76,13 @@ log
 
 # ---- User specific ----
 *.swp
+
+# ---- Data ----
+wandb
+output_models
+*.json
+*.parquet
+*.pdf
+datas
+exebench
+results
