@@ -14,7 +14,7 @@ python -m verl.trainer.main_ppo \
     data.max_response_length=2048 \
     data.filter_overlong_prompts=True \
     data.truncation='error' \
-    actor_rollout_ref.model.path="/nfs_global/S/bijun/models/llm4dec_1.3b" \
+    actor_rollout_ref.model.path="/nfs_global/S/bijun/models/pdec_1.3b_sft_p" \
     actor_rollout_ref.actor.optim.lr=1e-6 \
     actor_rollout_ref.model.use_remove_padding=True \
     actor_rollout_ref.actor.ppo_mini_batch_size=128 \
@@ -41,9 +41,10 @@ python -m verl.trainer.main_ppo \
     trainer.critic_warmup=0 \
     trainer.logger=['wandb'] \
     trainer.project_name='PDec' \
-    trainer.experiment_name='second' \
+    trainer.experiment_name='sft-3d' \
+    trainer.default_local_dir=$SAVE_DIR \
     trainer.n_gpus_per_node=8 \
     trainer.nnodes=1 \
-    trainer.save_freq=20 \
+    trainer.save_freq=100 \
     trainer.test_freq=5 \
-    trainer.total_epochs=30 $@
+    trainer.total_epochs=1 $@

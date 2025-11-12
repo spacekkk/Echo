@@ -12,10 +12,8 @@ def compute_score(solution_str, ground_truth, extra_info, **kwargs):
     asm_bwd, error = compiler.apply(solution_str)
     if not asm_bwd:
         reward = 0.0
-        print("Evaluated compile error: ", error)
     else:
         reward = 1 - edit_dist(asm_bwd, ground_truth)
-        print("Evaluated Reward: ", reward)
     return reward
 
 

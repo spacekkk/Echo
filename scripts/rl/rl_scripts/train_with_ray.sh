@@ -128,14 +128,14 @@ unset ROCR_VISIBLE_DEVICES
 if [[ $IP_LIST == *"$MASTER_IP"* ]]; then
     ray list nodes
     SCRIPT_TO_RUN="${PWD}/train.sh"
-    export SAVE_DIR="${PWD}/results"
+    export SAVE_DIR="${PWD}/results/pdec"
     mkdir -p "$SAVE_DIR"
     cp "$SCRIPT_TO_RUN" "$SAVE_DIR"
 
     RUNTIME_ENV=$(jq -n --arg save_dir "$SAVE_DIR" '{
         "pip": ["ray"],
         "working_dir": ".",
-        "excludes": ["log/", "outputs/"],
+        "excludes": ["log/", "results/wandb"],
         "disable_caching": true,
         "env_vars": {
             "SAVE_DIR": $save_dir,

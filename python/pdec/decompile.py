@@ -26,7 +26,7 @@ class Decompiler:
         self.use_ds_model = True
 
         if self.use_ds_model:
-           #self.ds_model = LLM4DecModel(pseudo=self.use_p_code)
+          # self.ds_model = LLM4DecModel(pseudo=self.use_p_code)
             self.ds_model = PDecModel()
     
     def find_best(self, preds: list):

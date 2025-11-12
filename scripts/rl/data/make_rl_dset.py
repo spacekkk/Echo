@@ -1,60 +1,51 @@
 import os
 import pandas as pd
 from tqdm import tqdm
-from pdec.compiler import Compiler
+from make_sft_dset import load_data
+import random
 
+before = f"# This is the assembly code:\n"
+after = "\n# What is the source code?\n"
 def gen_rl_dset(datas: list, split):
-    c = "gcc"
-    dset = []
-    before = f"# This is the assembly code:\n"
-    after = "\n# What is the source code?\n"
     idx = 0
-    omits = 0
+    dset = []
     for data in tqdm(datas):
-        code = data[0]
-        asm = {}
-        asm["O3"] = data[1] 
-        asm["O0"] = data[2] 
-        asm["O1"] = data[3] 
-        asm["O2"] = data[4] 
-        for opt in ["O3", "O0", "O1", "O2"]:
-            flags = ["-%s"%opt]
-            cmd_str = "@".join([c] + flags)
-            if asm[opt] == None or asm[opt].count("\n") > 50:
-                # Too large
-                omits += 1
-                continue
-            question = before + asm[opt] + after
-            data = {
-                "data_source": "dbench",
-                "prompt": [
-                    {"role": "user", "content": question}
-                ],
-                "reward_model": {
-                    "style": "rule",
-                    "ground_truth": asm
-                },
-                "extra_info": {
-                    'split': split,
-                    'index': idx,
-                    'c'    : c,
-                    'flags': flags,  
-                    'code': code,
-                }
+        asm = data["input"].replace(before, "")
+        asm = asm.replace(after, "")
+        compiler_info = data["output"].split("\n")[0].replace("//", "")
+        c = compiler_info.split(" ")[0]
+        flags = compiler_info.split(" ")[1:] 
+        data = {
+            "data_source": "dbench",
+            "prompt": [
+                {"role": "user", "content": data["input"]}
+            ],
+            "reward_model": {
+                "style": "rule",
+                "ground_truth": asm
+            },
+            "extra_info": {
+                'split': split,
+                'index': idx,
+                'c'    : c,
+                'flags': flags,  
             }
-            dset.append(data)
-            idx += 1
-    print("Dset size %d, omitted %d"%(len(dset), omits))
+        }
+        dset.append(data)
+        idx += 1
+    print("Dset size", len(dset))
     return pd.DataFrame(dset)
 
 import pickle
 
 if __name__ == "__main__":
-    # 9:1
-    ratio = 0.9
-    with open("data.pkl", "rb") as f:
-        data = pickle.load(f)
-    data = data[:int(len(data) * 0.1)]
+    all_data = load_data([os.listdir("datas")[-1]])
+    random.shuffle(all_data)
+    data = all_data[:200000]
+    print(len(data))
+
+    # 1/ 1000 
+    ratio = 0.999
     train_data = data[:int(len(data)*ratio)]
     val_data = data[int(len(data)*ratio):]
 
