@@ -9,7 +9,7 @@ from pdec.metric import edit_dist
 from pdec.compiler import Compiler
 
 # Configure this line correctly to your libclang path
-cindex.Config.set_library_file("/usr/lib/llvm-14/lib/libclang.so.1")
+cindex.Config.set_library_file("/lustre/S/bijun/work/super/llvm-project/build/lib/libclang.so")
 
 from clang.cindex import CursorKind as CK
 

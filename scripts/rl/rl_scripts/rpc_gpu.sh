@@ -6,12 +6,12 @@
 #SBATCH -e log/ret-%j.err # Write the standard error to file named 'ret<job_number>.err'
 
 
-#SBATCH -p r8nv-gpu-hw-80g
+#SBATCH -p r8nv-gpu-hw
 #SBATCH -t 0-24:00:00
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:8
 #SBATCH --gres-flags=enforce-binding
-#SBATCH --constraint="A100_80G"
+#SBATCH --constraint="L40"
 #SBATCH --qos=gpu-normal
 #SBATCH --mem=0
 #SBATCH --exclusive
@@ -47,7 +47,7 @@ done
 
 cd /nfs_global/S/bijun/work/super/PDec/
 source env.sh
-cd scripts/rl/train_scripts
+cd scripts/rl/rl_scripts
 srun bash train_with_ray.sh
 
 echo "Job end at $(date "+%Y-%m-%d %H:%M:%S")"
