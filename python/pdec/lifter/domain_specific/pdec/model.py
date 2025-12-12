@@ -5,8 +5,8 @@ import re
 class PDecModel:
     def __init__(self):
         # Modify this
-      # self.model_path = '/nfs_global/S/bijun/models/pdec_1.3b_sft_p'
-        self.model_path = '/nfs_global/S/bijun/models/pdec_1.3b_rl'
+        self.model_path = '/nfs_global/S/bijun/models/pdec_1.3b_sft_p'
+       #self.model_path = '/nfs_global/S/bijun/models/pdec_1.3b_rl_v1'
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_path)
         self.model = AutoModelForCausalLM.from_pretrained(self.model_path,
                                 torch_dtype=torch.bfloat16).cuda()
