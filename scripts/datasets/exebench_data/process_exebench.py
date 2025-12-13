@@ -14,6 +14,7 @@ import multiprocessing
 import random
 import math
 
+
 def collect_code(folder_path: str, args, real_deps: bool = False):
     workloads = [x for x in os.listdir(folder_path) if x.endswith(".jsonl.zst")]
     total = len(workloads)

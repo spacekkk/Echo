@@ -5,8 +5,9 @@ from tqdm import tqdm
 import shutil
 import random
 import re
+from pdec.scripts.datasets.exebench_data.process_exebench import clean_asm_code, clean_c_code
 
-def load_data(fnames: list, input_dir = "datas"):
+def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
     before = f"# This is the assembly code:\n"
     after = "\n# What is the source code?\n"
     n_omits = 0
@@ -19,19 +20,14 @@ def load_data(fnames: list, input_dir = "datas"):
                 datas = pickle.load(f)
                 for data in datas:
                     code, asm, compiler, flags = data
-                    asm = asm.replace("\n\n", "\n")
-                    code = code.replace("\n\n", "\n")
-                    if asm.count("\n") > 1000 or \
-                       asm.count("\n") <= 2 or \
-                       asm in code_set:
+                    asm = clean_asm_code(asm)
+                    code = clean_c_code(code)
+
+                    if asm == None or asm in code_set:
                         n_omits += 1
                         continue
-                    input_data = before + asm + after
 
-                    code = re.sub(r'/\*.*?\*/', '', code, flags=re.S)
-                    code = re.sub(r'//.*', '', code)
-                    code = re.sub(r'^\s*#\s*\d+.*$', '', code, flags=re.MULTILINE)
-                    code = code.replace("\n\n", "\n")
+                    input_data = before + asm + after
                     output_data = "//" + " ".join([compiler] + flags) + "\n" + code
                     dict_data = {"instruction":"",
                                  "input":str(input_data), 
@@ -44,11 +40,7 @@ def load_data(fnames: list, input_dir = "datas"):
     return all_data
 
 if __name__ == "__main__":
-    # Leaving 1 for rl
-    
     all_data = load_data(os.listdir("datas")[:4] + os.listdir("datas")[10:])
-    
-
     dataset_info = {
                     "pdec": {
                         "file_name": "data.json",

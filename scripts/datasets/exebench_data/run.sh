@@ -5,5 +5,5 @@ C=32
 
 for ((ID=0; ID<N; ID++)); do
     echo "Submitting node $ID ..."
-    sbatch rpc.sh $N $C $ID
+    sbatch slurm.sh $N $C $ID
 done

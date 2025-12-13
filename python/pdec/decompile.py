@@ -14,20 +14,17 @@ from pdec.lifter.domain_specific.pdec.model import PDecModel
 
 
 class Decompiler:
-    def __init__(self):
-        self.llm_lifter = LLMLifter()
-        self.ds_model = None
-        self.rounds = 1
+    def __init__(self, rounds:int = 1,
+                       repeat_n: int = 1,
+                       n_gpus: int = 1):
+        self.rounds = rounds
+        self.repeat_n = repeat_n
         self.best_pred = None
         self.best_asm = None
         self.best_dist = 1
 
-        self.use_p_code = False
-        self.use_ds_model = True
+        self.model = PDecModel(n_gpus)
 
-        if self.use_ds_model:
-          # self.ds_model = LLM4DecModel(pseudo=self.use_p_code)
-            self.ds_model = PDecModel()
     
     def find_best(self, preds: list):
         dists = []
@@ -123,6 +120,9 @@ class Decompiler:
         self.best_pred, self.best_dist = rewriter.best_code, rewriter.best_dist
         print("Best idx: ", self.compiler.code_info[self.best_pred]["idx"])
         return self.best_dist
+    
+    def predict_codes(self, inps: list, prevs:list = None):
+        return self.model.predict_codes(inps, prevs)
 
 
 
