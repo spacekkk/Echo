@@ -36,7 +36,7 @@ conda activate rlpdec
 #- Job step
 cd /nfs_global/S/bijun/work/super/PDec/
 source env.sh
-cd /nfs_global/S/bijun/work/super/PDec/scripts/rl/data
+cd /nfs_global/S/bijun/work/super/PDec/scripts/datasets/exebench_data
 python process_exebench.py -n $1 -c $2 -id $3
 
 #- End

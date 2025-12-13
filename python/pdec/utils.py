@@ -1,3 +1,4 @@
+import re
 from pdec.targets.x86 import X86Model
 
 x86_br_insts = X86Model().jump_instructions
@@ -22,3 +23,19 @@ def line_is_br(line: str):
         return True
     return False
 
+
+# Remove comments and newlines
+def clean_c_code(code: str):
+    code = code.replace("\n\n", "\n")
+    code = re.sub(r'/\*.*?\*/', '', code, flags=re.S)
+    code = re.sub(r'//.*', '', code)
+    code = re.sub(r'^\s*#\s*\d+.*$', '', code, flags=re.MULTILINE)
+    code = code.replace("\n\n", "\n")
+    return code
+
+# Remove newlines and too long asm
+def clean_asm_code(code: str):
+    code = code.replace("\n\n", "\n")
+    if code.count("\n") > 1000 or code.count("\n") <= 2:
+        return None
+    return code

@@ -1,17 +1,20 @@
 import os
+import json
 import pandas as pd
 from tqdm import tqdm
-from make_sft_dset import load_data
 import random
 
 before = f"# This is the assembly code:\n"
+mid = "\n# This is the current prediction:\n"
 after = "\n# What is the source code?\n"
 def gen_rl_dset(datas: list, split):
     idx = 0
     dset = []
     for data in tqdm(datas):
-        asm = data["input"].replace(before, "")
-        asm = asm.replace(after, "")
+        s = data["input"]
+        start = s.find(before)
+        end = s.find(mid)
+        asm = s[start + len(before) : end]
         compiler_info = data["output"].split("\n")[0].replace("//", "")
         c = compiler_info.split(" ")[0]
         flags = compiler_info.split(" ")[1:] 
@@ -36,10 +39,14 @@ def gen_rl_dset(datas: list, split):
     print("Dset size", len(dset))
     return pd.DataFrame(dset)
 
-import pickle
+def load_data(path):
+    return data
+    
+
 
 if __name__ == "__main__":
-    all_data = load_data([os.listdir("datas")[-1]])
+    with open("../repair/pdec_repair/data.json", "r") as f:
+        all_data = json.load(f)
     random.shuffle(all_data)
     data = all_data[:200000]
     print(len(data))

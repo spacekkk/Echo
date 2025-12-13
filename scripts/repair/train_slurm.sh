@@ -39,7 +39,7 @@ conda activate rlpdec
 
 cd /nfs_global/S/bijun/work/super/PDec/
 source env.sh
-cd scripts/rl/sft_scripts
+cd scripts/repair_1
 export WANDB_MODE=offline
 export WANDB_DIR=/nfs_global/S/bijun/.wandb_cache
 export TRITON_CACHE_DIR=/nfs_global/S/bijun/.triton_cache
