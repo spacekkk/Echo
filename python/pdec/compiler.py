@@ -9,58 +9,39 @@ import shutil
 class Compiler:
     def __init__(self, folder:str = None,
                        compiler: str = "gcc",
-                       flags: list = ["-O3", "-lm"],
+                       flags: list = ["-O3"],
                        data_info: bool = True):
         self.flags = flags
         self.remove_folder = False
-        if folder == None:
-            self._tempdir = tempfile.TemporaryDirectory()
-            self.folder = self._tempdir.name
-            self.remove_folder = True
-        else:
-            self.folder = folder
+        self.folder = folder
         self.compiler = compiler
         self.disassembler = DisAssembler(data_info)
-
-        self.code_info = {}
-        self.idx2code = []
         self.gt_asm = None
     
     def __del__(self):
         if self.remove_folder:
             self._tempdir.cleanup()
-
     
     def show_flag(self):
         return self.compiler + " " + " ".join(self.flags)
     
     # C -> binary -> assembly
     def apply(self, code: str):
-        # No repeat
-        if code not in self.code_info:
-            idx = len(self.idx2code)
-            self.idx2code.append(code)
-            self.code_info[code] = {}
-            # Compile to binary with dbg info
-            path = os.path.join(self.folder, "kernel_%d.c"%idx)
-            with open(path, "w") as f:
-                f.write(code)
-            bin_path = path.replace(".c", ".o")
-            asm_cmd = [self.compiler, "-g", ] + self.flags + [ "-c", path, "-o", bin_path]
-            res = subprocess.run(asm_cmd, capture_output=True, text=True)
-            # Then disassemble
-            asm, error = None, None
-            if os.path.exists(bin_path) != False:
-                self.disassembler.apply(bin_path)
-                asm = self.disassembler.asm
-                self.code_info[code]["dbg"] = list(self.disassembler.dbg_infos)
-            self.code_info[code]["asm"] = asm
-            self.code_info[code]["error"] = res.stderr
-            self.code_info[code]["idx"] = idx
-            # Generate rowno info when valid
-            if not res.stderr and os.path.exists(bin_path) != False:
-                self.gen_cfg_info(code)
-        return self.code_info[code]["asm"], self.code_info[code]["error"]
+        asm, error = None, None
+        with tempfile.NamedTemporaryFile(dir=self.folder, suffix=".c", delete=False) as f:
+            path = f.name
+            f.write(code.encode())
+        bin_path = os.path.splitext(path)[0] + ".o"
+        cmd = [self.compiler, "-g"] + self.flags + ["-c", path, "-o", bin_path]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            error = res.stderr
+        if os.path.exists(bin_path):
+            self.disassembler.apply(bin_path)
+            asm = self.disassembler.asm
+        if os.path.exists(path): os.remove(path)
+        if os.path.exists(bin_path): os.remove(bin_path)
+        return asm, error
     
     def gen_cfg_info(self, code: str):
         # Call apply first if it is a new piece of code
