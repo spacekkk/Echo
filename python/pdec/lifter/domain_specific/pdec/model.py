@@ -9,14 +9,16 @@ class PDecModel:
     def __init__(self, n_gpus: int = 1):
         # Modify this
         self.base_ir = os.path.dirname(os.path.abspath(__file__))
-       #self.model_name = "pdec_1.3b_repair"
-        self.model_name = "pdec-1.3b_sft_p"
+      # self.model_name = "pdec_1.3b_repair"
+        self.model_name = "pdec_1.3b_sft_p"
+        self.model_name = "pdec_1.3b_rl"
         self.tokenizer = AutoTokenizer.from_pretrained(os.path.join(self.base_ir, "../../../../../models/pdec_1.3b_repair") )
         self.max_new_tokens = 2048
         self.max_total_tokens = 8192
         self.client = OpenAI(
             api_key="EMPTY",
-            base_url="http://localhost:8000/v1",
+           #base_url="http://localhost:8000/v1",
+            base_url= "http://10.200.80.12:8000/v1",
             timeout=None,
         )
 
