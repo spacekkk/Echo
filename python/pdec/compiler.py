@@ -7,20 +7,13 @@ from pdec.disassembler import DisAssembler
 import shutil
 
 class Compiler:
-    def __init__(self, folder:str = None,
-                       compiler: str = "gcc",
+    def __init__(self, compiler: str = "gcc",
                        flags: list = ["-O3"],
                        data_info: bool = True):
         self.flags = flags
-        self.remove_folder = False
-        self.folder = folder
         self.compiler = compiler
         self.disassembler = DisAssembler(data_info)
         self.gt_asm = None
-    
-    def __del__(self):
-        if self.remove_folder:
-            self._tempdir.cleanup()
     
     def show_flag(self):
         return self.compiler + " " + " ".join(self.flags)
@@ -28,10 +21,10 @@ class Compiler:
     # C -> binary -> assembly
     def apply(self, code: str):
         asm, error = None, None
-        with tempfile.NamedTemporaryFile(dir=self.folder, suffix=".c", delete=False) as f:
+        with tempfile.NamedTemporaryFile(suffix=".c", mode="w", delete=False) as f:
             path = f.name
-            f.write(code.encode())
-        bin_path = os.path.splitext(path)[0] + ".o"
+            f.write(code)
+        bin_path = path.replace(".c", ".o")
         cmd = [self.compiler, "-g"] + self.flags + ["-c", path, "-o", bin_path]
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:

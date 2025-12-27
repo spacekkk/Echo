@@ -14,7 +14,7 @@ python -m verl.trainer.main_ppo \
     data.max_response_length=2048 \
     data.filter_overlong_prompts=True \
     data.truncation='error' \
-    actor_rollout_ref.model.path="/nfs_global/S/bijun/models/pdec_1.3b_sft_p" \
+    actor_rollout_ref.model.path="/nfs_global/S/bijun/work/super/PDec/scripts/sft/output_models/ds-coder-1.3b-instruct" \
     actor_rollout_ref.actor.optim.lr=1e-6 \
     actor_rollout_ref.model.use_remove_padding=True \
     actor_rollout_ref.actor.ppo_mini_batch_size=128 \

@@ -4,20 +4,15 @@ import pandas as pd
 from tqdm import tqdm
 import random
 
-before = f"# This is the assembly code:\n"
-mid = "\n# This is the current prediction:\n"
+before = "# This is the assembly code:\n"
 after = "\n# What is the source code?\n"
 def gen_rl_dset(datas: list, split):
     idx = 0
     dset = []
     for data in tqdm(datas):
         s = data["input"]
-        start = s.find(before)
-        end = s.find(mid)
-        asm = s[start + len(before) : end]
+        asm = s[s.find(before) + len(before) : s.find(after)]
         compiler_info = data["output"].split("\n")[0].replace("//", "")
-        c = compiler_info.split(" ")[0]
-        flags = compiler_info.split(" ")[1:] 
         data = {
             "data_source": "dbench",
             "prompt": [
@@ -30,8 +25,6 @@ def gen_rl_dset(datas: list, split):
             "extra_info": {
                 'split': split,
                 'index': idx,
-                'c'    : c,
-                'flags': flags,  
             }
         }
         dset.append(data)

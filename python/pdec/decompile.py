@@ -9,7 +9,7 @@ from pdec.compiler import Compiler
 from pdec.utils import *
 from pdec.lifter.llm_lifter.llm import LLMLifter
 from pdec.metric import edit_dist
-from pdec.fixer.rewriter import Rewriter
+#from pdec.fixer.rewriter import Rewriter
 from pdec.lifter.domain_specific.llm4dec.model import LLM4DecModel
 from pdec.lifter.domain_specific.pdec.model import PDecModel
 

@@ -34,8 +34,8 @@ def clean_c_code(code: str):
     return code
 
 # Remove newlines and too long asm
-def clean_asm_code(code: str):
+def clean_asm_code(code: str, max_line: int =1000, min_line: int =2):
     code = code.replace("\n\n", "\n")
-    if code.count("\n") > 1000 or code.count("\n") <= 2:
+    if code.count("\n") > max_line or code.count("\n") <= min_line:
         return None
     return code

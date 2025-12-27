@@ -5,12 +5,13 @@ from tqdm import tqdm
 import shutil
 import random
 import re
-from pdec.scripts.datasets.exebench_data.process_exebench import clean_asm_code, clean_c_code
+from pdec.utils import clean_asm_code, clean_c_code
 
 def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
     before = f"# This is the assembly code:\n"
     after = "\n# What is the source code?\n"
     n_omits = 0
+    omit1 = 0
     all_data = []
     code_set = set()
     for filename in tqdm(fnames):
@@ -26,7 +27,11 @@ def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
                     if asm == None or asm in code_set:
                         n_omits += 1
                         continue
-
+                    # Filter out too long
+                    if len((asm + code).split(" ")) > 8192 or len(asm + code) > 1e6:
+                        omit1 += 1
+                        print(len(asm + code))
+                        continue
                     input_data = before + asm + after
                     output_data = "//" + " ".join([compiler] + flags) + "\n" + code
                     dict_data = {"instruction":"",
@@ -37,10 +42,12 @@ def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
                     all_data.append(dict_data)
                     code_set.add(asm)
                     assert dict_data["input"] != ""
+    print("Too long omit ", omit1)
     return all_data
 
 if __name__ == "__main__":
-    all_data = load_data(os.listdir("datas")[:4] + os.listdir("datas")[10:])
+    all_data = load_data(os.listdir("../datasets/exebench_data/datas")[:1])[:10000]
+    print(len(all_data))
     dataset_info = {
                     "pdec": {
                         "file_name": "data.json",

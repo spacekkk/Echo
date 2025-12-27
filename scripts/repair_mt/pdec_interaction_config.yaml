@@ -1,0 +1,4 @@
+interaction:
+  - name: "pdec"
+    class_name: "verl.interactions.pdec_interaction.PDecInteraction"
+    config: {}
