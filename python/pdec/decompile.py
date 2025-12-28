@@ -10,8 +10,7 @@ from pdec.utils import *
 from pdec.lifter.llm_lifter.llm import LLMLifter
 from pdec.metric import edit_dist
 #from pdec.fixer.rewriter import Rewriter
-from pdec.lifter.domain_specific.llm4dec.model import LLM4DecModel
-from pdec.lifter.domain_specific.pdec.model import PDecModel
+from pdec.model import PDecModel
 
 class DecompilerInstance:
     def __init__(self, task_name, bin_fpath, save_dir):
@@ -68,8 +67,10 @@ class DecompilerInstance:
         return best_pred, best_dist
 
 class Decompiler:
-    def __init__(self, n_gpus: int = 1, save_dir = ".tmp"):
-        self.model = PDecModel(n_gpus)
+    def __init__(self, server: str = "http://localhost:8000",
+                        model_name: str = "pdec-1.3b-sft", 
+                        n_gpus: int = 1, save_dir = ".tmp"):
+        self.model = PDecModel(server, n_gpus)
         self.save_dir = save_dir
     
     def set_tasks(self, task_names: list, bin_fpaths: list):

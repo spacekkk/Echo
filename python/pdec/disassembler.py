@@ -9,15 +9,12 @@ class DisAssembler:
         self.data_info = data_info
     
     def gen_data_info(self, fpath: str):
-        info = {".rodata": "",
-                ".data"  : "",}
+        info = {".rodata": ""}
         with open(fpath, "rb") as f:
             elf = ELFFile(f)
             for section in elf.iter_sections():
                 if section.name in [".rodata.str1.1", ".rodata"]:
                     info[".rodata"] += "\t" + str(section.data()) + "\n"
-                if section.name == ".data":
-                    info[".data"] += "\t" + str(section.data()) + "\n"
             return info
     
     def apply(self, fpath: str):
