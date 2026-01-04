@@ -12,7 +12,6 @@ def gen_structural_repr(asm: str):
         if ".rodata" in line:
             break
         res.append(line)
-    print(res)
     return "\n".join(res)
 
 def gen_diff(truth:str, wrong:str):

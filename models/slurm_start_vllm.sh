@@ -35,7 +35,7 @@ cluster-quota
 
 source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
 conda deactivate
-conda activate rlpdec
+conda activate rl
 
 cd /nfs_global/S/bijun/work/super/PDec/
 source env.sh

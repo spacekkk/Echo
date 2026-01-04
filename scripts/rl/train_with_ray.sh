@@ -135,7 +135,7 @@ if [[ $IP_LIST == *"$MASTER_IP"* ]]; then
     RUNTIME_ENV=$(jq -n --arg save_dir "$SAVE_DIR" '{
         "pip": ["ray"],
         "working_dir": ".",
-        "excludes": ["log/", "results/wandb"],
+        "excludes": ["log/", "results/",  "train.parquet", "val.parquet", "verl"],
         "disable_caching": true,
         "env_vars": {
             "SAVE_DIR": $save_dir,
