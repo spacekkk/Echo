@@ -1,7 +1,7 @@
 #!/bin/bash
 rm log/*
-N=15
-C=32
+N=6
+C=112
 
 for ((ID=0; ID<N; ID++)); do
     echo "Submitting node $ID ..."

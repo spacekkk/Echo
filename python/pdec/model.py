@@ -6,11 +6,11 @@ from vllm import LLM, SamplingParams
 from openai import OpenAI
 
 class PDecModel:
-    def __init__(self, server:str , model_name: str, n_gpus: int = 1):
+    def __init__(self, server:str , model_name: str, n_gpus: int):
         self.base_dir = os.path.dirname(os.path.abspath(__file__))
         self.model_name = model_name
         self.tokenizer = AutoTokenizer.from_pretrained(os.path.join(self.base_dir,
-                                        "../../../../../models/" + model_name) )
+                                        "../../models/" + model_name) )
         self.max_new_tokens = 2048
         self.max_total_tokens = 8192
         self.client = OpenAI(
@@ -24,11 +24,18 @@ class PDecModel:
         code = code.replace(self.tokenizer.eos_token,"")
         return code
     
-    def preprocess_code(self, inp: str, prev_code: str):
-        before = f"<|begin_of_sentence|>User: # This is the assembly code:\n{inp.strip()}"
-        mid = f"# This is the previous c code:\n{prev_code.strip()}"
-        after = "\n# What is the source code?\nAssistent:"#prompt
-        prompt = before + mid + after
+    def preprocess_code(self, inp: str, prev: tuple):
+        if prev == (None, None):
+            inp = "# What's the source code of the following assembly code:\n" + inp
+        else:
+            code, error = prev
+            before = "# What's the refined source code of the following code:\n" + code 
+            mid = "\n# It has the following error:\n" + error
+            inp = before + mid 
+        messages = [
+            {"role": "user", "content": inp},
+        ]
+        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         return prompt
 
     def predict_codes(self, names:list, inps: list, prevs: list):

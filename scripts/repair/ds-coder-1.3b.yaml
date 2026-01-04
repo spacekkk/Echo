@@ -1,5 +1,5 @@
 ### model
-model_name_or_path: ../../models/Qwen3-0.6B
+model_name_or_path: ../../models/ds-coder-1.3b-instruct
 
 ### method
 stage: sft
@@ -9,14 +9,14 @@ deepspeed: ../../thirdparty/LLaMA-Factory/examples/deepspeed/ds_z3_offload_confi
 
 ### dataset
 dataset: pdec
-dataset_dir: pdec_sft
-template: qwen3_nothink
+dataset_dir: pdec_repair
+template: deepseekcoder
 cutoff_len: 4096
 overwrite_cache: False
 preprocessing_num_workers: 1
 
 ### output
-output_dir: output_models/Qwen3-0.6B
+output_dir: output_models/ds-coder-1.3b-instruct
 logging_steps: 10
 save_steps: 200
 save_total_limit: 5

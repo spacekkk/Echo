@@ -31,13 +31,18 @@ nvidia-smi --format=csv --query-gpu=name,driver_version,power.limit
 echo "Use GPU ${CUDA_VISIBLE_DEVICES}$"
 
 source /tools/module_env.sh
-module load cuda-cudnn/12.4-9.1.1
 module load cluster-tools/v1.0
 module load slurm-tools/v1.0
 cluster-quota
 
 source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
-conda activate rlpdec
+conda activate rl
+export CUDA_HOME=$CONDA_PREFIX
+export CPLUS_INCLUDE_PATH=$CUDA_HOME/targets/x86_64-linux/include:$CPLUS_INCLUDE_PATH
+export C_INCLUDE_PATH=$CUDA_HOME/targets/x86_64-linux/include:$C_INCLUDE_PATH
+export LD_LIBRARY_PATH=$CUDA_HOME/targets/x86_64-linux/lib:$LD_LIBRARY_PATH
+export LIBRARY_PATH=$CONDA_PREFIX/lib:$LIBRARY_PATH
+export LD_LIBRARY_PATH=$CONDA_PREFIX/lib:$LD_LIBRARY_PATH
 
 echo "Cleaning old Ray processes..."
 srun -w "$head_node" ray stop --force >/dev/null 2>&1 || true
@@ -47,7 +52,7 @@ done
 
 cd /nfs_global/S/bijun/work/super/PDec/
 source env.sh
-cd scripts/rl/rl_scripts
+cd scripts/rl
 srun bash train_with_ray.sh
 
 echo "Job end at $(date "+%Y-%m-%d %H:%M:%S")"

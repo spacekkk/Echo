@@ -5,11 +5,11 @@ from tqdm import tqdm
 import shutil
 import random
 import re
+from pdec.utils import filter_asm_code
 from pdec.utils import clean_asm_code, clean_c_code
 
 def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
-    before = f"# This is the assembly code:\n"
-    after = "\n# What is the source code?\n"
+    before = "# What's the source code of the following assembly code:\n"
     n_omits = 0
     omit1 = 0
     all_data = []
@@ -19,21 +19,23 @@ def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
             file_path = os.path.join(input_dir, filename)
             with open(file_path, "rb") as f:
                 datas = pickle.load(f)
+                print(len(datas))
                 for data in datas:
-                    code, asm, compiler, flags = data
+                    code, asm, compiler, flags, strip = data
                     asm = clean_asm_code(asm)
                     code = clean_c_code(code)
-
                     if asm == None or asm in code_set:
                         n_omits += 1
                         continue
                     # Filter out too long
-                    if len((asm + code).split(" ")) > 8192 or len(asm + code) > 1e6:
+                    if filter_asm_code(asm, code):
                         omit1 += 1
                         print(len(asm + code))
                         continue
-                    input_data = before + asm + after
-                    output_data = "//" + " ".join([compiler] + flags) + "\n" + code
+                    input_data = before + asm
+                    output_data = "// Compiler :" + " ".join([compiler] + flags)
+                    output_data += "\n// Strip :" + str(strip)
+                    output_data += "\n" + code
                     dict_data = {"instruction":"",
                                  "input":str(input_data), 
                                  "output": str(output_data),
@@ -46,7 +48,7 @@ def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
     return all_data
 
 if __name__ == "__main__":
-    all_data = load_data(os.listdir("../datasets/exebench_data/datas")[:1])[:10000]
+    all_data = load_data(os.listdir("../datasets/exebench_data/datas"))
     print(len(all_data))
     dataset_info = {
                     "pdec": {

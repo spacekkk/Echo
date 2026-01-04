@@ -3,13 +3,23 @@
 #SBATCH -o log/ret-%j.out
 #SBATCH -e log/ret-%j.err
 
-#- Needed resources
-#SBATCH -p cpu
-#SBATCH -t 0-8:00:00                # Run for a maximum time of 0 days, 12 hours, 00 mins, 00 secs
-#SBATCH --nodes=1                    # Request N nodes
-#SBATCH --ntasks-per-node=1          # Request N*M tasks
-#SBATCH --cpus-per-task=32           # Request N*M*K cores
-#SBATCH --qos=cpu-normal            # Request QOS Type
+##- Needed resources
+##SBATCH -p cpu
+##SBATCH -t 0-8:00:00                # Run for a maximum time of 0 days, 12 hours, 00 mins, 00 secs
+##SBATCH --nodes=1                    # Request N nodes
+##SBATCH --ntasks-per-node=1          # Request N*M tasks
+##SBATCH --cpus-per-task=32           # Request N*M*K cores
+##SBATCH --qos=cpu-normal            # Request QOS Type
+
+#SBATCH -p r8nv-gpu-hw
+#SBATCH -t 0-8:00:00
+#SBATCH --nodes=1
+#SBATCH --gres=gpu:8
+#SBATCH --gres-flags=enforce-binding
+#SBATCH --constraint="A100"
+#SBATCH --qos=gpu-normal
+#SBATCH --mem=0
+#SBATCH --exclusive
 
 #- Operstions
 echo "Job start at $(date "+%Y-%m-%d %H:%M:%S")"
@@ -31,7 +41,7 @@ module list                       # list modules loaded by default
 ##- virtualenv
 
 source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
-conda activate rlpdec
+conda activate rl
 
 #- Job step
 cd /nfs_global/S/bijun/work/super/PDec/

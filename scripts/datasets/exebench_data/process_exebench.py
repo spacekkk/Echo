@@ -9,6 +9,8 @@ import tempfile
 import shutil
 
 from pdec.compiler import Compiler
+from pdec.configs import sample_one_config
+from pdec.utils import clean_c_code, clean_asm_code
 
 import multiprocessing
 import random
@@ -26,7 +28,6 @@ def collect_code(folder_path: str, args, real_deps: bool = False):
     codes = []
     for fname in tqdm(local_workloads):
         path = os.path.join(folder_path, fname)
-        tmp = []
         with open(path, 'rb') as compressed_file:
             dctx = zstd.ZstdDecompressor()
             with dctx.stream_reader(compressed_file) as reader:
@@ -34,12 +35,15 @@ def collect_code(folder_path: str, args, real_deps: bool = False):
                 for i, line in enumerate(text_stream):
                     record = json.loads(line)['text']
                     if real_deps:
-                        tmp.append(record['real_deps'] + "\n" + record["func_def"])
+                        codes.append(record['real_deps'] + "\n" + record["func_def"])
                     else:
-                        tmp.append(record['angha_deps'] + "\n" + record["func_def"])
-        codes.append(tmp)
+                        codes.append(record['angha_deps'] + "\n" + record["func_def"])
+    codes_grouped = []
+    for idx in range(args.cpus):
+        size = int(len(codes) / args.cpus)
+        codes_grouped.append(codes[idx * size: (idx + 1) * size])
     with multiprocessing.Pool(processes=min(args.cpus, len(codes))) as pool:
-        results = list(pool.imap_unordered(compile_one, codes))
+        results = list(pool.imap_unordered(compile_one, codes_grouped))
     res = []
     for data in results:
         res += data
@@ -49,18 +53,16 @@ def collect_code(folder_path: str, args, real_deps: bool = False):
 def compile_one(codes):
     res = []
     for code in tqdm(codes):
-        compiler = random.choice(["gcc", "clang"])
-        if compiler == "gcc":
-            opt = random.choice(["-O0", "-O1", "-O2", "-O3", "-Os"])
-        else:
-            opt = random.choice(["-O0", "-O1", "-O2", "-O3", "-Oz"])
-
-        flags = [opt]
-        gcc = Compiler(compiler= compiler, flags=flags, data_info=True)
-        asm, error = gcc.apply(code)
+        code = clean_c_code(code)
+        if len(code.split(" ")) > 16384:
+            continue
+        compiler_name, compiler_bin, flags, strip = sample_one_config()
+        cc = Compiler(compiler= compiler_bin, flags=flags, strip = strip, data_info=True)
+        asm, error = cc.apply(code)
+        asm = clean_asm_code(asm)
         if not asm:
             continue
-        tmp = [code, asm, compiler, flags]
+        tmp = [code, asm, compiler_name, flags, strip]
         res.append(tmp)
     return res
 
