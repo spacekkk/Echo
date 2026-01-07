@@ -38,7 +38,7 @@ def load_data():
     with open(fpath, "rb") as f:
         datas = pickle.load(f)
         for data in datas:
-            code, asm, compiler, flags = data
+            code, asm, compiler, flags, strip = data
             asm = clean_asm_code(asm)
             if asm == None or asm in code_set:
                 continue
