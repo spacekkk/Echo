@@ -3,19 +3,18 @@ import pickle
 from pdec.compiler import Compiler
 from pdec.metric import edit_dist
 from pdec.utils import infer_cfg
+from pdec.configs import name2compiler
 
 
 def compute_score(solution_str, ground_truth, extra_info, **kwargs):
-    compler, flags = infer_cfg(ground_truth)
-    try:
-        cc = Compiler(compiler = c, flags = flags)
-        asm_bwd, error = cc.apply(solution_str)
-        if not asm_bwd:
-            reward = 0.0
-        else:
-            reward = 1 - edit_dist(asm_bwd, ground_truth)
-    except:
+    compiler_name, flags, strip = infer_cfg(solution_str)
+    compiler = name2compiler[compiler_name] 
+    cc = Compiler(compiler = compiler, flags = flags, strip = strip)
+    asm_bwd, error = cc.apply(solution_str)
+    if not asm_bwd:
         reward = 0.0
+    else:
+        reward = 1 - edit_dist(asm_bwd, ground_truth)
     return reward
 
 
