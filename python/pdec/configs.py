@@ -38,9 +38,82 @@ clang_compilers = {
 
 name2compiler = gcc_compilers | clang_compilers
 
+compiler_types = {"clang", "gcc"}
+
+basic_flags = {
+    "gcc": ["-O1", "-O2", "-O3", "-Os"],
+    "clang": ["-O1", "-O2", "-O3", "-Os", "-Oz"],
+}
+
+binary_flags = {
+    "gcc": [
+        "-fno-omit-frame-pointer",
+        "-fstack-protector-strong",
+        "-fPIC",
+        "-fno-tree-vectorize",
+        "-fno-unroll-loops",
+    ],
+    "clang": [
+        "-fno-omit-frame-pointer",
+        "-fstack-protector-strong",
+        "-fPIC",
+        "-fno-tree-vectorize",
+        "-fno-unroll-loops",
+    ]
+}
+
 # ------------------------------------------------------------
 # Utilities
 # ------------------------------------------------------------
+def infer_cfg(code: str):
+    lines = code.split("\n")
+    compiler_tag = "// Compiler :" 
+    strip_tag = "// Strip :"
+    compiler, flags, strip = None, None, None
+    for line in lines:
+        if compiler_tag in line:
+            line = line.replace(compiler_tag, "")
+            compiler = line.split(" ")[0]
+            flags = line.split(" ")[1:] 
+        if strip_tag in line:
+            line = line.replace(strip_tag, "")
+            strip = bool(line)
+    cc_type = get_cc_type(compiler)
+    flags = [x for x in flags if x in basic_flags[cc_type] or x in binary_flags[cc_type]]
+    return compiler, flags, strip
+
+def replace_cfg(code: str, cfg: list):
+    compiler, flags, strip = cfg
+    if isinstance(flags, str):
+        flags = flags.split(" ")
+    all_lines = []
+    lines = code.split("\n")
+    compiler_tag = "// Compiler :" 
+    strip_tag = "// Strip :"
+    for line in lines:
+        if compiler_tag in line:
+            all_lines.append(compiler_tag + " ".join([compiler] + flags))
+        elif strip_tag in line:
+            all_lines.append(strip_tag + str(strip))
+        else:
+            all_lines.append(line)
+    return "\n".join(all_lines)
+
+
+def get_cc_type(compiler: str):
+    for cc_type in compiler_types:
+        if cc_type in compiler:
+            return cc_type
+    assert 0
+    return None
+
+def encode_flags(flags: list):
+    assert isinstance(flags, list)
+    return " ".join(flags)
+
+def decode_flags(flags: str):
+    assert isinstance(flags, str)
+    return flags.split(" ")
 
 def _normalize(flags):
     """Deduplicate and return a stable, sorted flag string."""
@@ -48,60 +121,30 @@ def _normalize(flags):
 
 
 def strip_binary(bin_path):
-    subprocess.run(
-        ["strip", bin_path],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=True,
-    )
+    subprocess.run(["strip", bin_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,)
 
 # ------------------------------------------------------------
 # Flag generation
 # ------------------------------------------------------------
 
 def gen_gcc_flags():
-    basic = ["-O1", "-O2", "-O3", "-Os"]
-    binary_flags = [
-        "-fomit-frame-pointer",
-        "-fno-omit-frame-pointer",
-        "-fstack-protector-strong",
-        "-fPIC",
-        "-fno-tree-vectorize",
-        "-fno-unroll-loops",
-    ]
-
     results = []
-
-    for opt, mask in product(basic, product([0, 1], repeat=len(binary_flags))):
+    for opt, mask in product(basic_flags["gcc"], product([0, 1], repeat=len(binary_flags["gcc"]))):
         flags = [opt, "-DNDEBUG"]
-        for enabled, flag in zip(mask, binary_flags):
+        for enabled, flag in zip(mask, binary_flags["gcc"]):
             if enabled:
                 flags.append(flag)
         results.append(_normalize(flags))
-
     return results
 
-
 def gen_clang_flags():
-    basic = ["-O1", "-O2", "-O3", "-Os", "-Oz"]
-    binary_flags = [
-        "-fomit-frame-pointer",
-        "-fno-omit-frame-pointer",
-        "-fstack-protector-strong",
-        "-fPIC",
-        "-fno-tree-vectorize",
-        "-fno-unroll-loops",
-    ]
-
     results = []
-
-    for opt, mask in product(basic, product([0, 1], repeat=len(binary_flags))):
+    for opt, mask in product(basic_flags["clang"], product([0, 1], repeat=len(binary_flags["clang"]))):
         flags = [opt, "-DNDEBUG"]
-        for enabled, flag in zip(mask, binary_flags):
+        for enabled, flag in zip(mask, binary_flags["clang"]):
             if enabled:
                 flags.append(flag)
         results.append(_normalize(flags))
-
     return results
 
 # ------------------------------------------------------------
@@ -109,23 +152,14 @@ def gen_clang_flags():
 # ------------------------------------------------------------
 
 def sample_one_config():
-    """
-    Randomly sample:
-      - one compiler (gcc or clang)
-      - one flag configuration
-      - strip or not
-    """
     use_gcc = random.choice([True, False])
-
     if use_gcc:
         compiler_name, compiler_bin = random.choice(list(gcc_compilers.items()))
         flags = random.choice(gen_gcc_flags())
     else:
         compiler_name, compiler_bin = random.choice(list(clang_compilers.items()))
         flags = random.choice(gen_clang_flags())
-
     do_strip = random.choice([False, True])
-
     return compiler_name, compiler_bin, flags.split(), do_strip
 
 # ------------------------------------------------------------

@@ -3,21 +3,6 @@ from pdec.targets.x86 import X86Model
 
 x86_br_insts = X86Model().jump_instructions
 
-def infer_cfg(code: str):
-    lines = code.split("\n")
-    compiler_tag = "// Compiler :" 
-    strip_tag = "// Strip :"
-    compiler, flags, strip = None, None, None
-    for line in lines:
-        if compiler_tag in line:
-            line = line.replace(compiler_tag, "")
-            compiler = line.split(" ")[0]
-            flags = line.split(" ")[1:] 
-        if strip_tag in line:
-            line = line.replace(strip_tag, "")
-            strip = bool(line)
-    return compiler, flags, strip
-
 def dump_asm_pair(asm, asm_pred, pred_name = ".asm_pred.s"):
     with open(".asm.s", "w") as f:
         f.write(asm)

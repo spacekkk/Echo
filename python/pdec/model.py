@@ -24,13 +24,12 @@ class PDecModel:
         code = code.replace(self.tokenizer.eos_token,"")
         return code
     
-    def preprocess_code(self, inp: str, prev: tuple):
-        if prev == (None, None):
+    def preprocess_code(self, inp: str, error: str):
+        if error == None:
             inp = "# What's the source code of the following assembly code:\n" + inp
         else:
-            code, error = prev
-            before = "# What's the refined source code of the following code:\n" + code 
-            mid = "\n# It has the following error:\n" + error
+            before = "# What's the refined source code of the following code:\n" + inp
+            mid = "\n# It has the following error:\n Assembly Mismatch: \n" + error
             inp = before + mid 
         messages = [
             {"role": "user", "content": inp},
@@ -38,8 +37,8 @@ class PDecModel:
         prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         return prompt
 
-    def predict_codes(self, names:list, inps: list, prevs: list):
-        prompts = [(name, self.preprocess_code(inp, prev)) for name, inp, prev in zip(names, inps, prevs)]
+    def predict_codes(self, names:list, inps: list, errors: list):
+        prompts = [(name, self.preprocess_code(inp, error)) for name, inp, error in zip(names, inps, errors)]
         prompts_filtered = [x for x in prompts if self.tokenizer(x[-1], return_tensors="pt")["input_ids"].numel() < self.max_total_tokens]
         if not prompts_filtered:
             return []

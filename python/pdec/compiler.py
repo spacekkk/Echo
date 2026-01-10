@@ -26,13 +26,13 @@ class Compiler:
     def apply(self, code: str, infer_cfgs: bool = False):
         infer_cfgs = False
         if infer_cfgs:
-            compiler, flags = self.infer_cfg(code)
+            compiler, flags, strip = self.infer_cfg(code)
         else:
-            compiler, flags = self.compiler, self.flags
+            compiler, flags, strip = self.compiler, self.flags, self.strip
 
         if compiler not in name2compiler:
             compiler, flags = self.compiler, self.flags
-
+        
         asm, error = None, None
         with tempfile.NamedTemporaryFile(suffix=".c", mode="w", delete=False) as f:
             path = f.name
@@ -43,7 +43,7 @@ class Compiler:
         if res.returncode != 0:
             error = res.stderr
         if os.path.exists(bin_path):
-            if self.strip:
+            if strip:
                 subprocess.run(
                     ["strip", bin_path],
                     stdout=subprocess.DEVNULL,
@@ -56,86 +56,6 @@ class Compiler:
         if os.path.exists(bin_path): os.remove(bin_path)
         return asm, error
     
-    def gen_cfg_info(self, code: str):
-        # Call apply first if it is a new piece of code
-        assert code in self.code_info
-        asm = self.code_info[code]["asm"]
-        dbg_info = self.code_info[code]["dbg"]
-        lines = asm.split("\n")
-        # collect lines of branch insts and bb labels
-        cfg_lines = []
-        cfg_linenos = []
-        for idx, line in enumerate(lines):
-            if line_is_bblabel(line) or line_is_br(line):
-                cfg_lines.append(line)
-                cfg_linenos.append(idx)
-
-        # Infer the rowno in the source code
-        # Only attach to bb labels
-        cfg_rownos = []
-        for lineno, rowno in dbg_info:
-            for idx, cfg_lineno in enumerate(cfg_linenos):
-                if idx == len(cfg_linenos) - 1:
-                    continue
-                if not line_is_bblabel(lines[cfg_lineno]):
-                    continue
-                # This can be label or a jump inst
-                nxt_cfg_lineno = cfg_linenos[idx + 1] 
-                # Record rowno if the line with dbg is in current bb
-                if cfg_lineno <= lineno and lineno < nxt_cfg_lineno:
-                    cfg_rownos.append((idx, rowno))
-        self.code_info[code]["asm_cfg"] = (cfg_lines, cfg_rownos)
-    
-    def dump_cfg_info(self, code: str):
-        assert code in self.code_info
-        asm = self.code_info[code]["asm"]
-        lines = asm.split("\n") 
-        cfg_lines, cfg_rownos = self.code_info[code]["asm_cfg"]
-        line_wth_tag = list(cfg_lines)
-        visited = set()
-        for line_no, row_no in cfg_rownos:
-            if line_no in visited:
-                continue
-            line_wth_tag[line_no] += "\t\t[C Source Line: %3d] "%row_no 
-            visited.add(line_no)
-        return "\n".join(line_wth_tag)
-    
-    def dump_code(self, code: str):
-        lines = code.split("\n")
-        line_wth_tag = []
-        for idx, line in enumerate(lines):
-            line_wth_tag.append("[Line: %3d]    "%idx + line) 
-        return "\n".join(line_wth_tag)
-    
-    # Compare generated asm and ground truth asm to find the first non-matching point in C
-    def get_first_non_match_line(self, code: str):
-        cfg_lines, cfg_rownos = self.code_info[code]["asm_cfg"]
-
-        gt_lines = self.gt_asm.split("\n") 
-        gt_cfg_lines = []
-        for idx, line in enumerate(gt_lines):
-            if line_is_bblabel(line) or line_is_br(line):
-                gt_cfg_lines.append(line)
-        
-        error_pos = self.first_diff_index(cfg_lines, gt_cfg_lines)
-        if error_pos == None:
-            return None
-        if error_pos == len(cfg_lines):
-            error_pos -= 1
-        error_row = len(code.split("\n")) - 1
-        for line_no, row_no in cfg_rownos:
-            if line_no <= error_pos:
-                error_row = row_no
-        return error_row
-
-    def first_diff_index(self, cfg_lines, gt_cfg_lines):
-        min_len = min(len(cfg_lines), len(gt_cfg_lines))
-        for i in range(min_len):
-            if cfg_lines[i] != gt_cfg_lines[i]:
-                return i 
-        if len(cfg_lines) != len(gt_cfg_lines):
-            return min_len
-        return None
 
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser()
