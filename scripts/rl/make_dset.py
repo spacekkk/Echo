@@ -34,7 +34,7 @@ def gen_rl_dset(datas: list, split):
 def load_data():
     all_data = []
     code_set = set()
-    fpath = "../datasets/exebench_data/datas/data_0.pkl"
+    fpath = "../datasets/exebench_data/datas/data_1.pkl"
     with open(fpath, "rb") as f:
         datas = pickle.load(f)
         for data in datas:

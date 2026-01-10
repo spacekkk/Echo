@@ -8,13 +8,17 @@ from pdec.configs import name2compiler
 
 def compute_score(solution_str, ground_truth, extra_info, **kwargs):
     compiler_name, flags, strip = infer_cfg(solution_str)
-    compiler = name2compiler[compiler_name] 
-    cc = Compiler(compiler = compiler, flags = flags, strip = strip)
-    asm_bwd, error = cc.apply(solution_str)
-    if not asm_bwd:
+    try:
+        compiler = name2compiler[compiler_name] 
+        cc = Compiler(compiler = compiler, flags = flags, strip = strip)
+        asm_bwd, error = cc.apply(solution_str)
+        if not asm_bwd:
+            reward = 0.0
+        else:
+            reward = 1 - edit_dist(asm_bwd, ground_truth)
+    except Exception as ex:
+        print(ex)
         reward = 0.0
-    else:
-        reward = 1 - edit_dist(asm_bwd, ground_truth)
     return reward
 
 

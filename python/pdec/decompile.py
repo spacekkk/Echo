@@ -256,8 +256,9 @@ class Decompiler:
             print(self.calc_metrics(1 * r))
         
     
-    def predict_codes(self, task_names:list, inps: list, prevs:list = None):
-        assert len(task_names) == len(inps)
+    def predict_codes(self, inps: list):
+        task_names = ["task_%d"%x for x in range(len(inps))]
+        prevs = [None] * len(inps)
         return self.model.predict_codes(task_names, inps, prevs)
 
 

@@ -5,7 +5,7 @@ export ROCR_VISIBLE_DEVICES=""
 echo "Inside Ray job, ROCR_VISIBLE_DEVICES=$ROCR_VISIBLE_DEVICES"
 pdec_path=/nfs_global/S/bijun/work/super/PDec
 cur_path=${pdec_path}/scripts/rl
-model_path=${pdec_path}/models/pdec-1.3b-sft
+model_path=${pdec_path}/models/pdec-1.3b-rl
 
 python -m verl.trainer.main_ppo \
     algorithm.adv_estimator=grpo \
