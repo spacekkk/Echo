@@ -7,12 +7,12 @@
 
 
 #SBATCH -p r8nv-gpu-hw
-#SBATCH -t 0-24:00:00
+#SBATCH -t 3-0:00:00
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:8
 #SBATCH --gres-flags=enforce-binding
-#SBATCH --constraint="L40S"
-#SBATCH --qos=gpu-normal
+#SBATCH --constraint="A100"
+#SBATCH --qos=gpu-long
 #SBATCH --mem=0
 #SBATCH --exclusive
 

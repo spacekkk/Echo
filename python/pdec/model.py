@@ -13,11 +13,23 @@ class PDecModel:
                                         "../../models/" + model_name) )
         self.max_new_tokens = 2048
         self.max_total_tokens = 8192
-        self.client = OpenAI(
-            api_key="EMPTY",
-            base_url= server + "/v1",
-            timeout=None,
-        )
+        self.server = server
+        if server != None:
+            self.client = OpenAI(
+                api_key="EMPTY",
+                base_url= server + "/v1",
+                timeout=None,
+            )
+        else:
+            print("Loading model")
+            self.client = LLM(
+                model="../../models/" + model_name,
+                tensor_parallel_size=n_gpus,
+                max_model_len=self.max_total_tokens,
+                gpu_memory_utilization=0.85,
+            )
+            print("Model loaded")
+
 
     
     def postprosess_code(self, code: str):
@@ -42,9 +54,18 @@ class PDecModel:
         prompts_filtered = [x for x in prompts if self.tokenizer(x[-1], return_tensors="pt")["input_ids"].numel() < self.max_total_tokens]
         if not prompts_filtered:
             return []
-        resp = self.client.completions.create(model=self.model_name,
-                                              prompt=[x[-1] for x in prompts_filtered],
-                                              temperature=1,
-                                              max_tokens=self.max_new_tokens)
-        results = [c.text for c in resp.choices]
+        prompts = [x[-1] for x in prompts_filtered]
+        if self.server != None:
+            resp = self.client.completions.create(model=self.model_name,
+                                                  prompt=prompts,
+                                                  temperature=1,
+                                                  max_tokens=self.max_new_tokens)
+            results = [c.text for c in resp.choices]
+        else:
+            sampling_params = SamplingParams(
+                temperature=1,
+                max_tokens=self.max_new_tokens,
+            )
+            resp = self.client.generate(prompts, sampling_params)
+            results = [[output.outputs[0].text] for output in resp]
         return [(x[0], y) for x, y in zip(prompts_filtered, results)]

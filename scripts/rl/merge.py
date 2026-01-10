@@ -46,6 +46,7 @@ if __name__ == '__main__':
     rank = 0
     world_size = 0
     for filename in os.listdir(local_dir):
+        print(filename)
         match = re.match(r"model_world_size_(\d+)_rank_0\.pt", filename)
         if match:
             world_size = match.group(1)  
