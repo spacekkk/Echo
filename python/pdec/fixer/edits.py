@@ -8,7 +8,7 @@ def gen_structural_repr(asm: str):
     for line in lines:
         line = line.lstrip()
         if ".LBB_" not in line and "ret" not in line:
-            continue
+            line = line.split(" ")[0]
         if ".rodata" in line:
             break
         res.append(line)
