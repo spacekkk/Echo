@@ -23,16 +23,14 @@ class Compiler:
     
     
     # C -> binary -> assembly
-    def apply(self, code: str, infer_cfgs: bool = False):
-        infer_cfgs = False
+    def apply(self, code: str, infer_cfgs = False):
         if infer_cfgs:
-            compiler, flags, strip = self.infer_cfg(code)
+            compiler_name, flags, strip = infer_cfg(code)
+            compiler = name2compiler[compiler_name]
         else:
             compiler, flags, strip = self.compiler, self.flags, self.strip
 
-        if compiler not in name2compiler:
-            compiler, flags = self.compiler, self.flags
-        
+        strip = False
         asm, error = None, None
         with tempfile.NamedTemporaryFile(suffix=".c", mode="w", delete=False) as f:
             path = f.name
