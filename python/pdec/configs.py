@@ -65,7 +65,7 @@ binary_flags = {
 # ------------------------------------------------------------
 # Utilities
 # ------------------------------------------------------------
-def infer_cfg(code: str):
+def infer_cfg(code: str, mask = True):
     lines = code.split("\n")
     compiler_tag = "// Compiler :" 
     strip_tag = "// Strip :"
@@ -77,9 +77,13 @@ def infer_cfg(code: str):
             flags = line.split(" ")[1:] 
         if strip_tag in line:
             line = line.replace(strip_tag, "")
-            strip = bool(line)
+            if line == "// Strip :True":
+                strip = True
+            else:
+                strip = False
     cc_type = get_cc_type(compiler)
-    flags = [x for x in flags if x in basic_flags[cc_type] or x in binary_flags[cc_type]]
+    if mask:
+        flags = [x for x in flags if x in basic_flags[cc_type] or x in binary_flags[cc_type]]
     return compiler, flags, strip
 
 def replace_cfg(code: str, cfg: list):

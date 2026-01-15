@@ -8,14 +8,18 @@ class DisAssembler:
     def __init__(self, data_info: bool = False):
         self.data_info = data_info
     
+
     def gen_data_info(self, fpath: str):
         info = {".rodata": ""}
         with open(fpath, "rb") as f:
             elf = ELFFile(f)
             for section in elf.iter_sections():
-                if section.name in [".rodata.str1.1", ".rodata"]:
-                    info[".rodata"] += "\t" + str(section.data()) + "\n"
-            return info
+                if (
+                    section.name in [".rodata", ".rodata.str1.1"]
+                    or re.match(r"\.rodata\.cst\d+", section.name)
+                ):
+                    info[".rodata"] += f"\n[{section.name}]\n" + str(section.data()) + "\n"
+        return info
     
     def apply(self, fpath: str):
         if not fpath.endswith(".o"):

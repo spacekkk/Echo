@@ -36,22 +36,20 @@ class PDecModel:
         code = code.replace(self.tokenizer.eos_token,"")
         return code
     
-    def preprocess_code(self, inp: str, error: str):
-        if error == None:
-            inp = "# What's the source code of the following assembly code:\n" + inp
-        else:
-            before = "# What's the refined source code of the following code:\n" + inp
-            mid = "\n# It has the following error:\n Assembly Mismatch: \n" + error
-            inp = before + mid 
+    def preprocess_code(self, inp: str, prev: str):
+        inp = "# What's the source code of the following assembly code:\n" + inp
         messages = [
             {"role": "user", "content": inp},
         ]
         prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        if prev != None:
+            prompt += prev
         return prompt
 
-    def predict_codes(self, names:list, inps: list, errors: list):
-        prompts = [(name, self.preprocess_code(inp, error)) for name, inp, error in zip(names, inps, errors)]
-        prompts_filtered = [x for x in prompts if self.tokenizer(x[-1], return_tensors="pt")["input_ids"].numel() < self.max_total_tokens]
+    def predict_codes(self, names:list, inps: list, prevs: list):
+        prompts = [(name, inp, self.preprocess_code(inp, prev)) for name, inp, prev in zip(names, inps, prevs)]
+        prompts_filtered = [x for x in prompts if
+                            self.tokenizer(x[-1], return_tensors="pt")["input_ids"].numel() < self.max_total_tokens]
         if not prompts_filtered:
             return []
         prompts = [x[-1] for x in prompts_filtered]
@@ -67,5 +65,5 @@ class PDecModel:
                 max_tokens=self.max_new_tokens,
             )
             resp = self.client.generate(prompts, sampling_params)
-            results = [[output.outputs[0].text] for output in resp]
-        return [(x[0], y) for x, y in zip(prompts_filtered, results)]
+            results = [output.outputs[0].text for output in resp]
+        return [(x[0], x[1], y) for x, y in zip(prompts_filtered, results)]

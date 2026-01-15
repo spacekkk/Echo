@@ -3,6 +3,7 @@ import json
 import subprocess
 import tempfile
 
+gcc = "../../scripts/cc/gcc/12/bin/gcc"
 if __name__ == "__main__":
     with open("data.json", "r") as f:
         data = json.load(f)
@@ -15,4 +16,4 @@ if __name__ == "__main__":
         c_path = f"c/{fname}.c"
         with open(c_path, "w") as f:
             f.write(c)
-        subprocess.run(["gcc", "-O3", "-c", c_path, "-o", f"binary/{fname}.o"], check=True)
+        subprocess.run([gcc, "-O3", "-c", c_path, "-o", f"binary/{fname}.o"], check=True)

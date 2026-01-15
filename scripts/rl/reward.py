@@ -2,23 +2,33 @@ import re
 import pickle
 from pdec.compiler import Compiler
 from pdec.metric import edit_dist
-from pdec.utils import infer_cfg
-from pdec.configs import name2compiler
+from pdec.configs import *
 
 
 def compute_score(solution_str, ground_truth, extra_info, **kwargs):
     compiler_name, flags, strip = infer_cfg(solution_str)
+    gt_cc, gt_flags, gt_strip = extra_info["cc"], extra_info["flags"], extra_info["strip"]
+    reward = 0
+    if gt_cc == compiler_name:
+        reward += 1 / 3
+    if gt_flags == flags:
+        reward += 1 / 3
+    if gt_strip == strip:
+        reward += 1 / 3
+    dist = 1
     try:
-        compiler = name2compiler[compiler_name] 
-        cc = Compiler(compiler = compiler, flags = flags, strip = strip)
+        compiler = name2compiler[gt_cc] 
+        cc = Compiler(compiler = compiler, flags = gt_flags, strip = gt_strip)
         asm_bwd, error = cc.apply(solution_str)
-        if not asm_bwd:
-            reward = 0.0
-        else:
-            reward = 1 - edit_dist(asm_bwd, ground_truth)
+        if asm_bwd != None:
+            dist = edit_dist(asm_bwd, ground_truth)
+        reward += 1 - dist 
+        if dist == 0:
+            reward += 1
     except Exception as ex:
         print(ex)
         reward = 0.0
+    print(reward, dist, [(gt_cc, compiler_name), (gt_flags, flags), (gt_strip, strip)])
     return reward
 
 
