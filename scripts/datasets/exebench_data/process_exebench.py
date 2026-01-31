@@ -35,9 +35,9 @@ def collect_code(folder_path: str, args, real_deps: bool = False):
                 for i, line in enumerate(text_stream):
                     record = json.loads(line)['text']
                     if real_deps:
-                        codes.append(record['real_deps'] + "\n" + record["func_def"])
+                        codes.append(record['real_deps'] + "\n" + "// Fname : " record["name"] + "\n" + record["func_def"])
                     else:
-                        codes.append(record['angha_deps'] + "\n" + record["func_def"])
+                        codes.append(record['angha_deps'] + "\n" + "// Fname : " record["name"] + "\n" + record["func_def"])
     codes_grouped = []
     for idx in range(args.cpus):
         size = int(len(codes) / args.cpus)
@@ -54,11 +54,16 @@ def compile_one(codes):
     res = []
     for code in tqdm(codes):
         code = clean_c_code(code)
-        if len(code.split(" ")) > 16384:
+        if len(code.split(" ")) > 16384 or len(code) > 1e7:
             continue
-        compiler_name, compiler_bin, flags, strip = sample_one_config()
-        cc = Compiler(compiler= compiler_bin, flags=flags, strip = strip, data_info=True)
-        asm, error = cc.apply(code)
+        config = Config()
+        config.sample()
+        cc = Compiler(compiler= config.get_compiler_bin(),
+                      flags=config.flags,
+                      strip=config.is_stripped(),
+                      data_info=True)
+        use_prior = random.choice([True, False])
+        asm, prior = cc.apply(code, use_prior = use_prior)
         asm = clean_asm_code(asm)
         if not asm:
             continue
