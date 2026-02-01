@@ -1,7 +1,13 @@
 #thirdparty
 checkpoints
 # Benchmark
-tests
+#tests
+
+.c
+.binary
+.prior
+.asm
+
 # ---- C++ ----
 *.o
 *.obj

@@ -35,12 +35,14 @@ class Compiler:
             check=True)
     
     def gen_elf(self, bin_path: str, elf_path: str):
-        command = ["gcc", bin_path, "-o", elf_path, "-nostartfiles", "-Wl,--unresolved-symbols=ignore-all",]
+        command = ["gcc", bin_path, "-no-pie", "-o", elf_path, "-nostdlib", "-Wl,--unresolved-symbols=ignore-all",]
         subprocess.run(
             command,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True)
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=True,
+        )
     
     # C -> binary -> assembly
     def apply(self, code: str, 
@@ -64,10 +66,13 @@ class Compiler:
             res = subprocess.run(compile_cmd, capture_output=True, text=True)
             if os.path.exists(bin_path):
                 if gen_prior:
-                    self.gen_elf(bin_path, elf_path)
-                    if strip:
-                        self.strip_bin(elf_path)
-                    prior = gen_ghidra_priors([elf_path])[0]
+                    try:
+                        self.gen_elf(bin_path, elf_path)
+                        if strip:
+                            self.strip_bin(elf_path)
+                        prior = gen_ghidra_priors([elf_path])[0]
+                    except:
+                        prior = None
                 if strip:
                     self.strip_bin(bin_path)
                 # Obtain assembly

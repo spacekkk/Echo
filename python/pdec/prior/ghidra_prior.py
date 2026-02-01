@@ -8,9 +8,7 @@ import tempfile
 import os
 import subprocess
 from multiprocessing import Pool
-
-
-def gen_prior_(bin_path: str, ghidra_user_home: str | None = None):
+def gen_prior_(bin_path: str, ghidra_user_home: str):
     timeout = 60
     script_path = os.path.abspath(__file__)
     script_dir = os.path.dirname(script_path)
@@ -22,8 +20,9 @@ def gen_prior_(bin_path: str, ghidra_user_home: str | None = None):
     postscript = os.path.join(script_dir, "ghidra_helper.py")
 
     env = os.environ.copy()
-    if ghidra_user_home is not None:
-        env["GHIDRA_USER_HOME"] = ghidra_user_home
+
+    os.makedirs(ghidra_user_home, exist_ok=True)
+    env["JAVA_TOOL_OPTIONS"] = f"-Dapplication.settingsdir={ghidra_user_home}"
 
     with tempfile.TemporaryDirectory() as workdir:
         output_path = os.path.join(workdir, "out.p")
@@ -37,26 +36,25 @@ def gen_prior_(bin_path: str, ghidra_user_home: str | None = None):
             "-deleteProject",
         ]
 
+        proc = None
         try:
-            subprocess.run(
+            proc = subprocess.Popen(
                 command,
-                text=True,
-                capture_output=True,
-                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 env=env,
-                timeout = timeout
+                start_new_session=True,
+                text=True,
             )
-        except subprocess.CalledProcessError as e:
-            raise RuntimeError(
-                f"Ghidra failed on {bin_path}\n"
-                f"STDOUT:\n{e.stdout}\n"
-                f"STDERR:\n{e.stderr}"
-            )
-            return ""
+            proc.wait(timeout=timeout)
+        except Exception as e:
+            if proc is not None:
+                os.killpg(proc.pid, signal.SIGKILL)
 
+        if not os.path.exists(output_path):
+            return ""
         with open(output_path, "r") as f:
-            res = f.read()
-    return res
+            return f.read()
 
 def _worker_entry(args):
     bin_list = args

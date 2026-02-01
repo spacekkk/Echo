@@ -1,5 +1,6 @@
 import re
 from pdec.targets.x86 import X86Model
+import subprocess
 
 x86_br_insts = X86Model().jump_instructions
 
@@ -23,27 +24,43 @@ def line_is_br(line: str):
         return True
     return False
 
+def gen_asm_sketch(code: str):
+    slines = []
+    for line in code.split('\n'):
+        if line_is_br(line) or line_is_bblabel(line):
+            slines.append(line)
+    return '\n'.join(slines)
 
-# Remove comments and newlines
-def clean_c_code(code: str):
-    code = code.replace("\n\n", "\n")
-    code = re.sub(r'/\*.*?\*/', '', code, flags=re.S)
-    code = re.sub(r'//.*', '', code)
-    code = re.sub(r'^\s*#\s*\d+.*$', '', code, flags=re.MULTILINE)
-    code = code.replace("\n\n", "\n")
-    return code
-
-# Remove newlines and too long asm
-def clean_asm_code(code: str, max_line: int =1000, min_line: int =3):
+def filter_code(code: str):
     if code == None:
-        return None
-    code = code.replace("\n\n", "\n")
-    if code.count("\n") > max_line or code.count("\n") <= min_line:
-        return None
-    return code
+        return True
+    else:
+        if code.count('\n') <= 3:
+            return True
+        else:
+            return len(code.split(' ')) > 16384 or len(code) > 1e6
 
-def filter_asm_code(asm :str, code: str):
-    if asm == None or code == None:
-        return False
-    return len((asm + code).split(" ")) > 8192 or \
-           len(asm + code) > 1e6
+def normalize_c_code(code: str, style='Google'):
+    code = code.replace('\n\n', '\n')
+    code = re.sub('/\\*.*?\\*/', '', code, flags=re.S)
+    code = re.sub('//.*', '', code)
+    code = re.sub('^\\s*#\\s*\\d+.*$', '', code, flags=re.MULTILINE)
+    result = subprocess.run(['clang-format', f'--style={style}'],
+                           input=code.encode('utf-8'),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           check=True)
+    return result.stdout.decode('utf-8')
+
+CONTROL_KEYWORDS = ['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'break', 'continue', 'goto','return']
+
+def gen_sketch(code: str) -> str:
+    sketch_lines = []
+    lines = code.splitlines()
+    lines = [x for x in lines if not x.startswith('//')]
+    keyword_pattern = re.compile('\\b(?:%s)\\b' % '|'.join(CONTROL_KEYWORDS))
+    for line in lines:
+        keywords = keyword_pattern.findall(line)
+        if keywords:
+            indent = ' ' * (len(line) - len(line.lstrip()))
+            sketch_lines.append(f"//{indent} {' '.join(keywords)}")
+    return '\n'.join(sketch_lines)
