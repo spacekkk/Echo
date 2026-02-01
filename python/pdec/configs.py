@@ -9,7 +9,7 @@ import sys
 # ------------------------------------------------------------
 # Configuration
 # ------------------------------------------------------------
-cc_path = os.path.join(os.path.abspath(__file__), "../../scripts/cc")
+cc_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../scripts/cc")
 
 # ------------------------------------------------------------
 # Compilers
@@ -104,7 +104,7 @@ class Config:
             all_lines.append(line)
         return "\n".join(all_lines)
 
-    def sample():
+    def sample(self):
         use_gcc = random.choice([True, False])
         if use_gcc:
             compiler_name, compiler_bin = random.choice(list(gcc_compilers.items()))
@@ -148,5 +148,5 @@ def gen_clang_flags():
         for enabled, flag in zip(mask, binary_flags["clang"]):
             if enabled:
                 flags.append(flag)
-        results.append(normalize_flags(flags))
+        results.append(flags)
     return results
