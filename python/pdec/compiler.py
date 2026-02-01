@@ -76,8 +76,7 @@ class Compiler:
                 if strip:
                     self.strip_bin(bin_path)
                 # Obtain assembly
-                self.disassembler.apply(bin_path)
-                asm = self.disassembler.asm
+                asm = self.disassembler.apply(bin_path)
         return asm, prior
     
 

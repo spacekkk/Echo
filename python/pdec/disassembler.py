@@ -5,9 +5,8 @@ from pdec.utils import *
 from elftools.elf.elffile import ELFFile
 
 class DisAssembler:
-    def __init__(self, data_info: bool = False):
+    def __init__(self, data_info: bool = True):
         self.data_info = data_info
-    
 
     def gen_data_info(self, fpath: str):
         info = {".rodata": ""}
@@ -74,6 +73,7 @@ class DisAssembler:
                 self.asm += key + ":\n" + val
         with open(self.asm_path, "w") as f:
             f.write(self.asm)
+        return self.asm
 
 import argparse
 if __name__ == "__main__":
