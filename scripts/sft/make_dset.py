@@ -5,13 +5,12 @@ from tqdm import tqdm
 import shutil
 import random
 import re
-from pdec.utils import filter_asm_code
-from pdec.utils import clean_asm_code, clean_c_code
+from pdec.configs import config_end_token
+from pdec.utils import filter_code
 
 def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
-    before = "# What's the source code of the following assembly code:\n"
-    n_omits = 0
-    omit1 = 0
+    asm_inst= "\n# What's the source code of the following assembly code:\n"
+    prior_inst= "\n# What's the source code of the following psuedo code:\n"
     all_data = []
     code_set = set()
     for filename in tqdm(fnames):
@@ -21,30 +20,26 @@ def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
                 datas = pickle.load(f)
                 print(len(datas))
                 for data in datas:
-                    code, asm, compiler, flags, strip = data
-                    asm = clean_asm_code(asm)
-                    code = clean_c_code(code)
-                    if asm == None or asm in code_set:
-                        n_omits += 1
+                    code, asm, prior, config = data
+                    if asm in code_set:
                         continue
-                    # Filter out too long
-                    if filter_asm_code(asm, code):
-                        omit1 += 1
-                        print(len(asm + code))
+                    if filter_code(asm):
                         continue
-                    input_data = before + asm
-                    output_data = "// Compiler :" + " ".join([compiler] + flags)
-                    output_data += "\n// Strip :" + str(strip)
-                    output_data += "\n" + code
+                    if prior != None:
+                        inp = prior_inst + prior
+                    else:
+                        inp = asm_inst + asm
+
+                    out = config + config_end_token + code
                     dict_data = {"instruction":"",
-                                 "input":str(input_data), 
-                                 "output": str(output_data),
+                                 "input":inp, 
+                                 "output": out,
                                  "system":"",
                                  }
                     all_data.append(dict_data)
                     code_set.add(asm)
                     assert dict_data["input"] != ""
-    print("Too long omit ", omit1)
+    random.shuffle(all_data)
     return all_data
 
 if __name__ == "__main__":
