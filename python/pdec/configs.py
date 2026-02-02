@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import sys
 
+config_end_token = "\n// <|end_of_config|>\n"
+
 # ------------------------------------------------------------
 # Configuration
 # ------------------------------------------------------------
