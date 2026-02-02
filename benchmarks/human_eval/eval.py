@@ -1,0 +1,68 @@
+import os
+import json
+import subprocess
+from pdec.disassembler import DisAssembler 
+from pdec.compiler import Compiler 
+from pdec.metric import edit_dist
+from tqdm import tqdm
+
+gcc = "../../scripts/cc/gcc/12/bin/gcc"
+disasm = DisAssembler() 
+cc = Compiler(compiler = gcc, flags = ["-O3"], strip = False) 
+
+if __name__ == "__main__":
+    with open("data.json", "r") as f:
+        data = json.load(f)
+    valid_tasks = []
+    dists = []
+    matches = []
+    for item in data:
+        task_name = item["task_name"]
+        code = item["func"]
+        test = item["test"]
+        func_dep = item.get("func_dep", "")
+        c_path = f".decompile/{task_name}.c"
+        bin_path = f".binary/{task_name}.o"
+        if not os.path.exists(c_path):
+            continue
+        gt_asm = disasm.apply(bin_path)
+        with open(c_path, "r") as f:
+            pred = f.read()
+        asm, _ = cc.apply(pred) 
+        dist = edit_dist(gt_asm, asm)
+        dists.append(dist)
+        if dist == 0:
+            valid_tasks.append(task_name)
+            continue
+
+        valid = True
+        os.makedirs(".eval", exist_ok=True)
+        exe_path = f".eval/{task_name}"
+        test_c_path = f".eval/{task_name}.c"
+        with open(test_c_path, "w") as f:
+            f.write(pred + "\n" + test)
+        try:
+            subprocess.run(
+                [gcc, "-O3", test_c_path, "-o", exe_path],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL
+            )
+        except Exception as ex:
+            valid = False
+
+        if valid:
+            try:
+                subprocess.run([exe_path], check=True, timeout=10)
+            except Exception as ex:
+                print(f"[Runtime Error] {task_name}: {ex}")
+                valid = False
+
+        if valid:
+            valid_tasks.append(task_name)
+
+        print([task_name, dist, valid])
+
+    print("exe ratio    : %.4f" % (len(valid_tasks) / len(data)))
+    print("match ratio  : %.4f" % (len(matches) / len(data)))
+    print("avg dist     : %.4f" % (sum(dists) / len(dists)))
