@@ -8,7 +8,6 @@ from elftools.elf.elffile import ELFFile
 class DisAssembler:
     def __init__(self, data_info: bool = True):
         self.data_info = data_info
-    import re
 
     def gen_data_info(self, fpath: str):
         info = {".rodata": ""}
@@ -90,6 +89,7 @@ class DisAssembler:
 
         self.asm = "\n".join(lines_nodbg)
         self.asm_path = fpath.replace(".o", ".s")
+
         # Add data info
         if self.data_info:
             self.asm += "\n"

@@ -1,7 +1,9 @@
 import os
 import json
 import subprocess
+import argparse
 from multiprocessing import Pool, cpu_count
+
 from pdec.disassembler import DisAssembler
 from pdec.compiler import Compiler
 from pdec.metric import edit_dist
@@ -12,7 +14,6 @@ BIN_DIR = ".binary"
 EVAL_DIR = ".eval_mp"
 os.makedirs(EVAL_DIR, exist_ok=True)
 
-mode = "e2e_200"
 
 def eval_one(args):
     task_name, dep, record_id, gt_asm, pred, test = args
@@ -21,10 +22,10 @@ def eval_one(args):
 
     # pred asm
     try:
-        asm, _ = cc.apply(pred)
+        asm = cc.apply(pred)
         dist = edit_dist(gt_asm, asm)
     except Exception as ex:
-    #   print(ex)
+        print(ex)
         return task_name, record_id, None, False
 
     # exact match => valid
@@ -36,7 +37,7 @@ def eval_one(args):
     exe_path = os.path.join(EVAL_DIR, f"{task_name}_{record_id}")
 
     with open(test_c, "w") as f:
-        f.write(dep + pred + "\n" + test)
+        f.write(dep + "\n" + pred + "\n" + test)
 
     # compile
     try:
@@ -47,7 +48,6 @@ def eval_one(args):
             stderr=subprocess.DEVNULL,
         )
     except Exception as ex:
-     #  print(ex)
         return task_name, record_id, dist, False
 
     # run
@@ -61,14 +61,27 @@ def eval_one(args):
         )
         valid = True
     except Exception as ex:
-     #  print(ex)
         valid = False
-    print([task_name, record_id, dist, valid])
 
+    print([task_name, record_id, dist, valid])
     return task_name, record_id, dist, valid
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "-i",
+        "--input",
+        type=str,
+        required=True,
+        help="input prediction json file, e.g. e2e_200.json or ref_200.json",
+    )
+    args = parser.parse_args()
+
+    input_file = args.input
+    mode = os.path.splitext(os.path.basename(input_file))[0]
+    print(mode)
+
     # ---------- load data.json (task-level info) ----------
     with open("../../../benchmarks/human_eval/data.json", "r") as f:
         data = json.load(f)
@@ -84,8 +97,8 @@ def main():
         if "func_dep" in item
     }
 
-    # ---------- load e2e.json (preds only) ----------
-    with open("%s.json"%mode, "r") as f:
+    # ---------- load prediction json ----------
+    with open(input_file, "r") as f:
         e2e = json.load(f)
 
     tasks = []
@@ -106,7 +119,6 @@ def main():
         task_info["dists"] = [None] * len(task_info["records"])
         task_info["valids"] = [None] * len(task_info["records"])
         results[task_name] = task_info
-    
 
     # ---------- multiprocessing ----------
     with Pool(processes=cpu_count()) as pool:
@@ -115,10 +127,11 @@ def main():
             results[task_name]["valids"][rid] = valid
 
     # ---------- save ----------
-    with open("%s_eval.json"%mode, "w") as f:
+    out_file = f"{mode}_eval.json"
+    with open(out_file, "w") as f:
         json.dump(results, f, indent=2)
 
-    print("Evaluation finished.")
+    print(f"Evaluation finished. Saved to {out_file}")
 
 
 if __name__ == "__main__":

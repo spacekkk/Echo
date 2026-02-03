@@ -1,35 +1,9 @@
 import re
-from pdec.targets.x86 import X86Model
 import subprocess
+import editdistance
+import difflib
 
-x86_br_insts = X86Model().jump_instructions
 
-def dump_asm_pair(asm, asm_pred, pred_name = ".asm_pred.s"):
-    with open(".asm.s", "w") as f:
-        f.write(asm)
-    with open(pred_name, "w") as f:
-        f.write(asm_pred)
-
-def line_is_bblabel(line: str):
-    return line.startswith(".LBB_")
-
-def line_is_br(line: str):
-    if line.startswith(".LBB_"):
-        return False
-    if ".LBB_" in line:
-        return True
-    line = line.replace("\t","")
-    inst = line.split(" ")[0]
-    if inst in x86_br_insts:
-        return True
-    return False
-
-def gen_asm_sketch(code: str):
-    slines = []
-    for line in code.split('\n'):
-        if line_is_br(line) or line_is_bblabel(line):
-            slines.append(line)
-    return '\n'.join(slines)
 
 def filter_code(code: str):
     if code == None:
@@ -64,3 +38,26 @@ def gen_sketch(code: str) -> str:
             indent = ' ' * (len(line) - len(line.lstrip()))
             sketch_lines.append(f"//{indent} {' '.join(keywords)}")
     return '\n'.join(sketch_lines)
+
+def simplify_asm(asm : str):
+    asm = asm.replace("\t", " ")
+    asm = asm.replace("%", "")
+    asm = asm.replace(", ", ",")
+    asm = asm.replace(".LBB_", "L")
+    return asm
+
+def gen_diff(truth:str, wrong:str):
+    res = "".join(difflib.unified_diff(
+                 wrong.splitlines(keepends=True),
+                 truth.splitlines(keepends=True),
+                 fromfile="pred.asm",
+                 tofile="truth.asm"
+                ))
+    return res
+
+def edit_dist(ground_truth, pred):
+    if ground_truth == None or pred == None:
+        return 1
+    ed = editdistance.eval(ground_truth, pred)
+    normalized = ed / (max(len(ground_truth), len(pred)) + 1)
+    return normalized
