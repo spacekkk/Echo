@@ -11,7 +11,7 @@ class PDecModel:
         self.model_name = model_name
         self.tokenizer = AutoTokenizer.from_pretrained(os.path.join(self.base_dir,
                                         "../../models/" + model_name) )
-        self.max_new_tokens = 2048
+        self.max_new_tokens = 4096
         self.max_total_tokens = 8192
         self.server = server
         if server != None:

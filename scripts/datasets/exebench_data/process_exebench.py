@@ -70,12 +70,11 @@ def compile_one(codes):
                       flags=config.flags,
                       strip=config.is_stripped(),
                       data_info=True)
-        use_prior = random.random() < 0.1
-        asm, prior = cc.apply(code, gen_prior = use_prior)
-        if use_prior and prior == None:
-            asm, prior = cc.apply(code, gen_prior = False)
-        if not asm:
+        asm, _ = cc.apply(code, gen_prior = False)
+        if filter_code(asm):
             continue
+        use_prior = random.random() < 0.1
+        _, prior = cc.apply(code, gen_prior = use_prior)
         tmp = [code, asm, prior, config.to_str()]
         res.append(tmp)
     return res
