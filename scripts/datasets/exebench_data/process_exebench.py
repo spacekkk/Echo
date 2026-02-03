@@ -39,9 +39,9 @@ def collect_code(folder_path: str, args, real_deps: bool = False):
                 for i, line in enumerate(text_stream):
                     record = json.loads(line)['text']
                     if real_deps:
-                        codes.append(record['real_deps'] + "\n" + "// Fname : " + record["fname"] + "\n" + record["func_def"])
+                        codes.append(record['real_deps'] + "\n" + record["func_def"])
                     else:
-                        codes.append(record['angha_deps'] + "\n" + "// Fname : " + record["fname"] + "\n" + record["func_def"])
+                        codes.append(record['angha_deps'] + "\n" + record["func_def"])
     codes_grouped = []
     for idx in range(args.cpus):
         size = int(len(codes) / args.cpus)
@@ -62,20 +62,16 @@ def compile_one(codes):
         code = normalize_c_code(code)
         if filter_code(code):
             continue
-       #if len(code.split(" ")) > 4000:
-       #    continue
         config = Config()
         config.sample()
         cc = Compiler(compiler= config.get_compiler_bin(),
                       flags=config.flags,
                       strip=config.is_stripped(),
                       data_info=True)
-        asm, _ = cc.apply(code, gen_prior = False)
+        asm = cc.apply(code)
         if filter_code(asm):
             continue
-        use_prior = random.random() < 0.1
-        _, prior = cc.apply(code, gen_prior = use_prior)
-        tmp = [code, asm, prior, config.to_str()]
+        tmp = [code, asm, config.to_str()]
         res.append(tmp)
     return res
 
