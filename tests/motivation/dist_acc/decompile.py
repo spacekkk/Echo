@@ -10,7 +10,6 @@ from vllm import LLM, SamplingParams
 
 from pdec.disassembler import DisAssembler
 from pdec.compiler import Compiler
-from pdec.prior.ghidra_prior import gen_ghidra_priors
 
 # -------------------------
 # e2e disassembly (objdump)
@@ -138,17 +137,14 @@ def dec_ref(bin_dir, repeat):
 # -------------------------
 # e2e mode
 # -------------------------
-def dec_e2e(bin_dir, repeat):
+def dec_e2e_llm4dec(bin_dir, repeat):
     model_path = "../../../models/llm4decompile-1.3b-v1.5"
   # model_path = "../../../models/llm4dec_6.7b"
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
 
     print("Disassembling binaries (e2e) ...")
-    asms = [
-        llm4dec_disam(p, "func0")
-        for p in tqdm(bin_paths)
-    ]
+    asms = [llm4dec_disam(p, "func0") for p in tqdm(bin_paths)]
 
     before = "# This is the assembly code:\n"
     after = "\n# What is the source code?\n"
@@ -163,6 +159,29 @@ def dec_e2e(bin_dir, repeat):
         repeat=repeat,
         out_prefix="e2e",
     )
+
+def dec_e2e(bin_dir, repeat):
+    disasm = DisAssembler()
+    model_path = "../../../models/pdec-1.3b-sft-no-sketch"
+    bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
+    bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
+
+    print("Disassembling binaries (e2e) ...")
+    asms = [disasm.apply(p) for p in tqdm(bin_paths)]
+
+    before = "What's the source code of the following assembly code:\n"
+    prompts = [before + a for a in asms]
+
+    run_llm(
+        prompts=prompts,
+        bin_fnames=bin_fnames,
+        asms=asms,
+        priors=None,
+        model_path=model_path,
+        repeat=repeat,
+        out_prefix="e2e",
+    )
+
 
 
 # -------------------------

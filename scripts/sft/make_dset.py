@@ -6,11 +6,10 @@ import shutil
 import random
 import re
 from pdec.configs import config_end_token
-from pdec.utils import filter_code
+from pdec.utils import filter_code, simplify_asm
 
 def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
     asm_inst= "\n# What's the source code of the following assembly code:\n"
-    prior_inst= "\n# What's the source code of the following psuedo code:\n"
     all_data = []
     code_set = set()
     for filename in tqdm(fnames):
@@ -20,16 +19,12 @@ def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
                 datas = pickle.load(f)
                 print(len(datas))
                 for data in datas:
-                    code, asm, prior, config = data
+                    code, asm, config = data
                     if asm in code_set:
                         continue
                     if filter_code(asm):
                         continue
-                    if prior != None:
-                        inp = prior_inst + prior
-                    else:
-                        inp = asm_inst + asm.strip()
-
+                    inp = asm_inst + simplify_asm(asm)
                     out = config + config_end_token + code
                     dict_data = {"instruction":"",
                                  "input":inp, 
