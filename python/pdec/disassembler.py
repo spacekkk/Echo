@@ -2,24 +2,51 @@ import os
 import re
 import subprocess
 from pdec.utils import *
+import struct
 from elftools.elf.elffile import ELFFile
 
 class DisAssembler:
     def __init__(self, data_info: bool = True):
         self.data_info = data_info
+    import re
 
     def gen_data_info(self, fpath: str):
         info = {".rodata": ""}
         with open(fpath, "rb") as f:
             elf = ELFFile(f)
             for section in elf.iter_sections():
-                if (
-                    section.name in [".rodata", ".rodata.str1.1"]
-                    or re.match(r"\.rodata\.cst\d+", section.name)
+                name = section.name
+                if not (
+                    name in [".rodata", ".rodata.str1.1"]
+                    or re.match(r"\.rodata\.cst\d+", name)
                 ):
-                    info[".rodata"] += f"\n[{section.name}]\n" + str(section.data()) + "\n"
+                    continue
+                data = section.data()
+                info[".rodata"] += f"\n[{name}]\n"
+                info[".rodata"] += str(data) + "\n"
+                # ---------- cst4 ----------
+                if name == ".rodata.cst4":
+                    n = len(data) // 4
+                    if n > 0:
+                        ints = list(struct.unpack(f"<{n}i", data[: n * 4]))
+                        uints = list(struct.unpack(f"<{n}I", data[: n * 4]))
+                        floats = list(struct.unpack(f"<{n}f", data[: n * 4]))
+                        info[".rodata"] += "[int32]\n" + str(ints) + "\n"
+                        info[".rodata"] += "[uint32]\n" + str(uints) + "\n"
+                        info[".rodata"] += "[float]\n" + str(floats) + "\n"
+
+                # ---------- cst8 ----------
+                elif name == ".rodata.cst8":
+                    n = len(data) // 8
+                    if n > 0:
+                        ints = list(struct.unpack(f"<{n}q", data[: n * 8]))
+                        uints = list(struct.unpack(f"<{n}Q", data[: n * 8]))
+                        doubles = list(struct.unpack(f"<{n}d", data[: n * 8]))
+                        info[".rodata"] += "[int64]\n" + str(ints) + "\n"
+                        info[".rodata"] += "[uint64]\n" + str(uints) + "\n"
+                        info[".rodata"] += "[double]\n" + str(doubles) + "\n"
         return info
-    
+
     def apply(self, fpath: str):
         if not fpath.endswith(".o"):
             raise ValueError(f"{fpath} should end with .o")
