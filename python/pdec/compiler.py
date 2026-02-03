@@ -5,7 +5,6 @@ import subprocess
 from pdec.utils import *
 from pdec.disassembler import DisAssembler
 from pdec.configs import *
-from pdec.prior.ghidra_prior import gen_ghidra_priors
 import shutil
 
 class Compiler:
@@ -34,20 +33,9 @@ class Compiler:
             stderr=subprocess.DEVNULL,
             check=True)
     
-    def gen_elf(self, bin_path: str, elf_path: str):
-        command = ["gcc", bin_path, "-no-pie", "-o", elf_path, "-nostdlib", "-Wl,--unresolved-symbols=ignore-all",]
-        subprocess.run(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=True,
-        )
-    
     # C -> binary -> assembly
     def apply(self, code: str, 
-                    infer_cfgs: bool = False,
-                    gen_prior: bool = False):
+                    infer_cfgs: bool = False):
 
         if infer_cfgs:
             compiler_name, flags, strip = infer_cfg(code)
@@ -55,7 +43,7 @@ class Compiler:
         else:
             compiler, flags, strip = self.compiler, self.flags, self.strip
 
-        asm, prior = None, None
+        asm = None
         with tempfile.TemporaryDirectory() as workdir:
             code_path = os.path.join(workdir, "task.c")
             bin_path = os.path.join(workdir, "task.o")
@@ -65,19 +53,11 @@ class Compiler:
             compile_cmd = [compiler] + flags + ["-c", code_path, "-o", bin_path]
             res = subprocess.run(compile_cmd, capture_output=True, text=True)
             if os.path.exists(bin_path):
-                if gen_prior:
-                    try:
-                        self.gen_elf(bin_path, elf_path)
-                        if strip:
-                            self.strip_bin(elf_path)
-                        prior = gen_ghidra_priors([elf_path])[0]
-                    except:
-                        prior = None
                 if strip:
                     self.strip_bin(bin_path)
                 # Obtain assembly
                 asm = self.disassembler.apply(bin_path)
-        return asm, prior
+        return asm
     
 
 if __name__ == "__main__":
@@ -92,9 +72,7 @@ if __name__ == "__main__":
     compiler = Compiler(compiler=args.c, flags=args.f, strip = args.s)
     with open(args.i, "r") as f:
         code = f.read()
-    asm, prior = compiler.apply(code, gen_prior = args.p)
-   #print(asm)
-    print(prior)
+    asm = compiler.apply(code)
 
 
         
