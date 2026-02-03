@@ -11,7 +11,7 @@
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:8
 #SBATCH --gres-flags=enforce-binding
-#SBATCH --constraint="L40S"
+#SBATCH --constraint="L40"
 #SBATCH --qos=gpu-long
 #SBATCH --mem=0
 #SBATCH --exclusive

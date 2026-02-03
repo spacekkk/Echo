@@ -67,10 +67,7 @@ class Compiler:
             if os.path.exists(bin_path):
                 if gen_prior:
                     try:
-                        self.gen_elf(bin_path, elf_path)
-                        if strip:
-                            self.strip_bin(elf_path)
-                        prior = gen_ghidra_priors([elf_path])[0]
+                        prior = gen_ghidra_priors([bin_path])[0]
                     except:
                         prior = None
                 if strip:

@@ -48,11 +48,12 @@ def gen_prior_(bin_path: str, ghidra_user_home: str):
             )
             proc.wait(timeout=timeout)
         except Exception as e:
+            print(e)
             if proc is not None:
                 os.killpg(proc.pid, signal.SIGKILL)
 
         if not os.path.exists(output_path):
-            return ""
+            return None
         with open(output_path, "r") as f:
             return f.read()
 
@@ -113,18 +114,20 @@ def gen_ghidra_priors(bins :list, n_proc: int = 1):
     priors = gen_priors_(bins, n_proc = n_proc)
     res = []
     for prior in priors:
+        if prior == None:
+            res.append("")
+            continue
         lines = prior.split("\n")
         catch = []
         start = False
         for line in lines:
             if "// Function:" in line and start:
                 break
-            if "processEntry" in line:
+            if "// Function:" in line:
                 start = True
             if start:
                 catch.append(line)
         code = "\n".join(catch)
-        code = code.replace("processEntry ", "")
         res.append(code)
     return res
 

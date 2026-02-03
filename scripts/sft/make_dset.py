@@ -28,7 +28,7 @@ def load_data(fnames: list, input_dir = "../datasets/exebench_data/datas"):
                     if prior != None:
                         inp = prior_inst + prior
                     else:
-                        inp = asm_inst + asm
+                        inp = asm_inst + asm.strip()
 
                     out = config + config_end_token + code
                     dict_data = {"instruction":"",
