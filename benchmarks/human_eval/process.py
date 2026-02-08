@@ -11,7 +11,7 @@ if __name__ == "__main__":
         opt = item.get("opt", "")
         lang = item["language"]
         assert lang in ["c", "cpp"]
-        if lang != "c" or opt != "O0":
+        if lang != "c" or opt != "O3":
             continue
         tasks.append(item)
     for idx, item in tqdm(enumerate(tasks)):

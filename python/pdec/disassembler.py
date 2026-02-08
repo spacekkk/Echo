@@ -5,6 +5,44 @@ from pdec.utils import *
 import struct
 from elftools.elf.elffile import ELFFile
 
+
+def parse_c_strings_N(data: bytes, width: int):
+    """
+    Parse null-terminated strings with element width = N bytes.
+    width = 1, 2, 4
+    """
+    strings = []
+    buf = bytearray()
+    def flush_buf():
+        nonlocal buf
+        if not buf:
+            return
+        try:
+            if width == 1:
+                s = buf.decode("utf-8")
+            elif width == 2:
+                s = buf.decode("utf-16-le")
+            elif width == 4:
+                s = buf.decode("utf-32-le")
+            else:
+                s = repr(bytes(buf))
+        except UnicodeDecodeError:
+            s = repr(bytes(buf))
+        strings.append(s)
+        buf.clear()
+    for i in range(0, len(data), width):
+        chunk = data[i:i + width]
+        if len(chunk) < width:
+            break
+        if chunk == b"\x00" * width:
+            flush_buf()
+        else:
+            buf.extend(chunk)
+    # flush tail
+    flush_buf()
+    return strings
+
+
 class DisAssembler:
     def __init__(self, data_info: bool = True):
         self.data_info = data_info
@@ -15,14 +53,23 @@ class DisAssembler:
             elf = ELFFile(f)
             for section in elf.iter_sections():
                 name = section.name
-                if not (
-                    name in [".rodata", ".rodata.str1.1"]
-                    or re.match(r"\.rodata\.cst\d+", name)
-                ):
+                # ---------- string sections (.rodata.strN.M) ----------
+                m = re.match(r"\.rodata\.str(\d+)\.\d+", name)
+                if m:
+                    data = section.data()
+                    width = int(m.group(1))
+
+                    info[".rodata"] += f"\n[{name}]\n"
+                    strs = parse_c_strings_N(data, width)
+                    info[".rodata"] += f"[c_strings_{width * 8}bit]\n"
+                    for i, s in enumerate(strs):
+                        info[".rodata"] += f"{i}: {s}\n"
+                    continue
+                # ---------- constant sections (.rodata.cst*) ----------
+                if not re.match(r"\.rodata\.cst\d+", name):
                     continue
                 data = section.data()
                 info[".rodata"] += f"\n[{name}]\n"
-                info[".rodata"] += str(data) + "\n"
                 # ---------- cst4 ----------
                 if name == ".rodata.cst4":
                     n = len(data) // 4
@@ -33,7 +80,6 @@ class DisAssembler:
                         info[".rodata"] += "[int32]\n" + str(ints) + "\n"
                         info[".rodata"] += "[uint32]\n" + str(uints) + "\n"
                         info[".rodata"] += "[float]\n" + str(floats) + "\n"
-
                 # ---------- cst8 ----------
                 elif name == ".rodata.cst8":
                     n = len(data) // 8
@@ -44,6 +90,9 @@ class DisAssembler:
                         info[".rodata"] += "[int64]\n" + str(ints) + "\n"
                         info[".rodata"] += "[uint64]\n" + str(uints) + "\n"
                         info[".rodata"] += "[double]\n" + str(doubles) + "\n"
+                # ---------- other cst (fallback) ----------
+                else:
+                    info[".rodata"] += str(data) + "\n"
         return info
 
     def apply(self, fpath: str):

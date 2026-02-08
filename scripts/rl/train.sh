@@ -5,7 +5,7 @@ export ROCR_VISIBLE_DEVICES=""
 echo "Inside Ray job, ROCR_VISIBLE_DEVICES=$ROCR_VISIBLE_DEVICES"
 pdec_path=/nfs_global/S/bijun/work/super/PDec
 cur_path=${pdec_path}/scripts/rl
-model_path=${pdec_path}/models/pdec-1.3b-rl
+model_path=${pdec_path}/models/pdec-1.3b-sft
 
 python -m verl.trainer.main_ppo \
     algorithm.adv_estimator=grpo \
@@ -22,8 +22,8 @@ python -m verl.trainer.main_ppo \
     actor_rollout_ref.model.use_remove_padding=True \
     actor_rollout_ref.actor.ppo_mini_batch_size=256 \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=16 \
-    actor_rollout_ref.actor.use_kl_loss=True \
-    actor_rollout_ref.actor.kl_loss_coef=0.001 \
+    actor_rollout_ref.actor.use_kl_loss=False \
+    actor_rollout_ref.actor.kl_loss_coef=0.000 \
     actor_rollout_ref.actor.kl_loss_type=low_var_kl \
     actor_rollout_ref.actor.entropy_coeff=0 \
     actor_rollout_ref.model.enable_gradient_checkpointing=True \
@@ -34,7 +34,7 @@ python -m verl.trainer.main_ppo \
     actor_rollout_ref.rollout.tensor_model_parallel_size=2 \
     actor_rollout_ref.rollout.name=vllm \
     actor_rollout_ref.rollout.gpu_memory_utilization=0.6 \
-    actor_rollout_ref.rollout.n=10 \
+    actor_rollout_ref.rollout.n=5 \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=16 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
     algorithm.use_kl_in_reward=False \

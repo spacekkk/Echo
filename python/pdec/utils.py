@@ -25,26 +25,55 @@ def normalize_c_code(code: str, style='Google'):
                            check=True)
     return result.stdout.decode('utf-8')
 
-CONTROL_KEYWORDS = ['if', 'else', 'for', 'while', 'do', 'switch', 'case', 'break', 'continue', 'goto','return']
+
+CONTROL_WORDS = [
+    'if', 'else', 'for', 'while', 'do',
+    'switch', 'case', 'break', 'continue',
+    'goto', 'return'
+]
+
+WORD_RE = r'\b(?:' + '|'.join(CONTROL_WORDS) + r')\b'
+KEYWORD_RE = re.compile(WORD_RE)
+
+STRING_RE = re.compile(
+    r'"(?:\\.|[^"\\])*"'     # "..."
+    r"|\'(?:\\.|[^\'\\])*\'"  # '...'
+)
 
 def gen_sketch(code: str) -> str:
     sketch_lines = []
-    lines = code.splitlines()
-    lines = [x for x in lines if not x.startswith('//')]
-    keyword_pattern = re.compile('\\b(?:%s)\\b' % '|'.join(CONTROL_KEYWORDS))
-    for line in lines:
-        keywords = keyword_pattern.findall(line)
-        if keywords:
-            indent = ' ' * (len(line) - len(line.lstrip()))
-            sketch_lines.append(f"//{indent} {' '.join(keywords)}")
+    for line in code.splitlines():
+        if line.startswith('//'):
+            continue
+        clean = STRING_RE.sub('""', line)
+        keywords = KEYWORD_RE.findall(clean)
+        if not keywords:
+            continue
+        indent = ' ' * (len(line) - len(line.lstrip()))
+        sketch_lines.append(f"//{indent} {' '.join(keywords)}")
     return '\n'.join(sketch_lines)
 
+
 def simplify_asm(asm : str):
+    lines = asm.split("\n")
+    text, data = [], []
+    is_data = False
+    for line in lines:
+        if ".rodata" in line:
+            is_data = True 
+        if is_data:
+            data.append(line)
+        else:
+            text.append(line)
+    asm = "\n".join(text)
     asm = asm.replace("\t", " ")
     asm = asm.replace("%", "")
     asm = asm.replace(", ", ",")
     asm = asm.replace(".LBB_", "L")
-    return asm
+    data_str = "\n".join(data)
+    if len(data) > 0:
+        data_str = "\n" + data_str
+    return asm + data_str
 
 def gen_diff(truth:str, wrong:str):
     res = "".join(difflib.unified_diff(
@@ -61,3 +90,56 @@ def edit_dist(ground_truth, pred):
     ed = editdistance.eval(ground_truth, pred)
     normalized = ed / (max(len(ground_truth), len(pred)) + 1)
     return normalized
+
+x86_br_insts = {
+    'jmp',      # unconditional jump
+    'call',     # call subroutine
+    'ret',      # return
+    'retq',      # return
+    # conditionals (equal / not equal)
+    'je', 'jz',         # jump if equal / zero
+    'jne', 'jnz',       # jump if not equal / not zero
+    # unsigned comparisons
+    'ja', 'jnbe',       # jump if above (CF=0 and ZF=0)
+    'jae', 'jnb',       # jump if above or equal (CF=0)
+    'jb', 'jnae',       # jump if below (CF=1)
+    'jbe', 'jna',       # jump if below or equal (CF=1 or ZF=1)
+    # signed comparisons
+    'jg', 'jnle',       # jump if greater (ZF=0 and SF=OF)
+    'jge', 'jnl',       # jump if greater or equal (SF=OF)
+    'jl', 'jnge',       # jump if less (SF≠OF)
+    'jle', 'jng',       # jump if less or equal (ZF=1 or SF≠OF)
+    # flags
+    'jc', 'jnc',        # carry flag
+    'jo', 'jno',        # overflow flag
+    'js', 'jns',        # sign flag
+    'jp', 'jpe',        # parity even
+    'jnp', 'jpo',       # parity odd
+    # loop and counter based
+    'loop', 'loope', 'loopz', 'loopne', 'loopnz',
+    'jcxz', 'jecxz', 'jrcxz',
+}
+
+def line_is_bblabel(line: str):
+    return line.startswith("L")
+
+def line_is_br(line: str):
+    if line.startswith("L"):
+        return False
+    if "L" in line:
+        return True
+    line = line.replace("\t","")
+    inst = line.split(" ")[0]
+    if inst in x86_br_insts:
+        return True
+    return False
+
+
+def gen_asm_sketch(code: str):
+    slines = []
+    for line in code.split('\n'):
+        if line_is_br(line) or line_is_bblabel(line):
+            slines.append(line)
+    return '\n'.join(slines)
+
+

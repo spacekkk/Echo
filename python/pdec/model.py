@@ -4,15 +4,51 @@ import re
 import os
 from vllm import LLM, SamplingParams
 from openai import OpenAI
+import time
+
+from transformers import AutoTokenizer
+from multiprocessing import Pool, cpu_count
+import math
+
+def _process_chunk(args):
+    tokenizer_path, chunk, offset, max_num = args
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
+    out = []
+    for i, text in enumerate(chunk):
+        n = tokenizer(text, return_tensors="pt")["input_ids"].numel()
+        if n < max_num:
+            out.append((offset + i, text))
+    return out
+
+def filter_prompts(tokenizer_path, prompts, max_num, num_workers=None):
+    if num_workers is None:
+        num_workers = min(32, cpu_count())
+    n = len(prompts)
+    chunk_size = math.ceil(n / num_workers)
+    tasks = []
+    for k in range(num_workers):
+        start = k * chunk_size
+        end = min((k + 1) * chunk_size, n)
+        if start >= end:
+            break
+        tasks.append((tokenizer_path, prompts[start:end], start, max_num))
+    with Pool(num_workers) as pool:
+        results = pool.map(_process_chunk, tasks)
+    out = []
+    for r in results:
+        out.extend(r)
+    return out
+
 
 class PDecModel:
     def __init__(self, server:str , model_name: str, n_gpus: int):
         self.base_dir = os.path.dirname(os.path.abspath(__file__))
         self.model_name = model_name
-        self.tokenizer = AutoTokenizer.from_pretrained(os.path.join(self.base_dir,
-                                        "../../models/" + model_name) )
+        self.tokenizer_path = os.path.join(self.base_dir, "../../models/" + model_name)
+        self.tokenizer = AutoTokenizer.from_pretrained(self.tokenizer_path)
         self.max_new_tokens = 4096
         self.max_total_tokens = 8192
+        self.max_prompt_tokens = self.max_total_tokens - self.max_new_tokens
         self.server = server
         if server != None:
             self.client = OpenAI(
@@ -23,20 +59,14 @@ class PDecModel:
         else:
             print("Loading model")
             self.client = LLM(
-                model="../../models/" + model_name,
+                model=self.base_dir + "/../../models/" + model_name,
                 tensor_parallel_size=n_gpus,
                 max_model_len=self.max_total_tokens,
                 gpu_memory_utilization=0.85,
             )
             print("Model loaded")
 
-
-    
-    def postprosess_code(self, code: str):
-        code = code.replace(self.tokenizer.eos_token,"")
-        return code
-    
-    def preprocess_code(self, inp: str, prev: str):
+    def gen_prompt(self, inp: str, prev: str):
         inp = "# What's the source code of the following assembly code:\n" + inp
         messages = [
             {"role": "user", "content": inp},
@@ -46,24 +76,26 @@ class PDecModel:
             prompt += prev
         return prompt
 
-    def predict_codes(self, names:list, inps: list, prevs: list):
-        prompts = [(name, inp, self.preprocess_code(inp, prev)) for name, inp, prev in zip(names, inps, prevs)]
-        prompts_filtered = [x for x in prompts if
-                            self.tokenizer(x[-1], return_tensors="pt")["input_ids"].numel() < self.max_total_tokens]
-        if not prompts_filtered:
-            return []
-        prompts = [x[-1] for x in prompts_filtered]
+    def predict(self, prompts: list):
+        s = time.time()
+        prompts_ = filter_prompts(self.tokenizer_path, prompts, self.max_prompt_tokens)
+        if prompts_ == []:
+            return [None] * len(prompts)
+        print("Ignore %d due to context length."%(len(prompts) - len(prompts_)))
+        print("Time spent : ", time.time() - s)
+
+        inps = [x[-1] for x in prompts_]
         if self.server != None:
             resp = self.client.completions.create(model=self.model_name,
-                                                  prompt=prompts,
-                                                  temperature=1,
+                                                  prompt=inps, temperature=0.8,
                                                   max_tokens=self.max_new_tokens)
             results = [c.text for c in resp.choices]
         else:
-            sampling_params = SamplingParams(
-                temperature=1,
-                max_tokens=self.max_new_tokens,
-            )
-            resp = self.client.generate(prompts, sampling_params)
+            sampling_params = SamplingParams(temperature=0.8, max_tokens=self.max_new_tokens,)
+            resp = self.client.generate(inps, sampling_params)
             results = [output.outputs[0].text for output in resp]
-        return [(x[0], x[1], y) for x, y in zip(prompts_filtered, results)]
+        
+        res = [None] * len(prompts)
+        for (idx, inp), pred in zip(prompts_, results):
+            res[idx] = pred
+        return res
