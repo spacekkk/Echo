@@ -201,7 +201,7 @@ def make_plot(
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="e2e_200_eval.json", help="Path to ref_eval.json")
+    ap.add_argument("-i", "--input", default="e2e_200_eval.json", help="Path to ref_eval.json")
     ap.add_argument("--bin_width", type=float, default=0.05)
     ap.add_argument("--min_count", type=int, default=10)
     ap.add_argument("--title", default="Accuracy vs Normalized Edit Distance")

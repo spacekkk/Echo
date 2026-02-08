@@ -1,34 +1,32 @@
 import re
 import pickle
 from pdec.compiler import Compiler
-from pdec.metric import edit_dist
+from pdec.utils import edit_dist
 from pdec.configs import *
 
 
-def compute_score(solution_str, ground_truth, extra_info, **kwargs):
-    compiler_name, flags, strip = infer_cfg(solution_str)
-    gt_cc, gt_flags, gt_strip = extra_info["cc"], extra_info["flags"], extra_info["strip"]
-    reward = 0
-    if gt_cc == compiler_name:
-        reward += 1 / 3
-    if gt_flags == flags:
-        reward += 1 / 3
-    if gt_strip == strip:
-        reward += 1 / 3
-    dist = 1
+def compute_score(solution_str, gt_asm, extra_info, **kwargs):
     try:
-        compiler = name2compiler[gt_cc] 
-        cc = Compiler(compiler = compiler, flags = gt_flags, strip = gt_strip)
-        asm_bwd, error = cc.apply(solution_str)
-        if asm_bwd != None:
-            dist = edit_dist(asm_bwd, ground_truth)
-        reward += 1 - dist 
-        if dist == 0:
-            reward += 1
+        config = Config()
+        config.from_code(solution_str)
+        cc = Compiler(compiler = config.get_compiler_bin(),
+                      flags = config.get_flags(), strip = config.is_stripped())
+        asm_cfg = cc.apply(extra_info["c_code"])
+        if asm_cfg != None:
+            reward = max(0.5 - edit_dist(gt_asm, asm_cfg), 0)
+        else:
+            reward = 0
+    
+        gt_config = Config()
+        gt_config.from_str(extra_info["config"])
+        gt_cc = Compiler(compiler = gt_config.get_compiler_bin(),
+                      flags = gt_config.get_flags(), strip = gt_config.is_stripped())
+        asm = gt_cc.apply(solution_str)
+        if asm_cfg != None:
+            reward += max(0.5 - edit_dist(gt_asm, asm), 0)
     except Exception as ex:
         print(ex)
-        reward = 0.0
-    print(reward, dist, [(gt_cc, compiler_name), (gt_flags, flags), (gt_strip, strip)])
+        reward = 0
     return reward
 
 

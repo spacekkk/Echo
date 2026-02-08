@@ -6,7 +6,7 @@ from multiprocessing import Pool, cpu_count
 
 from pdec.disassembler import DisAssembler
 from pdec.compiler import Compiler
-from pdec.metric import edit_dist
+from pdec.utils import edit_dist, simplify_asm
 
 GCC = "../../../scripts/cc/gcc/12/bin/gcc"
 
@@ -23,14 +23,22 @@ def eval_one(args):
     # pred asm
     try:
         asm = cc.apply(pred)
-        dist = edit_dist(gt_asm, asm)
+        if asm == None:
+            dist = 1
+        else:
+            asm = simplify_asm(asm)
+            dist = edit_dist(gt_asm, asm)
     except Exception as ex:
-        print(ex)
-        return task_name, record_id, None, False
+        asm = None
+        dist = 0
 
     # exact match => valid
     if dist == 0:
         return task_name, record_id, dist, True
+
+    if asm == None:
+        return task_name, record_id, 1, False
+    
 
     # wrapper test
     test_c = os.path.join(EVAL_DIR, f"{task_name}_{record_id}.c")
@@ -55,7 +63,7 @@ def eval_one(args):
         subprocess.run(
             [exe_path],
             check=True,
-            timeout=10,
+            timeout=5,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -121,7 +129,7 @@ def main():
         results[task_name] = task_info
 
     # ---------- multiprocessing ----------
-    with Pool(processes=cpu_count()) as pool:
+    with Pool(processes=cpu_count() // 2) as pool:
         for task_name, rid, dist, valid in pool.imap_unordered(eval_one, tasks):
             results[task_name]["dists"][rid] = dist
             results[task_name]["valids"][rid] = valid

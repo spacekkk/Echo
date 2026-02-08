@@ -10,6 +10,15 @@ from vllm import LLM, SamplingParams
 
 from pdec.disassembler import DisAssembler
 from pdec.compiler import Compiler
+from pdec.utils import simplify_asm, gen_sketch
+from pdec.model import PDecModel
+
+#server = "http://localhost:8000"
+#sft
+server = "http://10.200.80.17:8000"
+#sketch
+server = "http://10.200.80.13:8000"
+server = "http://10.200.198.53:8000"
 
 # -------------------------
 # e2e disassembly (objdump)
@@ -40,72 +49,10 @@ def llm4dec_disam(bin_path, func_name="func0"):
 
 
 # -------------------------
-# common LLM inference
-# -------------------------
-def run_llm(
-    prompts,
-    bin_fnames,
-    asms,
-    priors,
-    model_path,
-    repeat,
-    out_prefix,
-    max_new_tokens=4096,
-    max_total_tokens=8192,
-    n_gpus=8,
-):
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    model_path = os.path.join(base_dir, model_path)
-    tokenizer = AutoTokenizer.from_pretrained(model_path)
-
-    prompts_filtered = [
-        (idx, p)
-        for idx, p in enumerate(prompts)
-        if tokenizer(p, return_tensors="pt")["input_ids"].numel()
-        <= max_total_tokens - max_new_tokens
-    ] * repeat
-
-    prompts_run = [x[1] for x in prompts_filtered]
-
-    print("Loading model ...")
-    client = LLM(
-        model=model_path,
-        tensor_parallel_size=n_gpus,
-        max_model_len=max_total_tokens,
-        gpu_memory_utilization=0.85,
-    )
-    print("Model loaded")
-
-    sampling_params = SamplingParams(
-        temperature=0.8,
-        max_tokens=max_new_tokens,
-    )
-
-    resp = client.generate(prompts_run, sampling_params)
-    results = [r.outputs[0].text for r in resp]
-
-    res = {}
-    for (idx, _), out in zip(prompts_filtered, results):
-        task = bin_fnames[idx].replace(".o", "")
-        if task not in res:
-            res[task] = {
-                "asm": asms[idx],
-                "records": [],
-            }
-            if priors is not None:
-                res[task]["prior"] = priors[idx]
-        res[task]["records"].append(out)
-
-    out_file = f"{out_prefix}_{repeat}.json"
-    with open(out_file, "w") as f:
-        json.dump(res, f, indent=2)
-
-    print(f"Saved to {out_file}")
-
-# -------------------------
 # ref mode
 # -------------------------
 def dec_ref(bin_dir, repeat):
+    assert 0
     model_path = "../../../models/llm4decompile-1.3b-v2"
     disasm = DisAssembler()
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
@@ -134,54 +81,55 @@ def dec_ref(bin_dir, repeat):
     )
 
 
-# -------------------------
-# e2e mode
-# -------------------------
-def dec_e2e_llm4dec(bin_dir, repeat):
-    model_path = "../../../models/llm4decompile-1.3b-v1.5"
-  # model_path = "../../../models/llm4dec_6.7b"
-    bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
-    bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
-
-    print("Disassembling binaries (e2e) ...")
-    asms = [llm4dec_disam(p, "func0") for p in tqdm(bin_paths)]
-
-    before = "# This is the assembly code:\n"
-    after = "\n# What is the source code?\n"
-    prompts = [before + a.strip() + after for a in asms]
-
-    run_llm(
-        prompts=prompts,
-        bin_fnames=bin_fnames,
-        asms=asms,
-        priors=None,
-        model_path=model_path,
-        repeat=repeat,
-        out_prefix="e2e",
-    )
-
-def dec_e2e(bin_dir, repeat):
+def dec_e2e(bin_dir, name, repeat):
     disasm = DisAssembler()
-    model_path = "../../../models/pdec-1.3b-sft-no-sketch"
+    model_path = "../../../models/pdec-1.3b-sft"
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
+ #  bin_fnames = [x for x in list(bin_fnames) if "task_10.o" in x]
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
 
+    sketches = []
+    for bfname in bin_fnames:
+        cfname = bfname.replace(".o", ".c")
+        with open(os.path.join(bin_dir.replace(".binary", ".c"), cfname), "r") as f:
+            sketch = gen_sketch(f.read())
+            sketches.append(sketch)
+
+    model = PDecModel(server, name, 8)
+
+    # Generate prompts
     print("Disassembling binaries (e2e) ...")
-    asms = [disasm.apply(p) for p in tqdm(bin_paths)]
+    if "llm4dec" in name:
+        asms = [llm4dec_disam(p, "func0") for p in tqdm(bin_paths)]
+        before = "# This is the assembly code:\n"
+        after = "\n# What is the source code?\n"
+        prompts = [before + a.strip() + after for a in asms]
+    elif "pdec" in name:
+        asms_ = [disasm.apply(p) for p in tqdm(bin_paths)]
+        asms = [simplify_asm(x) for x in asms_]
+        before = "What's the source code of the following assembly code:\n"
+        prompts = [before + a for a in asms]
+    else:
+        assert 0
+    
+    prompts = prompts * repeat
 
-    before = "What's the source code of the following assembly code:\n"
-    prompts = [before + a for a in asms]
+    # Call llm
+    results = model.predict(prompts)
 
-    run_llm(
-        prompts=prompts,
-        bin_fnames=bin_fnames,
-        asms=asms,
-        priors=None,
-        model_path=model_path,
-        repeat=repeat,
-        out_prefix="e2e",
-    )
+    # Save results
+    res = {}
+    bin_fnames = bin_fnames * repeat
+    asms = asms * repeat
+    for idx, out in enumerate(results):
+        task = bin_fnames[idx].replace(".o", "")
+        if task not in res:
+            res[task] = {"asm": asms[idx], "records": [],}
+        res[task]["records"].append(out)
 
+    out_file = f"{name}_{repeat}.json"
+    with open(out_file, "w") as f:
+        json.dump(res, f, indent=2)
 
 
 # -------------------------
@@ -189,15 +137,16 @@ def dec_e2e(bin_dir, repeat):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-b", "--bin", type=str, default="../../../benchmarks/human_eval/.binary")
-    parser.add_argument("-m", "--mode", choices=["ref", "e2e"], required=True)
+    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-sft")
     parser.add_argument("-r", "--repeat", type=int, default=200)
+    parser.add_argument("-m", "--mode", choices=["ref", "e2e"], default="e2e")
+    parser.add_argument("-b", "--bin", type=str, default="../../../benchmarks/human_eval/.binary")
     args = parser.parse_args()
     print(args)
 
     if args.mode == "ref":
-        dec_ref(args.bin, args.repeat)
+        dec_ref(args.bin, args.name, args.repeat)
     elif args.mode == "e2e":
-        dec_e2e(args.bin, args.repeat)
+        dec_e2e(args.bin, args.name, args.repeat)
     else:
         assert 0

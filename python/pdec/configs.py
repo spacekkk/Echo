@@ -74,21 +74,24 @@ class Config:
     
     def to_str(self):
         return self.tag + self.compiler + self.sep + " ".join(self.flags) + self.sep + self.strip
-    
-    def get_compiler_bin(self):
-        return name2compiler[self.compiler]
-    
+
     def from_str(self, ss: str):
         assert self.tag in ss
         ss = ss.replace(self.tag, "")
         self.compiler, flags, self.strip = ss.split(self.sep)
         self.flags = flags.split(" ")
     
+    def get_compiler_bin(self):
+        return name2compiler[self.compiler]
+    
+    def get_flags(self):
+        return self.flags
+
     def is_stripped(self):
         assert self.strip in ["True", "False"]
         return self.strip == "True"
     
-    def from_code(code: str):
+    def from_code(self, code: str):
         lines = code.split("\n")
         compiler, flags, strip = None, None, None
         for line in lines:
@@ -96,7 +99,7 @@ class Config:
                 self.from_str(line)
                 break
     
-    def change_code(code: str):
+    def change_code(self, code: str):
         lines = code.split("\n")
         ss = self.to_str()
         all_lines = []
