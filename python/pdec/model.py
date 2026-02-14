@@ -15,6 +15,8 @@ def _process_chunk(args):
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
     out = []
     for i, text in enumerate(chunk):
+        if text == None:
+            continue
         n = tokenizer(text, return_tensors="pt")["input_ids"].numel()
         if n < max_num:
             out.append((offset + i, text))

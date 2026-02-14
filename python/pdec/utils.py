@@ -2,8 +2,9 @@ import re
 import subprocess
 import editdistance
 import difflib
-
-
+import time
+from multiprocessing import get_context, current_process
+from typing import Any, Callable, Iterable, List
 
 def filter_code(code: str):
     if code == None:
@@ -142,4 +143,67 @@ def gen_asm_sketch(code: str):
             slines.append(line)
     return '\n'.join(slines)
 
+## ---------------------------- Multi proccessing --------------------------
+import time
+from multiprocessing import get_context, current_process
+from typing import Any, Callable, Iterable, List, Optional
 
+def _worker(run_func, arg, idx: int, shared_results):
+    try:
+        res = run_func(arg)
+        shared_results[idx] = res
+    except Exception as ex:
+        print(f"[{current_process().name}] Exception on arg={arg}: {ex}")
+        shared_results[idx] = None
+
+def safe_run(
+    n_parallel: int,
+    run_func: Callable[[Any], Any],
+    args: List[Any],
+    timeout: int = 120,
+    ctx: str = "spawn",
+):
+    if not args:
+        return []
+
+    mp_ctx = get_context(ctx)
+    manager = mp_ctx.Manager()
+
+    # Pre-allocate: ensures ordered + no missing slots even if timeout/crash.
+    results = manager.list([None] * len(args))
+
+    idx = 0
+    running = []  # list of (start_time, proc, task_idx)
+
+    while idx < len(args) or running:
+        # launch
+        while idx < len(args) and len(running) < n_parallel:
+            p = mp_ctx.Process(target=_worker, args=(run_func, args[idx], idx, results))
+            p.start()
+            running.append((time.time(), p, idx))
+            idx += 1
+
+        # reap / timeout
+        for start_time, proc, task_idx in running[:]:
+            proc.join(timeout=0)  # non-blocking
+            if not proc.is_alive():
+                proc.close()
+                running.remove((start_time, proc, task_idx))
+                continue
+
+            elapsed = time.time() - start_time
+            if elapsed >= timeout:
+                print(f"Timeout on pid={proc.pid}, killing it. idx={task_idx}")
+                proc.terminate()
+                proc.join()
+                try:
+                    proc.close()
+                except Exception:
+                    pass
+                # Ensure slot is filled for timeout case (worker won't write)
+                results[task_idx] = None
+                running.remove((start_time, proc, task_idx))
+
+        time.sleep(0.05)
+
+    return list(results)

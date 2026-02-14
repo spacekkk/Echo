@@ -8,15 +8,8 @@ from pdec.configs import *
 import shutil
 
 class Compiler:
-    def __init__(self, compiler: str = "gcc",
-                       flags: list = ["-O3"],
-                       strip: bool = False,
-                       data_info: bool = True):
-        self.flags = flags
-        self.compiler = compiler
+    def __init__(self, data_info: bool = True):
         self.disassembler = DisAssembler(data_info)
-        self.strip = strip
-        self.gt_asm = None
     
     def show_flag(self):
         return self.compiler + " " + " ".join(self.flags)
@@ -34,15 +27,12 @@ class Compiler:
             check=True)
     
     # C -> binary -> assembly
-    def apply(self, code: str, 
-                    infer_cfgs: bool = False):
-
-        if infer_cfgs:
-            compiler_name, flags, strip = infer_cfg(code)
-            compiler = name2compiler[compiler_name]
-        else:
-            compiler, flags, strip = self.compiler, self.flags, self.strip
-
+    def apply(self, code: str, config: Config):
+        compiler = config.get_compiler_bin()
+        flags = config.flags
+        strip = config.strip
+        if code == None:
+            return None
         asm = None
         with tempfile.TemporaryDirectory() as workdir:
             code_path = os.path.join(workdir, "task.c")
@@ -57,6 +47,29 @@ class Compiler:
                 # Obtain assembly
                 asm = self.disassembler.apply(bin_path)
         return asm
+
+def compile_(tup):
+    gt_asm, pred, config = tup
+    compiler = Compiler() 
+    try:
+        pred_asm  = compiler.apply(pred, config)
+    except Exception as ex:
+        print(ex)
+        pred_asm = None
+    if pred_asm != None:
+        dist = edit_dist(gt_asm, pred_asm)
+    else:
+        dist = 1
+    return [pred_asm, dist] 
+
+def compile_codes(args, n_proc = 32, timeout=30):
+    if n_proc == 1:
+        res = []
+        for arg in tqdm(args):
+            res.append(compile_(arg))
+    else:
+        res = safe_run(n_proc, compile_, args, timeout = timeout)
+    return res
     
 
 if __name__ == "__main__":
