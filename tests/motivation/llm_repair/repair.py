@@ -1,76 +1,18 @@
-from pdec.compiler import Compiler
-from pdec.utils import gen_diff, simplify_asm, gen_asm_sketch
-from pdec.disassembler import DisAssembler
-import json
 import os
-
 import re
-import os
-import openai
-from openai import AzureOpenAI
 import json
-cc_path = "../../../scripts/cc/gcc/12/bin/gcc"
-cc = Compiler(compiler=cc_path, flags=["-O3"], strip=False)
+from tqdm import tqdm
+
+from pdec.repair import repair
+from pdec.configs import Config
+from pdec.compiler import Compiler
+from pdec.utils import *
+from pdec.disassembler import DisAssembler
 
 rec_path = "../dist_acc/pdec-1.3b-sft_200_eval.json"
+compiler = Compiler()
+config = Config(compiler = "gcc-12", flags = ["-O3"], strip = False)
 
-def query(message, client_type = "azure", model = "gpt-4o"):
-    msgs = [{"role": "user", "content": message}]
-
-    if client_type == "openai":
-        openai.base_url = 'https://aigc.x-see.cn/v1/'
-        openai.api_key = os.getenv("OPENAI_API_KEY")
-        client = openai
-    else:
-        client = AzureOpenAI(api_version        = "2024-12-01-preview",
-                             azure_endpoint     = "https://iprc1.cognitiveservices.azure.com/",
-                             api_key            = os.getenv("AZURE_API_KEY"),)
-        model = "junbi-" + model
-
-    if client_type == "azure":
-        response = client.chat.completions.create(messages=msgs,
-                                                  max_tokens=4096,
-                                                  temperature=0.0,
-                                                  top_p=1.0, model=model)
-        if response != None:
-            response = response.choices[0].message.content
-    elif client_type == "openai":
-        response = client.chat.completions.create(messages=msgs,
-                                             model = model)
-        if response != None:
-            response = response.choices[0].message.content
-    if response == None:
-        return None
-    else:
-        pattern = rf'```c\s*(.*?)\s*```'
-        matches = re.findall(pattern, response, re.DOTALL)
-        if not matches:
-            return None
-        else:
-            # Use the longest answer
-            longest = max(matches, key=lambda x: len(x.strip()))
-            return longest
-
-def gen_prompt(diff: str, pred: str):
-    prompt = f"""
-You are an expert reverse engineer and compiler-aware program analyst.
-
-Your task is to refine a given C implementation to minizie the assembly differences.
-based on:
-1) Assembly differences
-2) A potentially incorrect decompiled C implementation (Your answer cannot be too much different from this)
-
-[Assembly Diff]
-{diff}
-
-[Decompiled C Code (possibly incorrect)]
-{pred}
-
-REQUIREMENTS:
-1. Return a C code wrapped with ```c\n put your code here \n```
-2. First infer the reason for the differences, and then modify the code.
-    """
-    return prompt
 
 def find_tasks():
     with open(rec_path, "r") as f:
@@ -96,23 +38,27 @@ def find_tasks():
     with open("repair.json", "w") as f:
         json.dump(res, f, indent = 2)
 
-def repair_tasks():
-    cnt = 0
+def preprocess():
     with open("repair.json", "r") as f:
         datas = json.load(f)
-    for tup in datas:
-        name, gt_asm, pred_asm, best_code, best_dist = tup
-        
-        diff = gen_diff(gt_asm, pred_asm)
-        prompt = gen_prompt(diff, best_code)
-        pred = query(prompt)
-        if pred == None:
-            continue
-        asm_new = cc.apply(pred)
-        dist = edit_dist(gt_asm, asm_new)
-        print(pred)
-        print([name, best_dist, valid])
-        print([best_dist, dist])
+    # Generate the gt asm and pred_asm again due to difference of llvm-objdump
+    disasm = DisAssembler()
+    new_datas = []
+    for tup in tqdm(datas):
+        name, _, _, best_code, best_dist = tup
+        path = "../../../benchmarks/human_eval/.binary/"
+        gt_asm = disasm.apply(path + name + ".o")
+        pred_asm = compiler.apply(best_code, config)
+        new_datas.append([name, gt_asm, pred_asm, best_code, best_dist, config])
+    return new_datas
+
+def repair_tasks():
+    datas = preprocess()
+  # codes = repair(datas, model="gpt-5-mini")
+ #  codes = repair(datas, model="gpt-4o")
+    codes = repair(datas, model="DeepSeek-R1-0528")
+  # codes = repair(datas, model="DeepSeek-V3-0324")
+
 
 if __name__ == "__main__":
    #find_tasks()

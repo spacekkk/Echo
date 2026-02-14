@@ -64,32 +64,34 @@ binary_flags = {
 }
 
 class Config:
-    def __init__(self):
-        self.compiler :str = None
-        self.flags    :list= None
-        self.strip    :str = None
+    def __init__(self, compiler = None, flags = None, strip = False):
+        self.compiler = compiler
+        self.flags = flags
+        self.strip = strip
 
         self.sep = " || "
         self.tag = "// Config: "
     
     def to_str(self):
-        return self.tag + self.compiler + self.sep + " ".join(self.flags) + self.sep + self.strip
+        return self.tag + self.compiler + self.sep + " ".join(self.flags) + self.sep + str(self.strip)
 
     def from_str(self, ss: str):
         assert self.tag in ss
         ss = ss.replace(self.tag, "")
-        self.compiler, flags, self.strip = ss.split(self.sep)
+        self.compiler, flags, strip = ss.split(self.sep)
         self.flags = flags.split(" ")
+        self.strip = strip == "True"
     
     def get_compiler_bin(self):
+        assert self.compiler != None
         return name2compiler[self.compiler]
     
     def get_flags(self):
+        assert self.flags != None
         return self.flags
 
     def is_stripped(self):
-        assert self.strip in ["True", "False"]
-        return self.strip == "True"
+        return self.strip
     
     def from_code(self, code: str):
         lines = code.split("\n")
@@ -117,11 +119,7 @@ class Config:
         else:
             compiler_name, compiler_bin = random.choice(list(clang_compilers.items()))
             flags = random.choice(gen_clang_flags())
-        do_strip = random.choice([False, True])
-        if do_strip:
-            self.strip = "True"
-        else:
-            self.strip = "False"
+        self.strip = random.choice([False, True])
         self.compiler = compiler_name
         self.flags = flags
 

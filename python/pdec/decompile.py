@@ -16,21 +16,6 @@ import random
 import multiprocessing as mp
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
-def compile(args):
-    idx, name, compiler, gt_asm, pred, infer_cfgs = args
-    try:
-        pred_asm, _  = compiler.apply(pred, infer_cfgs)
-    except Exception as ex:
-        pred_asm = None
-    if pred_asm != None:
-        dist = edit_dist(gt_asm, pred_asm)
-        error = get_asm_edits(gt_asm, pred_asm) 
-    else:
-        dist = 1
-        error = None
-    return idx, name, pred, pred_asm, error, dist
-
-
 class Decompiler:
     def __init__(self, server: str = "http://localhost:8000",
                         model_name: str = "pdec-1.3b-sft", 
@@ -70,19 +55,15 @@ class Decompiler:
         # Parallel compile
         args = []
         for idx, name, asm, pred in results:
-            instance = self.instances[name]
-            args.append([idx, name, instance.compiler, asm, pred, True])
-        compiled_res = []
-        if nproc == 1:
-            for arg in tqdm(args):
-                compiled_res.append(compile(arg))
-        else:
-            with mp.Pool(processes=nproc) as pool:
-                for out in tqdm(pool.imap_unordered(compile, args), total=len(args)):
-                    compiled_res.append(out)
+            config = Config()
+            config.from_code(pred)
+            args.append([asm, pred, config])
+
+        compile_res = compile(args, nproc)
+
         # Record
-        for idx, name, pred, asm, error, dist in compiled_res:
-            self.instances[name].record(idx, pred, asm, error, dist) 
+        for (asm, dist), (idx, name, _, pred) in zip(compiled_res, results):
+            self.instances[name].record(idx, pred, asm, dist) 
 
     
     def step(self, n_repeats:int = 1, nproc = 32):
@@ -180,7 +161,7 @@ class DecompilerInstance:
         best_record = self.get_record(self.best_pred)
         if best_record == None:
             return [None] * count
-        idx, pred, asm, error, dist = best_record
+        idx, pred, asm, dist = best_record
         lines = pred.split("\n")
 
         epsilon = 0.0
@@ -275,12 +256,12 @@ class DecompilerInstance:
         return [replace_cfg(code, cfg) for cfg in configs]
 
     
-    def record(self, idx:int, pred: str, asm, error: str, dist: float):
+    def record(self, idx:int, pred: str, asm, dist: float):
         if dist < self.best_dist:
             self.best_dist = dist
             self.best_pred = pred
             self.best_asm = asm
-        self.info["records"].append((idx, pred, asm, error, dist))
+        self.info["records"].append((idx, pred, asm, dist))
         if dist == 0:
             self.solved = True
     
@@ -293,7 +274,7 @@ class DecompilerInstance:
     
     def find_best(self, k: int):
         best_pred, best_dist = None, 1
-        for idx, pred, asm, error, dist in self.info["records"]:
+        for idx, pred, asm, dist in self.info["records"]:
             if idx >= k:
                 continue
             if dist < best_dist:
