@@ -3,12 +3,13 @@ import json
 import subprocess
 from pdec.disassembler import DisAssembler 
 from pdec.compiler import Compiler 
-from pdec.metric import edit_dist
+from pdec.configs import Config
+from pdec.utils import edit_dist
 from tqdm import tqdm
 
+config = Config(compiler = "gcc-12", flags = ["-O3"], strip = False)
+cc = Compiler() 
 gcc = "../../scripts/cc/gcc/12/bin/gcc"
-disasm = DisAssembler() 
-cc = Compiler(compiler = gcc, flags = ["-O3"], strip = False) 
 
 if __name__ == "__main__":
     with open("data.json", "r") as f:
@@ -25,10 +26,10 @@ if __name__ == "__main__":
         bin_path = f".binary/{task_name}.o"
         if not os.path.exists(c_path):
             continue
-        gt_asm = disasm.apply(bin_path)
+        gt_asm = cc.disassembler.apply(bin_path)
         with open(c_path, "r") as f:
             pred = f.read()
-        asm, _ = cc.apply(pred) 
+        asm = cc.apply(pred, config) 
         dist = edit_dist(gt_asm, asm)
         dists.append(dist)
         if dist == 0:
@@ -49,6 +50,7 @@ if __name__ == "__main__":
                 stderr=subprocess.DEVNULL
             )
         except Exception as ex:
+            print(ex)
             valid = False
 
         if valid:
