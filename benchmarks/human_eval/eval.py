@@ -17,6 +17,7 @@ if __name__ == "__main__":
     valid_tasks = []
     dists = []
     matches = []
+    os.makedirs(".eval", exist_ok=True)
     for item in data:
         task_name = item["task_name"]
         code = item["func"]
@@ -37,7 +38,6 @@ if __name__ == "__main__":
             continue
 
         valid = True
-        os.makedirs(".eval", exist_ok=True)
         exe_path = f".eval/{task_name}"
         test_c_path = f".eval/{task_name}.c"
         with open(test_c_path, "w") as f:
