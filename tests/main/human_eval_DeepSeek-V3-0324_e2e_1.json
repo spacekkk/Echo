@@ -1,0 +1,822 @@
+{
+  "task_54": {
+    "records": [
+      "int func0(const char *str1, const char *str2) {\n    int len1 = strlen(str1);\n    int len2 = strlen(str2);\n    \n    if (len1 != len2) {\n        return 0;\n    }\n    \n    if (len1 == 0) {\n        return 1;\n    }\n    \n    // Check if all characters in str1 exist in str2\n    for (const char *p1 = str1; p1 < str1 + len1; p1++) {\n        int found = 0;\n        for (const char *p2 = str2; p2 < str2 + len2; p2++) {\n            if (*p1 == *p2) {\n                found = 1;\n                break;\n            }\n        }\n        if (!found) {\n            return 0;\n        }\n    }\n    \n    // Check if all characters in str2 exist in str1\n    for (const char *p2 = str2; p2 < str2 + len2; p2++) {\n        int found = 0;\n        for (const char *p1 = str1; p1 < str1 + len1; p1++) {\n            if (*p2 == *p1) {\n                found = 1;\n                break;\n            }\n        }\n        if (!found) {\n            return 0;\n        }\n    }\n    \n    return 1;\n}"
+    ]
+  },
+  "task_62": {
+    "records": [
+      "void func0(float* input, int n, float* output) {\n    if (n <= 1) {\n        return;\n    }\n    \n    if (n == 2) {\n        output[0] = 1 * input[0];\n        output[1] = 2 * input[1];\n        return;\n    }\n    \n    // Check if we can use SIMD instructions (SSE)\n    if ((output - input) > 8) {\n        // Vectorized part\n        for (int i = 0; i < n - 2; i += 4) {\n            // Load 4 floats, multiply by (i+1, i+2, i+3, i+4)\n            // Store results\n        }\n        \n        // Handle remaining elements\n        for (int i = (n - 2) & ~3; i < n; i++) {\n            output[i] = (i + 1) * input[i];\n        }\n    } else {\n        // Scalar version\n        for (int i = 0; i < n; i++) {\n            output[i] = (i + 1) * input[i];\n        }\n    }\n}"
+    ]
+  },
+  "task_106": {
+    "records": [
+      "void func0(int n) {\n    if (n <= 0) return;\n    \n    int product = 1;\n    int sum = 0;\n    \n    for (int i = 1; i <= n + 1; i++) {\n        product *= i;\n        sum += i;\n        \n        if (i % 2 == 1) {\n            // Odd iteration: store sum\n            // (Assuming rax points to some array)\n            array[i-1] = sum;\n        } else {\n            // Even iteration: store product\n            array[i-1] = product;\n        }\n    }\n}"
+    ]
+  },
+  "task_55": {
+    "records": [
+      "int func0(int n) {\n    int arr[500] = {0};\n    arr[1] = 1;\n    \n    if (n <= 1) {\n        return arr[n];\n    }\n    \n    if (n <= 3) {\n        arr[2] = 1;\n        arr[3] = 2;\n    } else {\n        int a = 1, b = 1;\n        for (int i = 4; i <= n; i += 2) {\n            a += b;\n            arr[i] = a;\n            b += a;\n            if (i+1 <= n) {\n                arr[i+1] = b;\n            }\n        }\n    }\n    \n    for (int i = 4; i < n; i++) {\n        arr[i+1] = arr[i] + arr[i-1];\n    }\n    \n    return arr[n];\n}"
+    ]
+  },
+  "task_93": {
+    "records": [
+      "void func0(char* input, char* output) {\n    char current = *input;\n    if (current == '\\0') {\n        *output = '\\0';\n        return;\n    }\n\n    char* ptr = input;\n    size_t index = 0;\n    \n    while (current != '\\0') {\n        // Check some condition based on current character (likely vowel check)\n        if (/* condition when bit 2 is set in some table lookup */) {\n            // Get transformed character from some table\n            current = /* value from table */;\n        } else if (/* condition when bit 1 is set */) {\n            // Get different transformed character\n            current = /* value from another table */;\n        }\n\n        // Compare with vowels (from the rodata section: \"aeiouAEIOU\")\n        for (int i = 0; i < 10; i++) {\n            if (current == \"aeiouAEIOU\"[i]) {\n                current += 2;  // Shift vowel by 2\n                break;\n            }\n        }\n\n        output[index++] = current;\n        current = ptr[index];\n    }\n\n    output[index] = '\\0';\n}"
+    ]
+  },
+  "task_19": {
+    "records": [
+      "#include <stdbool.h>\n#include <string.h>\n\nconst char* digit_words[] = {\n    \"zero\", \"one\", \"two\", \"three\", \"four\",\n    \"five\", \"six\", \"seven\", \"eight\", \"nine\"\n};\n\nvoid func0(const char* input) {\n    int counts[10] = {0};\n    char buffer[256] = {0};\n    int buffer_pos = 0;\n    \n    while (*input) {\n        char temp[16] = {0};\n        int len = 0;\n        \n        // Check which digit we have (0-9)\n        if ((*input & 0xDF) == '0') {\n            strcpy(temp, digit_words[0]);\n            len = 1;\n            counts[0]++;\n        } else if ((*input & 0xDF) == '1') {\n            strcpy(temp, digit_words[1]);\n            len = 1;\n            counts[1]++;\n        } else if ((*input & 0xDF) == '2') {\n            strcpy(temp, digit_words[2]);\n            len = 2;\n            counts[2]++;\n        } else if ((*input & 0xDF) == '3') {\n            strcpy(temp, digit_words[3]);\n            len = 3;\n            counts[3]++;\n        } else if ((*input & 0xDF) == '4') {\n            strcpy(temp, digit_words[4]);\n            len = 4;\n            counts[4]++;\n        } else if ((*input & 0xDF) == '5') {\n            strcpy(temp, digit_words[5]);\n            len = 5;\n            counts[5]++;\n        } else if ((*input & 0xDF) == '6') {\n            strcpy(temp, digit_words[6]);\n            len = 6;\n            counts[6]++;\n        } else if ((*input & 0xDF) == '7') {\n            strcpy(temp, digit_words[7]);\n            len = 7;\n            counts[7]++;\n        } else if ((*input & 0xDF) == '8') {\n            strcpy(temp, digit_words[8]);\n            len = 8;\n            counts[8]++;\n        } else if ((*input & 0xDF) == '9') {\n            strcpy(temp, digit_words[9]);\n            len = 9;\n            counts[9]++;\n        }\n        \n        // Copy the word to the buffer\n        if (len > 0) {\n            strcpy(buffer + buffer_pos, temp);\n            buffer_pos += strlen(temp);\n            buffer[buffer_pos++] = ' ';\n        }\n        \n        input += len;\n    }\n    \n    // Remove trailing space if any\n    if (buffer_pos > 0) {\n        buffer[buffer_pos - 1] = '\\0';\n    } else {\n        buffer[0] = '\\0';\n    }\n}"
+    ]
+  },
+  "task_26": {
+    "records": [
+      "#include <stdlib.h>\n\nint* func0(int* arr, int n, int* count) {\n    // Allocate memory for three arrays\n    int* arr1 = malloc(n * sizeof(int));\n    int* arr2 = malloc(n * sizeof(int));\n    int* arr3 = malloc(n * sizeof(int));\n    \n    int count1 = 0;  // Counter for arr2\n    int count2 = 0;  // Counter for arr1\n    int count3 = 0;  // Counter for arr3\n    \n    int* end = arr + n;\n    \n    // First pass through the input array\n    for (int* p = arr; p < end; p++) {\n        int val = *p;\n        int found = 0;\n        \n        // Check if value exists in arr3\n        for (int i = 0; i < count3; i++) {\n            if (arr3[i] == val) {\n                found = 1;\n                break;\n            }\n        }\n        \n        if (!found) {\n            // Check if value exists in arr2\n            int found2 = 0;\n            for (int i = 0; i < count2; i++) {\n                if (arr2[i] == val) {\n                    found2 = 1;\n                    break;\n                }\n            }\n            \n            if (found2) {\n                // Add to arr3\n                arr3[count3++] = val;\n            } else {\n                // Add to arr2\n                arr2[count2++] = val;\n            }\n        }\n    }\n    \n    // Second pass through the input array\n    for (int* p = arr; p < end; p++) {\n        int val = *p;\n        int found = 0;\n        \n        // Check if value exists in arr3\n        for (int i = 0; i < count3; i++) {\n            if (arr3[i] == val) {\n                found = 1;\n                break;\n            }\n        }\n        \n        if (!found) {\n            // Add to arr1\n            arr1[count1++] = val;\n        }\n    }\n    \n    *count = count1;\n    free(arr2);\n free(arr3);\n    \n    return arr1;\n}"
+    ]
+  },
+  "task_133": {
+    "records": [
+      "#include <stdint.h>\n#include <math.h>\n\nint func0(float* array, int n) {\n    if (n <= 0) {\n        return 0;\n    }\n    \n    const float abs_mask = 8388608.0f;  // 0x4b000000\n    const float one = 1.0f;\n    const float sign_mask = (float)0x7fffffff;  // NaN (used as sign mask)\n    \n    int sum = 0;\n    float* end = array + n;\n    \n    while (array < end) {\n        float val = *array;\n        float abs_val = fabsf(val);\n        \n        if (abs_val < 8388608.0f) {\n            int rounded = (int)val;\n            float diff = val - (float)rounded;\n            float rounded_val = (float)rounded;\n            \n            if (diff > 0) {\n                rounded_val += 1.0f;\n            }\n            \n            // Preserve the original sign\n            val = copysignf(rounded_val, val);\n        }\n        \n        int int_val = (int)val;\n        sum += int_val * int_val;\n        array++;\n    }\n    \n    return sum;\n}"
+    ]
+  },
+  "task_144": {
+    "records": [
+      "#include <stdlib.h>\n#include <stdbool.h>\n\nbool func0(const char* str1, const char* str2) {\n    // Process first string\n    const char* p1 = str1;\n    int num1_part1 = 0;\n    int num1_part2 = 0;\n    \n    // Extract first part before '/'\n    if (*p1 == '/') {\n        num1_part1 = 1;\n        p1++;\n    } else {\n        char buf1[256];\n        int len1 = 0;\n        while (*p1 != '/' && *p1 != '\\0') {\n            buf1[len1++] = *p1++;\n        }\n        buf1[len1] = '\\0';\n        num1_part1 = atoi(buf1);\n        if (*p1 == '/') p1++;\n    }\n    \n    // Extract second part after '/'\n    if (*p1 == '\\0') {\n        num1_part2 = 1;\n    } else {\n        char buf2[256];\n        int len2 = 0;\n        while (*p1 != '\\0') {\n            buf2[len2++] = *p1++;\n        }\n        buf2[len2] = '\\0';\n        num1_part2 = atoi(buf2);\n    }\n    \n    // Process second string\n    const char* p2 = str2;\n    int num2_part1 = 0;\n    int num2_part2 = 0;\n    \n    // Extract first part before '/'\n    if (*p2 == '/') {\n        num2_part1 = 1;\n        p2++;\n    } else {\n        char buf3[256];\n        int len3 = 0;\n        while (*p2 != '/' && *p2 != '\\0') {\n            buf3[len3++] = *p2++;\n        }\n        buf3[len3] = '\\0';\n        num2_part1 = atoi(buf3);\n        if (*p2 == '/') p2++;\n    }\n    \n    // Extract second part after '/'\n    if (*p2 == '\\0') {\n        num2_part2 = 1;\n    } else {\n        char buf4[256];\n        int len4 = 0;\n        while (*p2 != '\\0') {\n            buf4[len4++] = *p2++;\n        }\n        buf4[len4] = '\\0';\n        num2_part2 = atoi(buf4);\n    }\n    \n    // Perform calculation\n    int numerator = num1_part1 * num2_part2;\n    int denominator = num2_part1 * num1_part2;\n    \n    return (numerator % denominator) == 0;\n}"
+    ]
+  },
+  "task_131": {
+    "records": [
+      "int func0(int num) {\n    int product = 0;\n    int accumulator = 1;\n    \n    if (num <= 0) {\n        return 0;\n    }\n    \n    do {\n        int digit = num % 10;\n        if (digit & 1) {  // if digit is odd\n            accumulator *= digit;\n            product = 1;  // flag that we found at least one odd digit\n        }\n        num /= 10;\n    } while (num > 9);\n    \n    return product ? accumulator : 0;\n}"
+    ]
+  },
+  "task_132": {
+    "records": [
+      "int func0(const char* str) {\n    int max_depth = 0;\n    int current_depth = 0;\n    const char* ptr = str;\n    \n    while (*ptr != '\\0') {\n        if (*ptr == '[') {\n            current_depth++;\n            if (current_depth > max_depth) {\n                max_depth = current_depth;\n            }\n            ptr++;\n        } else if (*ptr == ']') {\n            current_depth--;\n            if (current_depth < 0) {\n                current_depth = 0;\n            }\n            ptr++;\n        } else {\n            ptr++;\n        }\n        \n        if (current_depth - 1 > max_depth) {\n            return 1;\n        }\n    }\n    \n    return (current_depth == 0) ? 0 : 1;\n}"
+    ]
+  },
+  "task_82": {
+    "records": [
+      "int func0(int n) {\n    if (n <= 1) {\n        return 0;\n    }\n    if (n <= 3) {\n        return 1;\n    }\n    if (n % 2 == 0) {\n        return 0;\n    }\n    \n    for (int i = 3; ; i += 1) {\n        if (n % i == 0) {\n            return 0;\n        }\n        if (i * i > n) {\n            return 1;\n        }\n    }\n}"
+    ]
+  },
+  "task_33": {
+    "records": [
+      "#include <stdlib.h>\n#include <stdint.h>\n\nvoid func0(int32_t* input, int n, int32_t* output) {\n    if (n <= 0) {\n        return;\n    }\n\n    // Allocate temporary array (size calculated with some magic numbers)\n    int32_t* temp = (int32_t*)malloc(((n * 1431655766LL) >> 32) * 4);\n\n    // Process input array in chunks of 4 elements (SIMD-like processing)\n    for (int i = 0; i < n; i++) {\n        // Some complex processing that the assembly implements with SIMD\n        temp[i] = input[i];\n    }\n\n    // Perform some sorting or selection operation\n    for (int i = 1; i < n; i++) {\n        int32_t current = temp[i-1];\n        int j = i-1;\n        int k = i;\n        while (k < n) {\n            if (temp[k] < current) {\n                current = temp[k];\n                j = k;\n            }\n            k++;\n        }\n        if (j != (i-1)) {\n            temp[i-1] = current;\n            temp[j] = temp[i-1];\n        }\n    }\n\n    // Copy selected elements to output\n    for (int i = 0; i < n; i++) {\n        // Some conditional selection based on magic number 2863311531 (0xAAAAAAAB)\n        if ((2863311531LL * i) > 1431655765LL) {\n            output[i] = input[i];\n        } else {\n            output[i] = temp[(2863311531LL * i) >> 33];\n        }\n    }\n\n    free(temp);\n}"
+    ]
+  },
+  "task_109": {
+    "records": [
+      "int func0(int* arr, int n) {\n    if (n <= 0) return 1;\n    if (n == 1) return 1;\n    \n    int count = 0;\n    \n    // Vectorized part for most of the array\n    int i;\n    for (i = 1; i < n - 1; ) {\n        if (arr[i] > arr[i-1] && arr[i] > arr[i+1]) {\n            count++;\n        }\n        i++;\n    }\n    \n    // Handle the last few elements that might not fit in vectorized processing\n    if (i < n) {\n        if (arr[i] > arr[i-1]) {\n            if (i+1 < n && arr[i] > arr[i+1]) {\n                count++;\n            }\n        }\n    }\n    \n    // Check first and last elements as potential maxima\n    if (n > 1 && arr[0] > arr[1]) {\n        count++;\n    }\n    if (n > 1 && arr[n-1] > arr[n-2]) {\n        count++;\n    }\n    \n    return count <= 1;\n}"
+    ]
+  },
+  "task_152": {
+    "records": [
+      "void func0(int* dest, const int* src1, const int* src2, int n) {\n    for (int i = 0; i < n; i++) {\n        int diff = src1[i] - src2[i];\n        dest[i] = diff < 0 ? -diff : diff;\n    }\n}"
+    ]
+  },
+  "task_23": {
+    "records": [
+      "int func0(const char *str) {\n    if (*str == '\\0') {  // Base case: end of string\n        return 0;\n    }\n    return func0(str + 1) + 1;  // Recursive call with next character\n}"
+    ]
+  },
+  "task_83": {
+    "records": [
+      "int func0(int n) {\n    if (n <= 0) return 0;\n    if (n == 1) return 1;\n    if (n == 2) return 18;\n    if (n == 3) return 18 * 5 * 2;  // 180\n    \n    int result = 1;\n    for (int i = 0; i < (n-2)/2; i++) {\n        result = result * 4 + result;\n        result *= 2;\n    }\n    \n    result = result * result * 9 * 2;\n    \n    if ((n-2) % 2 != 0) {\n        result = result * 5 * 2;\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_77": {
+    "records": [
+      "int func0(int n) {\n    int abs_n = n;\n    if (n < 0) {\n        abs_n = -n;\n    }\n    \n    if (n == 0) {\n        return 1;\n    }\n    \n    int a = 0;\n    while (true) {\n        a++;\n        int cube = a * a * a;\n        if (cube > abs_n) {\n            return a;\n        }\n    }\n}"
+    ]
+  },
+  "task_123": {
+    "records": [
+      "void func0(int n, int* arr, int* size) {\n    *size = 1;\n    arr[0] = 1;\n    \n    if (n == 1) {\n        return;\n    }\n    \n    int capacity = 10;\n    int current = n;\n    \n    while (current != 1) {\n        if (current % 2 == 1) {\n            if (*size >= capacity) {\n                capacity *= 2;\n                arr = realloc(arr, capacity * sizeof(int));\n            }\n            arr[(*size)++] = current;\n            current = 3 * current + 1;\n        } else {\n            current /= 2;\n        }\n    }\n    \n    // Insertion sort\n    for (int i = 1; i < *size; i++) {\n        int key = arr[i];\n        int j = i - 1;\n        \n        while (j >= 0 && arr[j] > key) {\n            arr[j + 1] = arr[j];\n            j--;\n        }\n        arr[j + 1] = key;\n    }\n}"
+    ]
+  },
+  "task_117": {
+    "records": [
+      "#include <stdbool.h>\n#include <stdlib.h>\n#include <string.h>\n#include <ctype.h>\n\n// Function that processes a string, likely counting words and vowels\nchar** func0(const char* str, int length, int* count) {\n    // Local variables\n    int word_start = 0;\n    int i = 0;\n    int vowel_count = 0;\n    char* current_word = NULL;\n    char** words = NULL;\n    *count = 0;\n    \n    // Static data for vowel checking\n    static const char vowels[] = \"aeiouAEIOU\";\n    \n    while (i < length) {\n        char c = str[i];\n        bool is_space = isspace(c);\n        \n        if (is_space || c == '\\0') {\n            if (i > word_start) {\n                // Found a word\n                (*count)++;\n                \n                // Allocate space for the word\n                current_word = malloc(i - word_start + 1);\n                strncpy(current_word, str + word_start, i - word_start);\n                current_word[i - word_start] = '\\0';\n                \n                // Reallocate words array\n                words = realloc(words, sizeof(char*) * (*count));\n                words[(*count) - 1] = current_word;\n                \n                // Reset word tracking\n                word_start = i + 1;\n                vowel_count = 0;\n            }\n        } else {\n            // Check for vowels\n            if (strchr(vowels, c)) {\n                vowel_count++;\n            }\n        }\n        \n        i++;\n    }\n    \n    // Handle the last word if there wasn't a space at the end\n    if (i > word_start) {\n        (*count)++;\n        current_word = malloc(i - word_start + 1);\n        strncpy(current_word, str + word_start, i - word_start);\n        current_word[i - word_start] = '\\0';\n        \n        words = realloc(words, sizeof(char*) * (*count));\n        words[(*count) - 1] = current_word;\n    }\n    \n    return words;\n}"
+    ]
+  },
+  "task_51": {
+    "records": [
+      "#include <stdbool.h>\n\nbool is_vowel(char c);  // This would be defined elsewhere, probably as:\n // bool is_vowel(char c) {\n //     return c == 'A' || c == 'E' || c == 'I' || c == 'O' || c == 'U' ||\n //            c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';\n // }\n\nvoid filter_vowels(char *str) {\n    char *read_ptr = str;\n    char *write_ptr = str;\n    \n    while (*read_ptr) {\n        if (!is_vowel(*read_ptr)) {\n            *write_ptr = *read_ptr;\n            write_ptr++;\n        }\n        read_ptr++;\n    }\n    *write_ptr = '\\0';\n}"
+    ]
+  },
+  "task_39": {
+    "records": [
+      "int func0(int n) {\n    int i = 0;          // %r8d\n    int a = 2;          // %esi\n    int result = 1;     // %eax (initial value, but seems unused in logic)\n    \n    if (i >= n) {\n        return 0;\n    }\n    \n    while (true) {\n        int next = a + result;  // %r9d\n        \n        if (a > 3) {\n            if ((a & 1) == 0) {\n                // Even number, not prime\n                goto not_prime;\n            }\n            \n            // Check for primality\n            int divisor = 2;  // %ecx\n            while (true) {\n                if (a % divisor == 0) {\n                    goto not_prime;\n                }\n                divisor++;\n                if (divisor * divisor > a) {\n                    break;\n                }\n            }\n        }\n        \n        // If we get here, 'a' is prime (or <= 3)\n        i++;\n        if (i == n) {\n            return a;\n        }\n        \n    not_prime:\n        result = a;\n        a = next;\n        \n        if (i >= n) {\n            break;\n        }\n    }\n    \n    return 0;\n}"
+    ]
+  },
+  "task_116": {
+    "records": [
+      "void func0(int *arr, int n) {\n    if (n <= 0) return;\n    \n    for (int i = 0; i < n; i++) {\n        for (int j = i + 1; j < n; j++) {\n            int a = arr[i];\n            int b = arr[j];\n            \n            int pop_a = 0;\n            if (a > 0) {\n                int temp_a = a;\n                while (temp_a != 0) {\n                    pop_a += temp_a & 1;\n                    temp_a >>= 1;\n                }\n            }\n            \n            int pop_b = 0;\n            if (b > 0) {\n                int temp_b = b;\n                while (temp_b != 0) {\n                    pop_b += temp_b & 1;\n                    temp_b >>= 1;\n                }\n            }\n            \n            if (pop_a > pop_b || (pop_a == pop_b && a > b)) {\n                arr[i] = b;\n                arr[j] = a;\n            }\n        }\n    }\n}"
+    ]
+  },
+  "task_81": {
+    "records": [
+      "#include <stdint.h>\n\nconst char* grade_strings[] = {\n    \"A+\", \"A\", \"A-\",\n    \"B+\", \"B\", \"B-\",\n    \"C+\", \"C\", \"C-\",\n    \"D+\", \"D\", \"D-\",\n    \"E\"\n};\n\nconst double grade_thresholds[] = {\n    3.9999, 3.7001, 3.3001, 3.0001, 2.7001, 2.3001,\n    2.0001, 1.7001, 1.3001, 1.0001, 0.7001, 0.0001\n};\n\nconst char** func0(const float* grades, int count) {\n    const char** result = malloc(count * sizeof(const char*));\n    \n    for (int i = 0; i < count; i++) {\n        double grade = (double)grades[i];\n        int j;\n        \n        for (j = 0; j < 12; j++) {\n            if (grade >= grade_thresholds[j]) {\n                break;\n            }\n        }\n        \n        result[i] = grade_strings[j];\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_60": {
+    "records": [
+      "int func0(int x) {\n    return (x * (x + 1)) / 2;\n}"
+    ]
+  },
+  "task_138": {
+    "records": [
+      "int func0(int edi) {\n    int al = (edi > 7);          // setg %al (set if greater than, unsigned)\n    edi = ~edi;                  // notl %edi (bitwise NOT)\n    al = al & edi;               // andl %edi, %eax\n    return (unsigned char)al;    // movzbl %al, %eax (zero extend to 32 bits)\n}"
+    ]
+  },
+  "task_96": {
+    "records": [
+      "#include <stdlib.h>\n\nint* func0(int n, int* count) {\n    *count = 0;\n    int* result = malloc(n * sizeof(int));\n    if (n <= 2) {\n        return result;\n    }\n\n    int candidate = 2;\n    int found = 0;\n    \n    while (candidate <= n) {\n        int is_prime = 1;\n        for (int i = 0; i < found; i++) {\n            int prime = result[i];\n            if (prime * prime > candidate) {\n                break;\n            }\n            if (candidate % prime == 0) {\n                is_prime = 0;\n                break;\n            }\n        }\n        \n        if (is_prime) {\n            result[found] = candidate;\n            found++;\n            *count = found;\n        }\n        candidate++;\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_95": {
+    "records": [
+      "#include <ctype.h>\n\nint func0(char** arr, int n) {\n    if (n <= 0) {\n        return 1;\n    }\n    \n    for (int i = 0; i < n; i++) {\n        char* s = arr[i];\n        int has_upper = 0;\n        int has_lower = 0;\n        \n        while (*s) {\n            unsigned short props = *(__ctype_b_loc())[(unsigned char)*s];\n            \n            if (props & _ISupper) {\n                has_upper = 1;\n            }\n            if (props & _ISlower) {\n                has_lower = 1;\n            }\n            \n            if (has_upper && has_lower) {\n                break;\n            }\n            \n            s++;\n        }\n        \n        if (!(has_upper && has_lower)) {\n            return 0;\n        }\n    }\n    \n    return 1;\n}"
+    ]
+  },
+  "task_86": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nchar* func0(const char* input) {\n    // Allocate output buffer (size is input length + 2)\n    int len = strlen(input);\n    char* output = malloc(len + 2);\n    \n    int output_pos = 0;\n    int group_size = 0;\n    char group[64]; // Temporary buffer for character groups\n    \n    for (const char* p = input; *p; p++) {\n        char c = *p;\n        \n        if (c) {  // Simplified condition from testb $-33, %al\n            // Add to current group\n            group[group_size++] = c;\n            continue;\n        }\n        \n        // Process the group when we hit a special character\n        if (group_size > 0) {\n            // Sort the group (bubble sort implementation)\n            for (int i = 0; i < group_size - 1; i++) {\n                for (int j = 0; j < group_size - i - 1; j++) {\n                    if (group[j] > group[j+1]) {\n                        // Swap characters\n                        char temp = group[j];\n                        group[j] = group[j+1];\n                        group[j+1] = temp;\n                    }\n                }\n            }\n            \n            // Add space if needed\n            if (output_pos > 0) {\n                output[output_pos++] = ' ';\n            }\n            \n            // Copy sorted group to output\n            memcpy(output + output_pos, group, group_size);\n            output_pos += group_size;\n            group_size = 0;\n        }\n    }\n    \n    // Null-terminate the string\n    output[output_pos] = '\\0';\n    return output;\n}"
+    ]
+  },
+  "task_15": {
+    "records": [
+      "#include <stdlib.h>\n\nchar* func0(int n) {\n    if (n <= 0) {\n        char* result = malloc(2);\n        if (result) {\n            result[0] = '0';\n            result[1] = '\\0';\n        }\n        return result;\n    }\n\n    int sum = 2;\n    for (int i = 1; i <= n; i++) {\n        sum += printf(\"%d\", i);\n    }\n\n    char* result = malloc(sum);\n    if (!result) {\n        return NULL;\n    }\n\n    char* ptr = result;\n    *ptr++ = '0';\n    for (int i = 1; i <= n; i++) {\n        ptr += sprintf(ptr, \"%d\", i);\n    }\n\n    return result;\n}"
+    ]
+  },
+  "task_163": {
+    "records": [
+      "void func0(int a, int b, int* counter, int* output_array) {\n    *counter = 0;\n    int min = a < b ? a : b;\n    int max = a < b ? b : a;\n    \n    if (min > 9) {\n        return;\n    }\n    \n    max = max > 9 ? 9 : max;\n    \n    for (int i = min; i <= max; i++) {\n        if (i % 2 == 0) {\n            output_array[*counter] = i;\n            (*counter)++;\n        }\n    }\n}"
+    ]
+  },
+  "task_56": {
+    "records": [
+      "int func0(const char *str) {\n    int balance = 0;\n    \n    while (*str) {\n        if (*str == '<') {\n            balance++;\n            str++;\n        } else if (*str == '>') {\n            balance--;\n            str++;\n            if (balance < 0) {\n                return 0;  // Unbalanced - more '>' than '<'\n            }\n        } else {\n            str++;\n        }\n    }\n    \n    return balance == 0;  // Returns 1 if balanced, 0 otherwise\n}"
+    ]
+  },
+  "task_22": {
+    "records": [
+      "#include <ctype.h>\n#include <stddef.h>\n\n// Function that parses integers from a string\n// Parameters:\n//   str: input string containing numbers separated by commas/whitespace\n//   count: output parameter to store the number of integers found\n// Returns: 0 on success (or some status)\nint func0(const char* str, int* count) {\n    const char* ptr = str;\n    int num_count = 0;\n    int ch = *ptr;\n    \n    if (ch == '\\0') {\n        *count = 0;\n        return 0;\n    }\n    \n    while (ch != '\\0') {\n        // Check if current character is whitespace (using isspace)\n        if (isspace(ch)) {\n            ptr++;\n            ch = *ptr;\n            continue;\n        }\n        \n        // Handle '-' character specially\n        if (ch == '-') {\n            // Parse number (base 10)\n            const char* endptr;\n            int num = strtol(ptr, (char**)&endptr, 10);\n            \n            if (endptr != ptr) {\n                if (*endptr == ',' || *endptr == '\\0') {\n                    // Store the number\n                    // (Assuming there's an array to store numbers, but not visible in assembly)\n                    ptr = endptr;\n                    num_count++;\n                    ch = *ptr;\n                } else {\n                    // Invalid character after number\n                    ptr = endptr + 1;\n                    ch = *ptr;\n                }\n            } else {\n                // No number parsed\n                ptr++;\n                ch = *ptr;\n            }\n        } else {\n            ptr++;\n            ch = *ptr;\n        }\n    }\n    \n    *count = num_count;\n    return 0;\n}"
+    ]
+  },
+  "task_155": {
+    "records": [
+      "void func0(int input, int* result) {\n    int abs_input = input;\n    if (input < 0) {\n        abs_input = -input;\n    }\n    \n    int count_even = 0;\n    int count_odd = 0;\n    int current = abs_input;\n    \n    while (1) {\n        if (current & 1) {  // if odd\n            current = (current * 3435973837LL) >> 35;\n            count_odd++;\n        } else {  // if even\n            current = (current * 3435973837LL) >> 35;\n            count_even++;\n        }\n        \n        if (current <= 9) {\n            break;\n        }\n    }\n    \n    result[0] = count_even;\n    result[1] = count_odd;\n}"
+    ]
+  },
+  "task_162": {
+    "records": [
+      "#include <stdlib.h>\n#include <stdio.h>\n\nunsigned int func0(const char *str) {\n    if (*str == '\\0') {\n        return 0;\n    }\n\n    unsigned int crc = 0xFFFFFFFF;  // Initial value (4294967295 in decimal)\n    const char *p = str;\n    \n    while (*p) {\n        unsigned char c = *p;\n        crc ^= c;\n        \n        // This is the CRC-32 calculation (reversed polynomial 0xEDB88320)\n        for (int i = 0; i < 8; i++) {\n            if (crc & 1) {\n                crc = (crc >> 1) ^ 0xEDB88320;  // 3988292384 in decimal is 0xEDB88320\n            } else {\n                crc >>= 1;\n            }\n        }\n        \n        p++;\n    }\n    \n    crc = ~crc;  // Final inversion\n    \n    // The rest appears to be printing the result (the printf call)\n    char *buf = malloc(9);  // 8 hex digits + null terminator\n    if (buf) {\n        snprintf(buf, 9, \"%08X\", crc);\n    }\n    \n    return (unsigned int)buf;\n}"
+    ]
+  },
+  "task_75": {
+    "records": [
+      "int func0(int n) {\n    if (n <= 1) {\n        return 0;\n    }\n    \n    int count = 0;\n    int divisor = 2;\n    \n    if (n <= 3) {\n        return 0;\n    }\n    \n    while (divisor * divisor <= n) {\n        if (n % divisor == 0) {\n            do {\n                n /= divisor;\n                count++;\n            } while (n % divisor == 0);\n        }\n        divisor++;\n    }\n    \n    if (n > 1) {\n        count++;\n    }\n    \n    if (n <= 1) {\n        return (count == 3);\n    } else {\n        return (count == 2);\n    }\n}"
+    ]
+  },
+  "task_147": {
+    "records": [
+      "#include <stdlib.h>\n\nstruct Data {\n    int x;\n    int y;\n    int z;\n    int arr[]; // Flexible array member\n};\n\nint func0(int n) {\n    // Allocate memory for arrays\n    int* arr1 = malloc(n * 4);  // Likely an array of size n\n    struct Data** arr2 = malloc((n + 1) * sizeof(struct Data*));\n    struct Data** arr3 = malloc((n + 1) * sizeof(struct Data*));\n    \n    // Initialize arrays\n    for (int i = 0; i <= n; i++) {\n        arr2[i] = malloc(sizeof(struct Data) + 12); // Allocate with space for 3 additional ints\n        arr3[i] = malloc(sizeof(struct Data) + 12);\n    }\n    \n    // Initialize some values\n    if (n >= 0) {\n        for (int i = 0; i <= n; i++) {\n            // Some initialization with constants 3 and 4\n            arr2[i]->x = 3;\n            arr2[i]->y = 4;\n            arr3[i]->x = 3;\n            arr3[i]->y = 4;\n        }\n        \n        // Set first elements to 0\n        arr2[0]->x = 0;\n        arr2[0]->y = 0;\n        arr2[0]->z = 0;\n        arr3[0]->x = 0;\n        arr3[0]->y = 0;\n        arr3[0]->z = 0;\n    }\n    \n    if (n > 0) {\n        // Complex calculations\n        for (int i = 0; i < n; i++) {\n            int val = i * (i + 1) + 1;\n            arr1[i] = val % 3;\n            \n            // Copy and modify values between arrays\n            arr2[i]->arr[arr1[i]]++;\n            arr3[i]->x = arr2[i]->x;\n            arr3[i]->y = arr2[i]->y;\n            arr3[i]->z = arr2[i]->z;\n            \n            // More complex calculations with modulo 3\n            int idx1 = (arr1[i] + 1) % 3;\n            int idx2 = (arr1[i] + 2) % 3;\n            arr3[i]->arr[idx1] += arr2[i]->y;\n            arr3[i]->arr[idx2] += arr2[i]->z;\n        }\n        \n        // Swap some values\n        for (int i = 0; i <= n; i++) {\n            int temp_x = arr3[i]->x;\n            arr3[i]->x = 0;\n            arr2[i]->x = temp_x;\n            \n            int temp_z = arr3[i]->z;\n            arr3[i]->z = 0;\n            arr2[i]->z = temp_z;\n        }\n    }\n    \n    // Get a value from the last element\n    int result = arr2[n]->x;\n    \n    // Free memory\n    for (int i = 0; i <= n; i++) {\n        free(arr2[i]);\n        free(arr3[i]);\n    }\n    free(arr2);\n    free(arr3);\n    free(arr1);\n    \n    return result;\n}"
+    ]
+  },
+  "task_91": {
+    "records": [
+      "#include <stdint.h>\n\nint func0(const char *str) {\n    if (*str == '\\0') return 0;\n    \n    const char *ptr = str;\n    int count = 0;\n    int state1 = 0;\n    int state2 = 1;\n    \n    // This appears to be accessing some global table (r8 points to it)\n    // We'll represent it as an external table\n    extern const uint16_t char_table[];\n    \n    while (*ptr) {\n        char c = *ptr;\n        int is_I = (c == 'I');\n        int condition1 = (state2 && is_I);\n        \n        if (char_table[(unsigned char)c * 2 + 1] & 0x20) {\n            if (!state1) {\n                if (condition1) {\n                    state1 = 1;\n                    state2 = 1;\n                    ptr++;\n                    continue;\n                }\n            } else {\n                count++;\n                if (!condition1) {\n                    state2 = 0;\n                }\n            }\n        } else {\n            if (condition1) {\n                state1 = 1;\n                state2 = 0;\n            } else {\n                state2 = 0;\n            }\n        }\n        \n        state1 = 0;\n        if (c <= 63) {\n            // Check some bit in a magic number (r11)\n            uint64_t magic = 0x8000000000000000;\n            if (magic & (1ULL << c)) {\n                state2 = 1;\n            }\n        }\n        \n        ptr++;\n    }\n    \n    return count;\n}"
+    ]
+  },
+  "task_134": {
+    "records": [
+      "#include <stdint.h>\n\n// This looks like a function that checks if a string meets certain character class requirements\nint func0(const char *str) {\n    int len = /* some function call that returns string length */;\n    if (len == 0) {\n        return 0;\n    }\n\n    // Some character class table lookup\n    const uint16_t *class_table = /* some function call that returns a character class table */;\n    \n    // Check last character's class\n    char last_char = str[len-1];\n    if (!(class_table[last_char] & 0x04)) {  // Check some bit flag\n        return 0;\n    }\n\n    if (len == 1) {\n        return 1;\n    }\n\n    // Check second-to-last character's class\n    char prev_char = str[len-2];\n    uint16_t class_info = class_table[prev_char];\n    int result = (class_info >> 10) & 1;\n    return result ^ 1;  // Invert the bit\n}"
+    ]
+  },
+  "task_115": {
+    "records": [
+      "int func0(long** array, int n, int m, int divisor) {\n    if (n <= 0) return 0;\n    \n    int result = 0;\n    for (long** ptr = array; ptr < array + n; ptr++) {\n        if (m <= 0) continue;\n        \n        int* current = *ptr;\n        int sum = 0;\n        int remaining = m;\n        \n        // Vectorized sum of 4 elements at a time\n        int vectorized_count = (m / 4) * 4;\n        for (int i = 0; i < vectorized_count; i += 4) {\n            sum += current[i] + current[i+1] + current[i+2] + current[i+3];\n        }\n        \n        // Handle remaining elements (1-3)\n        for (int i = vectorized_count; i < m; i++) {\n            sum += current[i];\n        }\n        \n        if (sum > 0) {\n            // Perform some calculation with the sum and divisor\n            int temp = (sum - 1 + divisor);\n            result += temp / divisor;\n        }\n    }\n    return result;\n}"
+    ]
+  },
+  "task_120": {
+    "records": [
+      "void func0(int* arr, int n, int m, int* dest) {\n    // First part: some comparison/swapping operation\n    if (n > 1) {\n        for (int i = n; i > 1; i--) {\n            for (int j = 0; j < i-1; j++) {\n                // Compare and possibly swap elements\n                int val = arr[j];\n                int swapped_val = (val >> 16) | (val << 16); // Simulating pshufd operation\n                if ((swapped_val & 0xFFFF) < (val & 0xFFFF)) {\n                    arr[j] = swapped_val;\n                }\n            }\n        }\n    }\n    \n    // Second part: memory copy operation\n    if (m > 0) {\n        int start = n - m;\n        if (m >= 3) {\n            // Vectorized copy for large blocks\n            for (int i = 0; i < m/4; i++) {\n                __m128i chunk = _mm_loadu_si128((__m128i*)(arr + start + i*4));\n                _mm_storeu_si128((__m128i*)(dest + i*4), chunk);\n            }\n            // Handle remaining elements\n            for (int i = (m/4)*4; i < m; i++) {\n                dest[i] = arr[start + i];\n            }\n        } else {\n            // Simple copy for small blocks\n            for (int i = 0; i < m; i++) {\n                dest[i] = arr[start + i];\n            }\n        }\n    }\n}"
+    ]
+  },
+  "task_107": {
+    "records": [
+      "#include <stdlib.h>\n\ntypedef struct {\n    int even_count;\n    int odd_count;\n} counter_t;\n\nvoid func0(int n) {\n    counter_t *counts = (counter_t *)malloc(sizeof(counter_t));\n    counts->even_count = 0;\n    counts->odd_count = 0;\n    \n    if (n <= 0) {\n        return;\n    }\n    \n    for (int i = 1; i <= n; i++) {\n        int num = i;\n        int sum = 0;\n        \n        // This inner while loop calculates the sum of squared digits\n        while (num != 0) {\n            int digit = num % 10;\n            sum += digit * digit;\n            num /= 5;  // Note: This is unusual - normally we'd divide by 10\n            // The assembly shows division by 5 (using magic number 1717986919)\n        }\n        \n        if (sum == i) {  // If it's a \"special\" number\n            if (i % 2 == 0) {\n                counts->even_count++;\n            } else {\n                counts->odd_count++;\n            }\n        }\n    }\n    \n    free(counts);  // Note: The assembly doesn't show free, but it should be there\n}"
+    ]
+  },
+  "task_154": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nint func0(const char *str, const char *pattern) {\n    int pattern_len = strlen(pattern);\n    int buffer_size = 2 * pattern_len + 1;\n    char *buffer = malloc(buffer_size);\n    \n    if (buffer == NULL) {\n        return 0;\n    }\n    \n    for (int i = 0; i < pattern_len; i++) {\n        // Copy part of the pattern to buffer\n        memcpy(buffer, pattern + i, pattern_len - i);\n        // Copy beginning of pattern to end of buffer\n        memcpy(buffer + (pattern_len - i), pattern, i);\n        buffer[pattern_len] = '\\0';\n        \n        // Compare with input string\n        if (strstr(str, buffer) != NULL) {\n            free(buffer);\n            return 1;\n        }\n    }\n    \n    free(buffer);\n    return 0;\n}"
+    ]
+  },
+  "task_29": {
+    "records": [
+      "// Function that filters elements (likely strings) from an array based on some condition\n// Returns the count of elements that match the condition\nint func0(char** array, int array_size, const char* pattern, char** result) {\n    // Allocate space for the result array\n    char** filtered = (char**)malloc(array_size * sizeof(char*));\n    *result = filtered;\n    \n    if (array_size <= 0) {\n        return 0;\n    }\n    \n    int count = 0;\n    char** end = array + array_size;\n    \n    for (char** current = array; current != end; current++) {\n        char* element = *current;\n        // Call some comparison function (likely strcmp or similar)\n        int match = strcmp(element, pattern);  // Or some other comparison function\n        \n        if (match == 0) {  // If elements match\n            filtered[count] = element;\n            count++;\n        }\n    }\n    \n    return count;\n}"
+    ]
+  },
+  "task_18": {
+    "records": [
+      "int func0(const char *str, const char *substr) {\n    int count = 0;\n    int substr_len = strlen(substr);\n    if (substr_len == 0) {\n        return 0;\n    }\n    \n    int str_len = strlen(str);\n    int max_pos = str_len - substr_len;\n    if (max_pos < 0) {\n        return 0;\n    }\n    \n    for (int i = 0; i <= max_pos; i++) {\n        if (strncmp(str + i, substr, substr_len) == 0) {\n            count++;\n        }\n    }\n    \n    return count;\n}"
+    ]
+  },
+  "task_7": {
+    "records": [
+      "#include <stdlib.h>\n\n// Function prototype for the predicate function\ntypedef int (*predicate_func)(void*);\n\n// Function prototype for the allocation function\ntypedef void* (*alloc_func)(void*, size_t);\n\n// Main function\nvoid** func0(void** array, int length, predicate_func predicate, int* count) {\n    void** result = NULL;\n    int result_count = 0;\n    \n    if (length <= 0) {\n        *count = 0;\n        return NULL;\n    }\n    \n    for (int i = 0; i < length; i++) {\n        void* element = array[i];\n        if (predicate(element)) {\n            result_count++;\n            // Reallocate result array with new size\n            result = realloc(result, result_count * sizeof(void*));\n            result[result_count - 1] = element;\n        }\n    }\n    \n    *count = result_count;\n    return result;\n}"
+    ]
+  },
+  "task_149": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\n// Function prototype for comparison (assuming it returns something we can test with testb $1, %al)\ntypedef int (*compare_func)(const void*, const void*);\n\n// Function prototype for some predicate function\ntypedef int (*predicate_func)(const void*);\n\nvoid* func0(void **array, int length, int *out_count, predicate_func pred, compare_func cmp) {\n    *out_count = 0;\n    void **filtered = array;\n    \n    // First pass: filter the array\n    if (length > 0) {\n        int count = 0;\n        for (int i = 0; i < length; i++) {\n            if (!pred(array[i])) {\n                filtered[count] = array[i];\n                count++;\n                *out_count = count;\n            }\n        }\n        \n        // Second pass: sort the filtered array (bubble sort)\n        if (count > 1) {\n            for (int n = count; n > 1; n--) {\n                for (int i = 0; i < n - 1; i++) {\n                    void *a = filtered[i];\n                    void *b = filtered[i+1];\n                    if (cmp(a, b) > 0) {\n                        // Swap elements\n                        filtered[i] = b;\n                        filtered[i+1] = a;\n                    }\n                }\n            }\n        }\n    }\n    \n    // Allocate new array and copy results if needed\n    void *result = NULL;\n    if (*out_count > 0) {\n        result = malloc(*out_count * sizeof(void*));\n        memcpy(result, filtered, *out_count * sizeof(void*));\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_11": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nchar* func0(const char* str1, const char* str2) {\n    int len1 = strlen(str1);\n    int len2 = strlen(str2);\n    int max_len = len1 > len2 ? len1 : len2;\n    \n    char* result = malloc(max_len + 1);\n    if (!result) return NULL;\n    \n    for (int i = 0; i < max_len; i++) {\n        if (i >= len1 || i >= len2 || str1[i] != str2[i]) {\n            result[i] = '1';  // Mark difference\n        } else {\n            result[i] = '0';  // Mark match\n        }\n    }\n    \n    result[max_len] = '\\0';\n    return result;\n}"
+    ]
+  },
+  "task_27": {
+    "records": [
+      "#include <stddef.h>\n\nvoid func0(char* src, char* dest) {\n    size_t len = strlen(src);\n    if (len == 0) {\n        dest[0] = '\\0';\n        return;\n    }\n\n    for (size_t i = 0; i < len; i++) {\n        char c = src[i];\n        if (c >= 'a' && c <= 'z') {\n            dest[i] = c - 32;  // Convert to uppercase\n        } else if (c >= 'A' && c <= 'Z') {\n            dest[i] = c + 32;  // Convert to lowercase\n        } else {\n            dest[i] = c;       // Leave other characters\n        }\n    }\n    dest[len] = '\\0';\n}"
+    ]
+  },
+  "task_40": {
+    "records": [
+      "int func0(int* array, int length) {\n    if (length <= 0) {\n        return 0;\n    }\n\n    for (int i = 2; i < length + 1; i++) {\n        for (int j = i; j < length; j++) {\n            int sum = array[j-1] + array[i-2];\n            \n            for (int k = j; k < length; k++) {\n                sum += array[k];\n                if (sum == 0) {\n                    return 1;\n                }\n            }\n        }\n    }\n    \n    return 0;\n}"
+    ]
+  },
+  "task_28": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nchar* func0(char** arr, int n) {\n    if (n <= 0) {\n        char* result = malloc(1);\n        if (result) *result = '\\0';\n        return result;\n    }\n\n    int total_len = 0;\n    for (int i = 0; i < n; i++) {\n        total_len += strlen(arr[i]);\n    }\n\n    char* result = malloc(total_len + 1);\n    if (!result) return NULL;\n    \n    *result = '\\0';\n    \n    for (int i = 0; i < n; i++) {\n        strcat(result, arr[i]);\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_137": {
+    "records": [
+      "#include <string.h>\n#include <stdlib.h>\n#include <stdbool.h>\n\n// Function to compare two strings after processing\nconst char* func0(const char* str1, const char* str2) {\n    // Make copies of the input strings\n    char* copy1 = strdup(str1);\n    char* copy2 = strdup(str2);\n    \n    // Process first string: replace commas with periods\n    for (char* p = copy1; *p; p++) {\n        if (*p == ',') {\n            *p = '.';\n        }\n    }\n    \n    // Process second string: replace commas with periods\n    for (char* p = copy2; *p; p++) {\n        if (*p == ',') {\n            *p = '.';\n        }\n    }\n    \n    // Try to convert both strings to numbers\n    char* endptr1, *endptr2;\n    double num1 = strtod(copy1, &endptr1);\n    double num2 = strtod(copy2, &endptr2);\n    \n    // Check if conversion was successful for both\n    if (*endptr1 != '\\0' || *endptr2 != '\\0') {\n        free(copy1);\n        free(copy2);\n        return NULL; // Invalid input\n    }\n    \n    // Compare the copies\n    int result;\n    if (num1 == num2) {\n        result = 0;\n    } else if (num1 > num2) {\n        result = 1;\n    } else {\n        result = -1;\n    }\n    \n    free(copy1);\n    free(copy2);\n    \n    // Return appropriate string based on comparison\n    if (result > 0) {\n        return str1;\n    } else if (result < 0) {\n        return str2;\n    } else {\n        return NULL; // Equal\n    }\n}"
+    ]
+  },
+  "task_35": {
+    "records": [
+      "float func0(int* arr, int n) {\n    if (n <= 0) {\n        return -10000.0f;\n    }\n    \n    float max_val = -10000.0f;\n    for (int i = 0; i < n; i++) {\n        if (arr[i] > max_val) {\n            max_val = arr[i];\n        }\n    }\n    return max_val;\n}"
+    ]
+  },
+  "task_84": {
+    "records": [
+      "#include <stdbool.h>\n\nvoid func0(int num) {\n    char buffer[16];  // Space allocated on stack (subq $16, %rsp)\n    char *ptr = buffer + 10;  // leaq 10(%rsp), %rdi\n    \n    // Convert number to binary string (stored in reverse order)\n    int i = 0;\n    int n = num;\n    if (n == 0) {\n        ptr[i++] = '0';\n    } else {\n        while (n > 0) {\n            ptr[i++] = (n & 1) + '0';\n            n >>= 1;\n        }\n    }\n    ptr[i] = '\\0';  // Null-terminate the string\n    \n    // Reverse the string\n    int len = i;\n    for (int j = 0; j < len/2; j++) {\n        char temp = ptr[j];\n        ptr[j] = ptr[len - j - 1];\n        ptr[len - j - 1] = temp;\n    }\n    \n    // The function seems to have some additional logic for handling\n    // specific cases (like when the input is 0) and some other operations\n    // that aren't completely clear from the assembly\n}"
+    ]
+  },
+  "task_4": {
+    "records": [
+      "#include <math.h>\n\nfloat func0(float* array, int n) {\n    if (n <= 0) {\n        return 0.0f;\n    }\n    \n    // Calculate mean\n    float sum = 0.0f;\n    float mean;\n    \n    // Vectorized sum calculation\n    int i;\n    for (i = 0; i < n/4*4; i += 4) {\n        sum += array[i] + array[i+1] + array[i+2] + array[i+3];\n    }\n    \n    // Handle remaining elements\n    for (; i < n; i++) {\n        sum += array[i];\n    }\n    \n    mean = sum / n;\n    \n    if (n <= 3) {\n        // Special case for small arrays\n        float deviation = 0.0f;\n        for (i = 0; i < n; i++) {\n            deviation += fabsf(array[i] - mean);\n        }\n        return deviation / n;\n    }\n    \n    // Calculate mean absolute deviation (vectorized)\n    float deviation = 0.0f;\n    const float abs_mask = 0x7fffffff; // Mask for absolute value\n    \n    // Vectorized calculation\n    for (i = 0; i < n/4*4; i += 4) {\n        float diff0 = fabsf(array[i] - mean);\n        float diff1 = fabsf(array[i+1] - mean);\n        float diff2 = fabsf(array[i+2] - mean);\n        float diff3 = fabsf(array[i+3] - mean);\n        deviation += diff0 + diff1 + diff2 + diff3;\n    }\n    \n    // Handle remaining elements\n    for (; i < n; i++) {\n        deviation += fabsf(array[i] - mean);\n    }\n    \n    return deviation / n;\n}"
+    ]
+  },
+  "task_140": {
+    "records": [
+      "void func0(const char* input, char* output) {\n    int output_pos = 0;\n    int space_count = 0;\n    int i = 0;\n    \n    while (i < strlen(input)) {\n        char c = input[i];\n        \n        if (c != ' ') {\n            switch (space_count) {\n                case 1:\n                    output[output_pos++] = '_';\n                    break;\n                case 2:\n                    output[output_pos++] = '_';\n                    output[output_pos++] = '_';\n                    break;\n                case 0:\n                    break;\n                default:\n                    output[output_pos++] = '-';\n                    break;\n            }\n            output[output_pos++] = c;\n            space_count = 0;\n        } else {\n            space_count++;\n        }\n        i++;\n    }\n    \n    // Handle trailing spaces\n    switch (space_count) {\n        case 1:\n            output[output_pos++] = '_';\n            break;\n        case 2:\n            output[output_pos++] = '_';\n            output[output_pos++] = '_';\n            break;\n        default:\n            if (space_count > 0) {\n                output[output_pos++] = '-';\n            }\n            break;\n    }\n    \n    output[output_pos] = '\\0';\n}"
+    ]
+  },
+  "task_157": {
+    "records": [
+      "int func0(float a, float b, float c) {\n    const float abs_mask = 0x7fffffff; // Mask for absolute value\n    const float epsilon = 0.0001f;\n    \n    float a_sq = a * a;\n    float b_sq = b * b;\n    float c_sq = c * c;\n    \n    // Check if |a\u00b2 + b\u00b2 - c\u00b2| < epsilon\n    float val1 = fabsf(a_sq + b_sq - c_sq);\n    if (val1 < epsilon) {\n        return 1;\n    }\n    \n    // Check if |a\u00b2 + c\u00b2 - b\u00b2| < epsilon\n    float val2 = fabsf(a_sq + c_sq - b_sq);\n    if (val2 < epsilon) {\n        return 1;\n    }\n    \n    // Check if |b\u00b2 + c\u00b2 - a\u00b2| < epsilon\n    float val3 = fabsf(b_sq + c_sq - a_sq);\n    return val3 < epsilon;\n}"
+    ]
+  },
+  "task_87": {
+    "records": [
+      "#include <stdlib.h>\n\ntypedef struct {\n    int index1;\n    int index2;\n} Pair;\n\nPair** func0(int** data, int outer_size, int* sizes, int target, int* result_count) {\n    // Allocate memory for the result array (800 elements)\n    Pair** result = (Pair**)malloc(800 * sizeof(Pair*));\n    int count = 0;\n    \n    if (outer_size <= 0) {\n        *result_count = 0;\n        return result;\n    }\n    \n    for (int i = 0; i < outer_size; i++) {\n        int size = sizes[i];\n        int* inner_array = data[i];\n        \n        for (int j = size - 1; j >= 0; j--) {\n            if (inner_array[j] == target) {\n                // Allocate a new Pair\n                Pair* p = (Pair*)malloc(sizeof(Pair));\n                p->index1 = i;\n                p->index2 = j;\n                \n                // Add to results\n                result[count++] = p;\n            }\n        }\n    }\n    \n    *result_count = count;\n    return result;\n}"
+    ]
+  },
+  "task_2": {
+    "records": [
+      "float func0(float x) {\n    int truncated = (int)x;          // cvttss2si\n    float truncated_float = (float)truncated;  // cvtsi2ss\n    return x - truncated_float;      // subss\n}"
+    ]
+  },
+  "task_53": {
+    "records": [
+      "int func0(int a, int b) {\n    return a + b;\n}"
+    ]
+  },
+  "task_143": {
+    "records": [
+      "void func0(char* input, char* output) {\n    if (*input == '\\0') {\n        *output = '\\0';\n        return;\n    }\n\n    int output_pos = 0;\n    int word_length = 0;\n    size_t i = 0;\n\n    while (input[i] != '\\0') {\n        if (input[i] != ' ') {\n            word_length++;\n            i++;\n            continue;\n        }\n\n        // Check if word_length is a prime number\n        if (word_length > 1) {\n            int is_prime = 1;\n            if (word_length <= 3) {\n                is_prime = 1;\n            } else if (word_length % 2 == 0) {\n                is_prime = 0;\n            } else {\n                for (int j = 3; j * j <= word_length; j += 2) {\n                    if (word_length % j == 0) {\n                        is_prime = 0;\n                        break;\n                    }\n                }\n            }\n\n            if (is_prime) {\n                if (output_pos > 0) {\n                    output[output_pos++] = ' ';\n                }\n                memcpy(output + output_pos, input + i - word_length, word_length);\n                output_pos += word_length;\n            }\n        }\n\n        word_length = 0;\n        i++;\n    }\n\n    // Handle the last word\n    if (word_length > 1) {\n        int is_prime = 1;\n        if (word_length <= 3) {\n            is_prime = 1;\n        } else if (word_length % 2 == 0) {\n            is_prime = 0;\n        } else {\n            for (int j = 3; j * j <= word_length; j += 2) {\n                if (word_length % j == 0) {\n                    is_prime = 0;\n                    break;\n                }\n            }\n        }\n\n        if (is_prime) {\n            if (output_pos > 0) {\n                output[output_pos++] = ' ';\n            }\n            memcpy(output + output_pos, input + i - word_length, word_length);\n            output_pos += word_length;\n        }\n    }\n\n    output[output_pos] = '\\0';\n}"
+    ]
+  },
+  "task_34": {
+    "records": [
+      "#include <stdlib.h>\n\nint* func0(int* arr, int n, int* out_count) {\n    if (n <= 0) {\n        *out_count = 0;\n        return NULL;\n    }\n\n    // Allocate memory for the result array\n    int* result = (int*)malloc(n * sizeof(int));\n    if (!result) return NULL;\n\n    // Copy first element\n    int current = arr[0];\n    result[0] = current;\n    int count = 1;\n\n    // Remove duplicates\n    for (int i = 1; i < n; i++) {\n        if (arr[i] != current) {\n            current = arr[i];\n            result[count++] = current;\n        }\n    }\n\n    // Bubble sort the result (this part is less clear from the assembly)\n    for (int i = 0; i < count - 1; i++) {\n        for (int j = 0; j < count - i - 1; j++) {\n            if (result[j] > result[j+1]) {\n                // Swap\n                int temp = result[j];\n                result[j] = result[j+1];\n                result[j+1] = temp;\n            }\n        }\n    }\n\n    *out_count = count;\n    return result;\n}"
+    ]
+  },
+  "task_127": {
+    "records": [
+      "int func0(int a, int b, int c, int d) {\n    // cmpl %esi, %ecx\n    // movl $0, %eax\n    // cmovgl %esi, %ecx\n    if (c > b) {\n        c = b;\n    }\n    \n    // cmpl %edi, %edx\n    // cmovll %edi, %edx\n    if (d < a) {\n        d = a;\n    }\n    \n    // subl %edx, %ecx\n    int diff = c - d;\n    \n    // cmpl $1, %ecx\n    // jle .LBB_0\n    if (diff <= 1) {\n        return 0;\n    }\n    \n    // cmpl $3, %ecx\n    // jle .LBB_1\n    if (diff <= 3) {\n        return 0;\n    }\n    \n    // testb $1, %cl\n    // je .LBB_0\n    if (diff % 2 == 0) {\n        return 0;\n    }\n    \n    // Check if diff is prime\n    for (int i = 2; ; i++) {\n        // movl %ecx, %eax\n        // cltd\n        // idivl %esi\n        // testl %edx, %edx\n        // je .LBB_3\n        if (diff % i == 0) {\n            return 0;\n        }\n        \n        // movl %esi, %eax\n        // imull %esi, %eax\n        // cmpl %ecx, %eax\n        // jle .LBB_4\n        if (i * i > diff) {\n            break;\n        }\n    }\n    \n    return 1;\n}"
+    ]
+  },
+  "task_90": {
+    "records": [
+      "int func0(int* arr, int n) {\n    if (n <= 1) {\n        return -1; // Special case: array too small\n    }\n    \n    int smallest = INT_MAX;\n    int second_smallest = INT_MAX;\n    \n    for (int i = 0; i < n; i++) {\n        int current = arr[i];\n        if (current < smallest) {\n            second_smallest = smallest;\n            smallest = current;\n        } else if (current < second_smallest && current != smallest) {\n            second_smallest = current;\n        }\n    }\n    \n    if (second_smallest == INT_MAX) {\n        return -1; // All elements were the same or array was empty\n    }\n    \n    return second_smallest;\n}"
+    ]
+  },
+  "task_142": {
+    "records": [
+      "int func0(int* array, int n) {\n    if (n <= 0) {\n        return 0;\n    }\n    \n    long long i = 0;  // Using long long to match movslq\n    int sum = 0;\n    \n    while (i < n) {\n        int val = array[i];\n        int temp = (int)((long long)i * 2863311531);\n        \n        if (temp <= 1431655765) {\n            val *= val;  // Square the value\n            sum += val;\n        } else if ((i & 3) == 0) {  // Check if i is divisible by 4\n            int temp2 = val + 1;\n            temp2 *= val;\n            val *= temp2;\n            sum += val;\n            i++;  // Extra increment here\n        } else {\n            sum += val;\n        }\n        \n        if (i < n) {  // Only increment if we didn't do the extra increment\n            i++;\n        }\n    }\n    \n    return sum;\n}"
+    ]
+  },
+  "task_9": {
+    "records": [
+      "#include <stdlib.h>\n\nint* func0(int* arr, int n) {\n    if (n <= 0) {\n        return NULL;\n    }\n    \n    int* new_arr = malloc(n * sizeof(int));\n    if (new_arr == NULL) {\n        return NULL;\n    }\n    \n    int min = arr[0];\n    for (int i = 0; i < n; i++) {\n        if (arr[i] < min) {\n            min = arr[i];\n        }\n        new_arr[i] = min;\n    }\n    \n    return new_arr;\n}"
+    ]
+  },
+  "task_70": {
+    "records": [
+      "void func0(int* arr, int n, int* output) {\n    // First part: Bubble sort implementation\n    for (int i = 1; i < n; i++) {\n        for (int j = 0; j < n - i; j++) {\n            if (arr[j] > arr[j+1]) {\n                // Swap elements\n                int temp = arr[j];\n                arr[j] = arr[j+1];\n                arr[j+1] = temp;\n            }\n        }\n    }\n\n    // Second part: Transform the sorted array into output\n    int left = 0;\n    int right = n - 1;\n    int out_idx = 0;\n    \n    while (left <= right) {\n        output[out_idx++] = arr[left++];\n        if (left <= right) {\n            output[out_idx++] = arr[right--];\n        }\n    }\n}"
+    ]
+  },
+  "task_64": {
+    "records": [
+      "#include <ctype.h>  // For tolower() equivalent operation\n\nint func0(const char *str) {\n    int length = strlen(str);  // Or length is passed as a parameter\n    if (length <= 0) {\n        return 0;\n    }\n    \n    int count = 0;\n    const char *ptr = str;\n    const char *end = str + length - 1;\n    \n    while (ptr <= end) {\n        char c = *ptr;\n        // Call to some function (LBB_2) that checks if character is vowel\n        // The function returns 1 if vowel, 0 otherwise\n        count += is_vowel(c);  // Hypothetical function call\n        ptr++;\n    }\n    \n    // Special check for the last character\n    char last_char = str[length - 1];\n    if (tolower(last_char) == 'y') {\n        count++;\n    }\n    \n    return count;\n}"
+    ]
+  },
+  "task_124": {
+    "records": [
+      "#include <stdbool.h>\n#include <ctype.h>\n\nbool func0(const char* str) {\n    // Check string length is 10 (implied by the 9th character check)\n    \n    // Check each character is a digit or hyphen in the right positions\n    if (!isdigit(str[0]) || !isdigit(str[1]) || \n        str[2] != '-' ||\n        !isdigit(str[3]) || !isdigit(str[4]) ||\n        str[5] != '-' ||\n        !isdigit(str[6]) || !isdigit(str[7]) || \n        !isdigit(str[8]) || !isdigit(str[9])) {\n        return false;\n    }\n\n    // Parse day, month, year\n    char day_str[3] = {str[0], str[1], '\\0'};\n    char month_str[3] = {str[3], str[4], '\\0'};\n    char year_str[5] = {str[6], str[7], str[8], str[9], '\\0'};\n    \n    int day = strtol(day_str, NULL, 10);\n    int month = strtol(month_str, NULL, 10);\n    int year = strtol(year_str, NULL, 10);\n\n    // Validate month (1-12)\n    if (month < 1 || month > 12) {\n        return false;\n    }\n\n    // Validate day based on month\n    if (month == 2) {\n        // February - check for leap year\n        bool is_leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);\n        if (day > (is_leap ? 29 : 28)) {\n            return false;\n        }\n    } else if (month == 4 || month == 6 || month == 9 || month == 11) {\n        // Months with 30 days\n        if (day > 30) {\n            return false;\n        }\n    } else {\n        // All other months have 31 days\n        if (day > 31) {\n            return false;\n        }\n    }\n\n    return true;\n}"
+    ]
+  },
+  "task_69": {
+    "records": [
+      "#include <stdlib.h>\n\nint func0(int* arr, int n) {\n    if (n <= 0) {\n        return -1;\n    }\n    \n    int* count = (int*)calloc(n + 1, sizeof(int));\n    int result = -1;\n    \n    for (int i = 0; i < n; i++) {\n        int val = arr[i];\n        count[val]++;\n        \n        if (val > result) {\n            if (count[val] > val) {\n                result = val;\n            } else {\n                result = -1;\n            }\n        }\n    }\n    \n    free(count);\n    return result;\n}"
+    ]
+  },
+  "task_105": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nconst char* number_words[] = {\n    \"One\", \"Two\", \"Three\", \"Four\", \"Five\", \n    \"Six\", \"Seven\", \"Eight\", \"Nine\"\n};\n\nvoid func0(int* array, int length, const char*** out_words, int* out_count) {\n    // Initialize output count to 0\n    *out_count = 0;\n    \n    // First pass: count how many numbers are in range 1-9\n    for (int i = length - 1; i >= 0; i--) {\n        if (array[i] >= 1 && array[i] <= 9) {\n            (*out_count)++;\n        }\n    }\n    \n    // Allocate memory for the output array\n    *out_words = malloc(*out_count * sizeof(const char*));\n    \n    // Second pass: fill the output array with the words\n    int index = 0;\n    for (int i = length - 1; i >= 0; i--) {\n        if (array[i] >= 1 && array[i] <= 9) {\n            (*out_words)[index++] = number_words[array[i] - 1];\n        }\n    }\n}"
+    ]
+  },
+  "task_43": {
+    "records": [
+      "int func0(int* arr, int n) {\n    if (n <= 0) {\n        return 0;\n    }\n    \n    for (int i = 0; i < n; i++) {\n        for (int j = i + 1; j < n; j++) {\n            if (arr[i] + arr[j] == 0) {\n                return 1;\n            }\n        }\n    }\n    \n    return 0;\n}"
+    ]
+  },
+  "task_151": {
+    "records": [
+      "#include <math.h>\n#include <stdint.h>\n\nint64_t func0(float* arr, int n) {\n    int64_t sum = 0;\n    \n    if (n <= 0) {\n        return 0;\n    }\n    \n    for (int i = 0; i < n; i++) {\n        float x = arr[i];\n        float y = sqrtf(x);  // or some other function call (LBB_1)\n        \n        double abs_diff = fabs((double)x - (double)y);\n        if (abs_diff < 0.0001) {\n            if (x > 0.0f) {\n                int rounded = (int)y;\n                int parity = (rounded + (rounded >> 31)) & 1;\n                if (parity == 1) {\n                    sum += (int64_t)(rounded * rounded);\n                }\n            }\n        }\n    }\n    \n    return sum;\n}"
+    ]
+  },
+  "task_114": {
+    "records": [
+      "long func0(long *array, int length) {\n    if (length <= 1) {\n        return array[0];\n    }\n    \n    long max_sum = array[0];\n    long current_sum = array[0];\n    \n    for (int i = 1; i < length; i++) {\n        if (current_sum < 0) {\n            current_sum = array[i];\n        } else {\n            current_sum += array[i];\n        }\n        \n        if (current_sum > max_sum) {\n            max_sum = current_sum;\n        }\n    }\n    \n    return max_sum;\n}"
+    ]
+  },
+  "task_139": {
+    "records": [
+      "long func0(int n) {\n    if (n <= 0) {\n        return 1;\n    }\n    \n    long result = 1;\n    long product = 1;\n    \n    for (int i = 1; i <= n; i++) {\n        product *= i;\n        result *= product;\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_66": {
+    "records": [
+      "int func0(const char *str) {\n    int result = 0;\n    char c = *str;\n    \n    if (c == '\\0') {\n        return 0;\n    }\n    \n    do {\n        int temp = c - 'A';  // Convert to 0-25 if uppercase letter\n        result += c;\n        if (temp < 26) {     // If it was an uppercase letter\n            result = c;      // Reset result to just this character's value\n        }\n        str++;\n        c = *str;\n    } while (c != '\\0');\n    \n    return result;\n}"
+    ]
+  },
+  "task_111": {
+    "records": [
+      "void func0(const char *str, int *counts, char *output_chars, int *min_count) {\n    int freq[26] = {0};  // initialized to zero (the stosq instruction does this)\n    int min_freq = 13;    // initial value (movl $13, %ecx)\n    \n    // Count character frequencies (a-z)\n    for (const char *p = str; *p; p++) {\n        if (*p != ' ') {  // skip spaces\n            int idx = *p - 'a';  // convert to 0-25 index\n            freq[idx]++;\n            if (freq[idx] < min_freq) {\n                min_freq = freq[idx];\n            }\n        }\n    }\n    \n    // Find all characters with min_freq and store them in output_chars\n    int out_idx = 0;\n    for (int i = 0; i < 26; i++) {\n        counts[i] = freq[i];  // copy frequencies to output array\n        if (freq[i] == min_freq) {\n            output_chars[out_idx++] = 'a' + i;\n        }\n    }\n    output_chars[out_idx] = '\\0';  // null-terminate\n    *min_count = min_freq;  // store the minimum count\n}"
+    ]
+  },
+  "task_12": {
+    "records": [
+      "#include <stddef.h>  // for size_t\n\n// Assuming this is the comparison function that returns some integer value\n// The assembly shows it's called with one argument (the array element)\nextern int compare_function(const void *element);\n\n// The main function\nvoid* func0(void **array, int length) {\n    if (length <= 0) {\n        return NULL;\n    }\n\n    void *max_element = NULL;\n    int max_value = 0;\n    \n    for (int i = 0; i < length; i++) {\n        void *current = array[i];\n        int current_value = compare_function(current);\n        \n        if (current_value > max_value) {\n            max_value = current_value;\n            max_element = current;\n        }\n    }\n    \n    return max_element;\n}"
+    ]
+  },
+  "task_146": {
+    "records": [
+      "int func0(int* array, int length) {\n    int count = 0;\n    \n    if (length <= 0) {\n        return 0;\n    }\n    \n    for (int i = 0; i < length; i++) {\n        int num = array[i];\n        if (num > 10) {\n            int temp = num;\n            while (temp > 99) {\n                temp /= 10;  // The assembly uses magic number for division by 10\n            }\n            if ((temp & 1) && (num & 1)) {\n                count++;\n            }\n        }\n    }\n    \n    return count;\n}"
+    ]
+  },
+  "task_0": {
+    "records": [
+      "int func0(float* arr, int n, float threshold) {\n    if (n <= 0) {\n        return 0;\n    }\n    \n    for (int i = 0; i < n - 1; i++) {\n        float first = arr[i];\n        for (int j = i + 1; j < n; j++) {\n            float diff = fabsf(first - arr[j]);\n            if (diff < threshold) {\n                return 1;\n            }\n        }\n    }\n    \n    return 0;\n}"
+    ]
+  },
+  "task_21": {
+    "records": [
+      "void func0(float* arr, int n) {\n    if (n <= 1) {\n        if (n == 1) {\n            arr[0] = 0.0f; // Special case for single element\n        }\n        return;\n    }\n\n    // Find min and max values\n    float min_val = arr[0];\n    float max_val = arr[0];\n    for (int i = 1; i < n; i++) {\n        float val = arr[i];\n        max_val = (val > max_val) ? val : max_val;\n        min_val = (val < min_val) ? val : min_val;\n    }\n\n    float range = max_val - min_val;\n\n    // Vectorized normalization\n    int i = 0;\n    if (n >= 4) {\n        __m128 min_vec = _mm_set1_ps(min_val);\n        __m128 range_vec = _mm_set1_ps(range);\n        for (; i <= n - 4; i += 4) {\n            __m128 vec = _mm_loadu_ps(&arr[i]);\n            vec = _mm_sub_ps(vec, min_vec);\n            vec = _mm_div_ps(vec, range_vec);\n            _mm_storeu_ps(&arr[i], vec);\n        }\n    }\n\n    // Handle remaining elements (1-3)\n    if (i < n) {\n        if (i <= n - 2) {\n            // Handle 2 elements at once\n            __m128 vec = _mm_loadl_pi(_mm_undefined_ps(), (__m64*)&arr[i]);\n            __m128 min_vec = _mm_set1_ps(min_val);\n            __m128 range_vec = _mm_set1_ps(range);\n            vec = _mm_sub_ps(vec, min_vec);\n            vec = _mm_div_ps(vec, range_vec);\n            _mm_storel_pi((__m64*)&arr[i], vec);\n            i += 2;\n        }\n\n        if (i < n) {\n            // Handle last element\n            arr[i] = (arr[i] - min_val) / range;\n        }\n    }\n}"
+    ]
+  },
+  "task_10": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nchar* func0(const char* str) {\n    int len = strlen(str);\n    int new_len = 2 * len;\n    char* result = malloc(new_len + 1);\n    \n    if (result == NULL) {\n        return NULL;\n    }\n    \n    // Check if the string is already a palindrome\n    int is_palindrome = 1;\n    int i = 0;\n    for (; i < len; i++) {\n        if (str[i] != str[len - 1 - i]) {\n            is_palindrome = 0;\n            break;\n        }\n    }\n    \n    if (is_palindrome) {\n        // If already a palindrome, just copy the string\n        strcpy(result, str);\n        // Append the reverse (excluding first character) to make a longer palindrome\n        char* p = result + len;\n        const char* q = str + len - 2;\n        while (q >= str) {\n            *p++ = *q--;\n        }\n    } else {\n        // If not a palindrome, create a new palindrome by mirroring the string\n        // Copy the original string\n        strcpy(result, str);\n        // Append the reverse (excluding the differing part)\n        char* p = result + len;\n        const char* q = str + i - 1;\n        while (q >= str) {\n            *p++ = *q--;\n        }\n    }\n    \n    result[new_len] = '\\0';\n    return result;\n}"
+    ]
+  },
+  "task_99": {
+    "records": [
+      "int func0(double x) {\n    // This matches the assembly more closely with the magic number patterns\n    const double magic[] = {0.5, 4503599627370496.0, 1.0, (double)0x7FFFFFFFFFFFFFFF};\n    \n    if (x < 0) {\n        x = -x;\n        double int_part;\n        double frac_part = modf(x, &int_part);\n        if (frac_part <= magic[0]) {\n            return -(int)int_part;\n        } else {\n            return -(int)(int_part + magic[2]);\n        }\n    } else {\n        double int_part;\n        double frac_part = modf(x, &int_part);\n        if (frac_part <= magic[0]) {\n            return (int)int_part;\n        } else {\n            return (int)(int_part + magic[2]);\n        }\n    }\n}"
+    ]
+  },
+  "task_110": {
+    "records": [
+      "#include <stdint.h>\n\n// Function returns 0 if count of odd numbers in first array is greater than in second array\n// Otherwise returns some other value (implementation specific)\nint64_t func0(int32_t* arr1, int32_t n, int32_t* arr2, int32_t m) {\n    int count1 = 0;\n    int count2 = 0;\n    \n    // Count odd numbers in first array\n    if (n > 0) {\n        for (int i = 0; i < n; i++) {\n            if (arr1[i] & 1) {\n                count1++;\n            }\n        }\n    }\n    \n    // Count odd numbers in second array\n    if (m > 0) {\n        for (int i = 0; i < m; i++) {\n            if (arr2[i] & 1) {\n                count2++;\n            }\n        }\n    }\n    \n    // Return 0 if count1 > count2, else return something else\n    return (count1 > count2) ? 0 : 1;\n}"
+    ]
+  },
+  "task_3": {
+    "records": [
+      "int func0(int* array, int length) {\n    if (length <= 0) {\n        return 0;\n    }\n    \n    int sum = array[0];\n    if (sum < 0) {\n        return 1;\n    }\n    \n    for (int i = 1; i < length; i++) {\n        sum += array[i];\n        if (sum < 0) {\n            return 1;\n        }\n    }\n    \n    return 0;\n}"
+    ]
+  },
+  "task_101": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nchar** func0(const char* str, int* count) {\n    // Initial allocation for token array\n    int capacity = 80;\n    char** tokens = malloc(capacity * sizeof(char*));\n    \n    // Initial allocation for token storage\n    int len = strlen(str) + 1;\n    char* storage = malloc(len);\n    \n    int token_count = 0;\n    int storage_pos = 0;\n    const char* ptr = str;\n    \n    while (*ptr) {\n        if (*ptr == ' ' || *ptr == ',') {\n            if (storage_pos > 0) {\n                // Terminate current token\n                storage[storage_pos] = '\\0';\n                storage_pos++;\n                \n                // Store pointer to token\n                if (token_count >= capacity) {\n                    capacity *= 2;\n                    tokens = realloc(tokens, capacity * sizeof(char*));\n                }\n                tokens[token_count] = storage;\n                token_count++;\n                \n                // Move storage pointer to next available spot\n                storage = storage + storage_pos;\n                storage_pos = 0;\n            }\n            ptr++;\n        } else {\n            // Copy character to storage\n            storage[storage_pos] = *ptr;\n            storage_pos++;\n            ptr++;\n        }\n    }\n    \n    // Handle last token if exists\n    if (storage_pos > 0) {\n        storage[storage_pos] = '\\0';\n        storage_pos++;\n        if (token_count >= capacity) {\n            capacity += 1;\n            tokens = realloc(tokens, capacity * sizeof(char*));\n        }\n        tokens[token_count] = storage;\n        token_count++;\n    }\n    \n    *count = token_count;\n    return tokens;\n}"
+    ]
+  },
+  "task_108": {
+    "records": [
+      "int func0(int* arr, int n) {\n    int count = 0;\n    \n    if (n <= 0) {\n        return 0;\n    }\n    \n    for (int i = 0; i < n; i++) {\n        int val = arr[i];\n        \n        if (val > 0) {\n            count++;\n        } \n        else if (val <= -9) {\n            int sum = 0;\n            int num = -val;  // negate the negative number\n            \n            while (num > 99) {\n                int digit = num % 10;\n                num = num / 10;\n                sum += digit;\n            }\n            \n            if (sum > num) {\n                count++;\n            }\n        }\n    }\n    \n    return count;\n}"
+    ]
+  },
+  "task_25": {
+    "records": [
+      "#include <stdlib.h>\n\nint* func0(int n, int* count) {\n    // Allocate memory for factors (assuming max 256 factors)\n    int* factors = (int*)malloc(256 * sizeof(int));\n    *count = 0;  // Initialize factor count\n    \n    if (n <= 1) {\n        return factors;\n    }\n    \n    // Handle even numbers first\n    int i = 2;\n    while (i * i <= n) {\n        if (n % i == 0) {\n            factors[(*count)++] = i;\n            while (n % i == 0) {\n                n /= i;\n            }\n        }\n        i++;\n    }\n    \n    // If remaining n is a prime > 1\n    if (n > 1) {\n        factors[(*count)++] = n;\n    }\n    \n    return factors;\n}"
+    ]
+  },
+  "task_36": {
+    "records": [
+      "int func0(int n) {\n    int count = 0;\n    \n    for (int i = 1; i <= n; i++) {\n        // First check - probably checks if number is divisible by something\n        if (i * 3123612579u <= 390451572u) {\n            // Process digits\n            int num = i;\n            do {\n                int digit = num % 10;\n                if (digit == 7) {\n                    count++;\n                }\n                num /= 10;\n            } while (num != 0);\n        }\n        // Second check - another divisibility check\n        else if (i * 3303820997u > 330382099u) {\n            continue;\n        }\n        // Process digits (same as above)\n        else {\n            int num = i;\n            do {\n                int digit = num % 10;\n                if (digit == 7) {\n                    count++;\n                }\n                num /= 10;\n            } while (num != 0);\n        }\n    }\n    \n    return count;\n}"
+    ]
+  },
+  "task_102": {
+    "records": [
+      "int func0(int a, int b) {\n    if (b < a) {\n        return -1;\n    }\n    if (b == a) {\n        return (b % 2 == 1) ? -1 : b;\n    }\n    // b > a\n    return (b % 2 == 1) ? b - 1 : b;\n}"
+    ]
+  },
+  "task_61": {
+    "records": [
+      "int func0(const char *str) {\n    int count = 0;\n    const char *end = str + strlen(str);\n    \n    for (const char *p = str; p != end; p++) {\n        if (*p == '(') {\n            count++;\n        } else if (*p == ')') {\n            count--;\n            if (count < 0) {\n                return 0;\n            }\n        }\n    }\n    \n    return count == 0;\n}"
+    ]
+  },
+  "task_113": {
+    "records": [
+      "#include <stdio.h>\n#include <stdlib.h>\n\nint* func0(char** strings, int count) {\n    int* results = (int*)malloc(count * sizeof(int));\n    if (count) {\n        for (int i = 0; i < count; i++) {\n            int odd_count = 0;\n            char* str = strings[i];\n            while (*str) {\n                if (*str >= '0' && *str <= '9') {\n                    if (*str % 2 == 1) {\n                        odd_count++;\n                    }\n                }\n                str++;\n            }\n            char* message = (char*)malloc(100);\n            sprintf(message, \"the number of odd elements %d in the string %d of the %d input.\", odd_count, i, count);\n            results[i] = (int)message;\n        }\n    }\n    return results;\n}"
+    ]
+  },
+  "task_30": {
+    "records": [
+      "void func0(float* input, int length, int* count) {\n    *count = 0;\n    if (length <= 0) return;\n    \n    // Assuming there's a global or pre-allocated output array\n    extern float* output_array;  // This would be in RAX\n    \n    for (int i = 0; i < length; i++) {\n        if (input[i] > 0.0f) {\n            output_array[*count] = input[i];\n            (*count)++;\n        }\n    }\n}"
+    ]
+  },
+  "task_78": {
+    "records": [
+      "int func0(const char *str) {\n    int count = 0;\n    if (!str) {\n        return 0;\n    }\n    \n    const char *end = str + strlen(str);\n    while (str < end) {\n        if (tolower(*str)) {\n            count++;\n        }\n        str++;\n    }\n    return count;\n}"
+    ]
+  },
+  "task_45": {
+    "records": [
+      "float func0(float a, float b) {\n    return a * b * 0.5f;\n}"
+    ]
+  },
+  "task_88": {
+    "records": [
+      "#include <stdlib.h>\n\nvoid func0(int* arr, int n, int** result, int* out_n) {\n    *out_n = n;\n    if (n == 0) {\n        *result = NULL;\n        return;\n    }\n\n    int* res = malloc(n * sizeof(int));\n    *result = res;\n    if (res == NULL) {\n        exit(1);\n    }\n\n    if (n <= 0) {\n        return;\n    }\n\n    // Copy and process the array\n    for (int i = 0; i < n; i++) {\n        res[i] = arr[i];\n    }\n\n    int first_element = arr[0];\n    int last_element = arr[n-1];\n    int sum = first_element + last_element;\n    int parity = (sum % 2 + 2) % 2;  // Get the parity (0 or 1) of the sum\n    \n    if (n == 1) {\n        return;\n    }\n\n    // Perform a bubble-sort-like operation with parity condition\n    for (int i = 0; i < n - 1; i++) {\n        for (int j = 0; j < n - i - 1; j++) {\n            if (parity == 1) {\n                if (res[j] > res[j+1]) {\n                    // Swap\n                    int temp = res[j];\n                    res[j] = res[j+1];\n                    res[j+1] = temp;\n                }\n            } else {\n                if (res[j] < res[j+1]) {\n                    // Swap\n                    int temp = res[j];\n                    res[j] = res[j+1];\n                    res[j+1] = temp;\n                }\n            }\n        }\n    }\n}"
+    ]
+  },
+  "task_13": {
+    "records": [
+      "int func0(int a, int b) {\n    if (b == 0) {\n        return a;\n    }\n    \n    while (b != 0) {\n        int temp = b;\n        b = a % b;\n        a = temp;\n    }\n    \n    return a;\n}"
+    ]
+  },
+  "task_14": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\n// Function that returns the length of a string\nsize_t str_len(const char *s) {\n    size_t len = 0;\n    while (*s++) len++;\n    return len;\n}\n\n// Function that copies a string\nchar *str_copy(const char *src) {\n    size_t len = str_len(src);\n    char *dest = malloc(len + 1);\n    memcpy(dest, src, len + 1);\n    return dest;\n}\n\n// Main function\nchar **func0(const char *input_str, int *output_len) {\n    int len = str_len(input_str);\n    *output_len = len;\n    \n    // Allocate array of pointers\n    char **result = malloc(len * sizeof(char *));\n    \n    // Allocate buffer for string operations\n    char *buffer = malloc(1);\n    buffer[0] = '\\0';\n    \n    if (len > 0) {\n        for (int i = 0; i < len; i++) {\n            // Get current character\n            char c = input_str[i];\n            \n            // Create new string by appending character to buffer\n            size_t buf_len = str_len(buffer);\n            char *new_str = malloc(buf_len + 2); // +1 for char, +1 for null terminator\n            memcpy(new_str, buffer, buf_len);\n            new_str[buf_len] = c;\n            new_str[buf_len + 1] = '\\0';\n            \n            // Store in result array\n            result[i] = new_str;\n            \n            // Update buffer to be new_str + 1 (not sure about this part)\n            free(buffer);\n            buffer = str_copy(new_str + 1);\n        }\n    }\n    \n    free(buffer);\n    return result;\n}"
+    ]
+  },
+  "task_65": {
+    "records": [
+      "void func0(int edi, int esi) {\n    int eax = 0;\n    long rbp = (long)esi;\n    \n    if (eax >= rbp) {\n        // If we're at or past the end of the string\n        long rbx = rbp - eax;\n        char *rsp = alloca(rbx + 1);  // Allocate space on stack\n        rsp[rbp] = '\\0';              // Null-terminate\n        // Some operation (possibly string copy) would go here\n    } else {\n        // String reversal logic\n        char *rsi = (char *)eax;      // Start of string\n        int edi = eax / 2;            // Midpoint\n        if (eax > 1) {                // Only reverse if length > 1\n            char *rcx = rsi;          // Pointer to start\n            char *rsi_end = rsi + eax - 1; // Pointer to end\n            do {\n                char temp = *rsi_end;\n                *rsi_end = *rcx;\n                *rcx = temp;\n                rcx++;\n                rsi_end--;\n            } while (rcx <= rsi + edi);\n        }\n    }\n}"
+    ]
+  },
+  "task_129": {
+    "records": [
+      "#include <stdint.h>\n#include <immintrin.h>\n\nint32_t* func0(int64_t** matrix, int32_t size, int32_t param, int32_t* out_param) {\n    int32_t min_val = size * size;\n    int32_t best_i = 0;\n    int32_t best_j = 0;\n    \n    if (size > 0) {\n        const __m128i increment = _mm_set1_epi32(1);\n        const __m128i pattern = _mm_set_epi32(4, 3, 2, 1);\n        const __m128i ones = _mm_set1_epi32(1);\n        for (int i = 0; i < size; i++) {\n            int32_t* row = matrix[i];\n            \n            if (size - 1 > 7) { // Vectorized path\n                __m128i current_i = _mm_set1_epi32(i);\n                __m128i current_j = _mm_setzero_si128();\n                __m128i best_val_vec = _mm_set1_epi32(-1);\n                __m128i best_j_vec = _mm_setzero_si128();\n                __m128i best_i_vec = _mm_setzero_si128();\n                \n                for (int j = 0; j < size - (size % 4); j += 4) {\n                    __m128i vals = _mm_loadu_si128((__m128i*)&row[j]);\n                    __m128i mask = _mm_cmpeq_epi32(vals, ones);\n                    \n                    // Update best_j_vec where mask is true\n                    best_j_vec = _mm_blendv_epi8(best_j_vec, current_j, mask);\n                    // Update best_i_vec where mask is true\n                    best_i_vec = _mm_blendv_epi8(best_i_vec, current_i, mask);\n                    // Update best_val_vec where mask is true\n                    best_val_vec = _mm_blendv_epi8(best_val_vec, vals, mask);\n                    \n                    current_j = _mm_add_epi32(current_j, increment);\n                }\n                \n                // Horizontal reduction to find the best in the vector\n                // ... (complex reduction code omitted)\n            }\n            \n            // Scalar cleanup for remaining elements\n            for (int j = size - (size % 4); j < size; j++) {\n                if (row[j] == 1) {\n                    best_i = i;\n                    best_j = j;\n                }\n            }\n        }\n        \n        // Check neighbors of the found position\n        if (best_i > 0) {\n            int32_t val = matrix[best_i-1][best_j];\n            if (val < min_val) min_val = val;\n        }\n        if (best_i < size - 1) {\n            int32_t val = matrix[best_i+1][best_j];\n            if (val < min_val) min_val = val;\n        }\n        if (best_j > 0) {\n            int32_t val = matrix[best_i][best_j-1];\n            if (val < min_val) min_val = val;\n        }\n        if (best_j < size - 1) {\n            int32_t val = matrix[best_i][best_j+1];\n            if (val < min_val) min_val = val;\n        }\n    }\n    \n    *out_param = param;\n    \n    // Allocate and initialize an array\n    int32_t* result = (int32_t*)malloc(param * sizeof(int32_t));\n    if (param > 0) {\n        for (int i = 0; i < param; i++) {\n            result[i] = (i % 2 == 0) ? min_val : 1;\n        }\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_24": {
+    "records": [
+      "int func0(int n) {\n    if (n <= 3) {\n        return 1;\n    }\n    \n    int result;\n    int divisor = 2;\n    \n    if ((n & 1) == 0) {\n        // Even number case\n        goto divide;\n    }\n    \n    // Odd number case\n    while (1) {\n        if (n % divisor == 0) {\n            goto divide;\n        }\n        divisor++;\n        if (divisor * divisor > n) {\n            return (n & 1) ? 1 : 0;  // Actually returns the original even/odd check\n        }\n    }\n    \ndivide:\n    result = n / divisor;\n    return result;\n}"
+    ]
+  },
+  "task_38": {
+    "records": [
+      "void func0(char* rdi, int esi) {\n    int r15d = esi;\n    char* rbx = rdi;\n    int eax = some_initial_value(); // From the call to LBB_0\n    int r14d = eax;\n    eax += 2;\n    long r13 = eax;\n    // Some arithmetic operations\n    r13 = (r13 * 1431655766) >> 32;\n    r13 -= (eax >> 31);\n    \n    int ebp = eax; // Or some value derived from the above\n    \n    if (ebp > 0) {\n        if (r15d == 0) {\n            // Path with r15d == 0\n            char temp[32]; // Using stack space (28(%rsp) points into this)\n            while (r15d <= r13) {\n                r15d++;\n                int temp_val = r15d + r15d * 2;\n                if (temp_val >= r14d) {\n                    // Process 3 bytes\n                    memcpy(temp, rbx, 3);\n                    temp[3] = '\\0';\n                    // Rotate bytes\n                    char tmp = temp[0];\n                    temp[0] = temp[1];\n                    temp[1] = temp[2];\n                    temp[2] = tmp;\n                    // Call some function\n                    some_function(rbx, temp, 3);\n                    rbx += 3;\n                    ebp -= 3;\n                } else {\n                    // Process remaining bytes\n                    int remaining = ebp;\n                    memcpy(temp, rbx, remaining);\n                    temp[remaining] = '\\0';\n                    if (remaining != 3) {\n                        some_function(rbx, temp, remaining);\n                        rbx += 3;\n                        ebp -= 3;\n                    } else {\n                        // Rotate bytes for 3-byte case\n                        char tmp = temp[0];\n                        temp[0] = temp[1];\n                        temp[1] = temp[2];\n                        temp[2] = tmp;\n                        some_function(rbx, temp, 3);\n                        rbx += 3;\n                        ebp -= 3;\n                    }\n                }\n            }\n        } else {\n            // Path with r15d != 0\n            r15d = 0;\n            char temp[32];\n            while (r15d < r13) {\n                r15d++;\n                int temp_val = r15d + r15d * 2;\n                if (temp_val >= r14d) {\n                    // Process 3 bytes\n                    memcpy(temp, rbx, 3);\n                    temp[3] = '\\0';\n                    // Call some function\n                    some_function(temp, rbx, 3);\n                    // Rotate bytes\n                    char tmp = temp[0];\n                    temp[0] = temp[2]; // Note different rotation pattern\n                    temp[2] = tmp;\n                    some_function(rbx, temp, 3);\n                    rbx += 3;\n                    ebp -= 3;\n                } else {\n                    // Process remaining bytes\n                    int remaining = ebp;\n                    memcpy(temp, rbx, remaining);\n                    temp[remaining] = '\\0';\n                    if (remaining != 3) {\n                        some_function(rbx, temp, remaining);\n                        rbx += 3;\n                        ebp -= 3;\n                    } else {\n                        // Rotate bytes for 3-byte case\n                        char tmp = temp[0];\n                        temp[0] = temp[1];\n                        temp[1] = temp[2];\n                        temp[2] = tmp;\n                        some_function(rbx, temp, 3);\n                        rbx += 3;\n                        ebp -= 3;\n                    }\n                }\n            }\n        }\n    }\n}"
+    ]
+  },
+  "task_160": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n#include <xmmintrin.h>  // For SIMD operations\n\nint func0(char** arr, int* data, int n, int m) {\n    // Allocate memory\n    int* buf1 = (int*)malloc(m * sizeof(int));\n    int* buf2 = (int*)malloc(m * sizeof(int));\n    \n    // Initialize buf1 with values 0,1,2,3,... using SIMD if possible\n    if (m > 0) {\n        if (m >= 4) {\n            // SIMD initialization\n            __m128i counter = _mm_setr_epi32(0, 1, 2, 3);\n            __m128i increment = _mm_set1_epi32(4);\n            int* ptr = buf1;\n            int i;\n            for (i = 0; i <= m - 4; i += 4) {\n                _mm_storeu_si128((__m128i*)ptr, counter);\n                counter = _mm_add_epi32(counter, increment);\n                ptr += 4;\n            }\n            // Handle remaining elements\n            for (; i < m; i++) {\n                buf1[i] = i;\n            }\n        } else {\n            // Small array case\n            for (int i = 0; i < m; i++) {\n                buf1[i] = i;\n            }\n        }\n    }\n    \n    // Process operations based on input strings\n    for (int i = 0; i < n; i++) {\n        char* op = arr[i];\n        \n        if (strcmp(op, \"**\") == 0) {\n            // Find roots with path compression\n            int a = buf2[2*i];\n            while (buf1[a] != a) {\n                buf2[2*i] = buf1[a];\n                a = buf1[a];\n            }\n            \n            int b = buf2[2*i+1];\n            while (buf1[b] != b) {\n                buf2[2*i+1] = buf1[b];\n                b = buf1[b];\n            }\n            \n            // Union operation\n            buf1[a] = b;\n        } \n        else if (strcmp(op, \"//\") == 0) {\n            // Find roots with path compression\n            int a = buf2[2*i];\n            while (buf1[a] != a) {\n                buf2[2*i] = buf1[a];\n                a = buf1[a];\n            }\n            \n            int b = buf2[2*i+1];\n            while (buf1[b] != b) {\n                buf2[2*i+1] = buf1[b];\n                b = buf1[b];\n            }\n            \n            // Division operation\n            data[a] = data[a] / data[b];\n        }\n        else if (strcmp(op, \"+\") == 0) {\n            // Find roots with path compression\n            int a = buf2[2*i];\n            while (buf1[a] != a) {\n                buf2[2*i] = buf1[a];\n                a = buf1[a];\n            }\n            \n            int b = buf2[2*i+1];\n            while (buf1[b] != b) {\n                buf2[2*i+1] = buf1[b];\n                b = buf1[b];\n            }\n            \n            // Addition operation\n            data[a] += data[b];\n        }\n        else if (strcmp(op, \"-\") == 0) {\n            // Find roots with path compression\n            int a = buf2[2*i];\n            while (buf1[a] != a) {\n                buf2[2*i] = buf1[a];\n                a = buf1[a];\n            }\n            \n            int b = buf2[2*i+1];\n            while (buf1[b] != b) {\n                buf2[2*i+1] = buf1[b];\n                b = buf1[b];\n            }\n            \n            // Subtraction operation\n            data[a] -= data[b];\n        }\n    }\n    \n    // Final processing\n    int result = data[0];\n    \n    // Clean up\n    free(buf1);\n    free(buf2);\n    \n    return result;\n}"
+    ]
+  },
+  "task_89": {
+    "records": [
+      "void func0(const char *rdi, char *rsi) {\n    char al = *rdi;\n    const char *r8 = rdi;\n    if (al != '\\0') {\n        int ecx = 0;\n        do {\n            al -= 93;\n            int eax = al;\n            long long rdx = al;\n            rdx *= 1321528399;\n            int edi = eax >> 31;  // sign extension\n            rdx >>= 35;\n            edx -= edi;\n            edx *= 26;\n            eax -= edx;\n            al = eax + 97;\n            rsi[ecx] = al;\n            ecx++;\n            al = r8[ecx];\n        } while (al != '\\0');\n        rsi += ecx;\n    }\n    *rsi = '\\0';\n}"
+    ]
+  },
+  "task_80": {
+    "records": [
+      "int func0(char *str) {\n    size_t len = strlen(str);  // This is the .LBB_0 call (assuming it's strlen)\n    \n    if (len <= 2) {  // cmp $2, %rax; jbe .LBB_1\n        return 0;\n    }\n    \n    char *end = str + len - 2;  // leaq -2(%rbx,%rax), %rdx\n    \n    for (char *p = str; p != end; p++) {  // %rdi is the moving pointer\n        if (p[1] == p[2]) {  // cmp 1(%rdi), %al (where %al is p[2])\n            return 0;\n        }\n    }\n    \n    return 1;\n}"
+    ]
+  },
+  "task_159": {
+    "records": [
+      "void func0(int* rcx, int edi, int esi, int edx) {\n    if (esi > edx) {\n        edi += edx;\n        edx = 0;\n    } else {\n        edi += esi;\n        edx -= esi;\n    }\n    rcx[0] = edi;    // (%rcx)\n    rcx[1] = edx;    // 4(%rcx)\n}"
+    ]
+  },
+  "task_52": {
+    "records": [
+      "int func0(int* array, int length, int value) {\n    if (length <= 0) {\n        return 1;\n    }\n    \n    int* end = array + length;\n    while (array < end) {\n        if (*array >= value) {\n            return 0;\n        }\n        array++;\n    }\n    return 1;\n}"
+    ]
+  },
+  "task_161": {
+    "records": [
+      "#include <stdint.h>\n\n// Likely some external functions or global variables\nextern uint16_t* some_global_table;  // Used in LBB_2 and LBB_3\nextern int32_t* another_global_table; // Used in LBB_5 and LBB_10\n\nchar* func0(char* str) {\n    int32_t length = some_initial_operation(str);  // LBB_0\n    if (length <= 0) {\n        return str;\n    }\n\n    char* original_str = str;\n    char* current = str;\n    char* end = str + length - 1;\n    int32_t counter = 0;\n    \n    uint16_t* table = get_some_table();  // LBB_2\n    \n    while (current <= end) {\n        uint8_t c = *current;\n        uint16_t table_entry = table[c];\n        \n        if (table_entry & 0x0400) {  // Test $4, %ah\n            if (table_entry & 0x0100) {  // Test $1, %ah\n                // LBB_5 path\n                *current = (char)(another_global_table[c]);\n            } else if (table_entry & 0x0200) {  // Test $2, %ah\n                // LBB_10 path\n                *current = (char)(another_global_table[c]);\n            }\n            current++;\n        } else {\n            current++;\n            counter++;\n        }\n    }\n    \n    if (counter == length) {\n        return original_str;\n    }\n    \n    // Reverse the string\n    if (length / 2 > 0) {\n        char* left = original_str;\n        char* right = original_str + length - 1;\n        char* mid = original_str + length / 2;\n        \n        while (left < mid) {\n            char tmp = *left;\n            *left = *right;\n            *right = tmp;\n            left++;\n            right--;\n        }\n    }\n    \n    return original_str;\n}"
+    ]
+  },
+  "task_141": {
+    "records": [
+      "#include <stdbool.h>\n#include <string.h>\n#include <ctype.h>\n\nbool func0(const char* str) {\n    int len = strlen(str);\n    if (len <= 4) {\n        return false;\n    }\n\n    // Check first character is between 'A' and 'Z' or between 'a' and 'z'\n    char first = str[0];\n    if (!((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z'))) {\n        return false;\n    }\n\n    // Check the last 4 characters\n    const char* last_four = str + len - 4;\n    if (!(strcmp(last_four, \".txt\") == 0 || \n          strcmp(last_four, \".exe\") == 0 || \n          strcmp(last_four, \".dll\") == 0)) {\n        return false;\n    }\n\n    // Count digits and dots in the string\n    int digit_count = 0;\n    int dot_count = 0;\n    \n    // Vectorized counting of digits and dots\n    for (int i = 0; i < len; ) {\n        if (i + 16 <= len) {\n            // SIMD operations to count digits and dots\n            // This is the vectorized part of the assembly\n            // ...\n            i += 16;\n        } else {\n            // Scalar processing for remaining characters\n            char c = str[i];\n            if (isdigit(c)) {\n                digit_count++;\n            } else if (c == '.') {\n                dot_count++;\n            }\n            i++;\n        }\n    }\n\n    // Final validation\n    if (digit_count > 3 || dot_count != 1) {\n        return false;\n    }\n\n    return true;\n}"
+    ]
+  },
+  "task_74": {
+    "records": [
+      "// Function that takes an array of function pointers and calls them\n// Returns either arr1 or arr2 based on comparison of sums\nvoid** func0(void** arr1, int n1, void** arr2, int n2) {\n    int sum1 = 0;\n    \n    // Calculate sum of results from first array's functions\n    if (n1 > 0) {\n        for (int i = 0; i < n1; i++) {\n            int (*func)(void) = (int (*)(void))arr1[i];\n            sum1 += func();\n        }\n    }\n    \n    int sum2 = 0;\n    // Calculate sum of results from second array's functions\n    if (n2 > 0) {\n        for (int i = 0; i < n2; i++) {\n            int (*func)(void) = (int (*)(void))arr2[i];\n            sum2 += func();\n        }\n    }\n    \n    // Return the array whose functions produced the larger sum\n    return (sum1 > sum2) ? arr1 : arr2;\n}"
+    ]
+  },
+  "task_42": {
+    "records": [
+      "void func0(int* arr, int n) {\n    if (n <= 0) return;\n    \n    if (n <= 3) {\n        // Handle small arrays (1-3 elements) with scalar operations\n        for (int i = 0; i < n; i++) {\n            arr[i] += 1;\n        }\n    } else {\n        // Vectorized part for larger arrays (4+ elements)\n        // Process 4 elements at a time using SIMD instructions\n        for (int i = 0; i < n / 4 * 4; i += 4) {\n            arr[i] += 1;\n            arr[i+1] += 1;\n            arr[i+2] += 1;\n            arr[i+3] += 1;\n        }\n        \n        // Handle remaining elements (1-3) if n wasn't divisible by 4\n        for (int i = n / 4 * 4; i < n; i++) {\n            arr[i] += 1;\n        }\n    }\n}"
+    ]
+  },
+  "task_50": {
+    "records": [
+      "#include <stddef.h>\n\nvoid func0(char *str, int condition) {\n    if (str == NULL) return;\n    \n    // Calculate rotation amount (5 or 21)\n    int rotation = (condition <= 1) ? 5 : 21;\n    \n    for (size_t i = 0; str[i] != '\\0'; i++) {\n        // Rotate lowercase letters, wrapping around at 'z'\n        if (str[i] >= 'a' && str[i] <= 'z') {\n            str[i] = 'a' + ((str[i] - 'a' + rotation) % 26);\n        }\n    }\n}"
+    ]
+  },
+  "task_49": {
+    "records": [
+      "int func0(int n, int mod) {\n    int result = 1;\n    if (n <= 0) {\n        return 1;\n    }\n    for (int i = 0; i < n; i++) {\n        result = (2 * result) % mod;\n    }\n    return result;\n}"
+    ]
+  },
+  "task_150": {
+    "records": [
+      "int func0(int edi, int esi, int edx) {\n    int r8d = (edi > 1);  // set r8b to 1 if edi > 1, else 0\n    \n    if (edi > 3) {\n        for (int ecx = 2; ; ecx++) {\n            if (edi % ecx == 0) {\n                r8d = 0;\n            }\n            if (edi < ecx * ecx) {\n                break;\n            }\n        }\n    }\n    \n    return r8d ? esi : edx;\n}"
+    ]
+  },
+  "task_85": {
+    "records": [
+      "int func0(int* array, int size) {\n    if (size <= 1) {\n        return 0;\n    }\n    \n    int remaining = size - 2;\n    if (remaining <= 7) {\n        int sum = 0;\n        int index = 1;\n        goto process_remaining;\n    }\n    \n    // Process 8 elements at a time using SIMD\n    int chunks = remaining >> 3;  // remaining / 8\n    int sum = 0;\n    const int mask = 0x1;  // From the rodata section (mask for odd numbers)\n    \n    for (int i = 0; i < chunks; i++) {\n        // Load 8 elements (but the assembly shows it's processing 4 at a time)\n        // Check if each is odd (using the mask)\n        // Sum the odd ones\n        // The exact SIMD operations are complex to translate directly\n    }\n    \n    // Process remaining elements (1-7)\n    int index = 1 + chunks * 8;\n    \nprocess_remaining:\n    while (index < size) {\n        if ((array[index] & 1) == 0) {  // If even\n            sum += array[index];\n        }\n        index++;\n    }\n    \n    return sum;\n}"
+    ]
+  },
+  "task_135": {
+    "records": [
+      "#include <stdint.h>\n#include <immintrin.h>\n\nint func0(const int* arr, int n) {\n    if (n <= 1) {\n        return -1;  // 0xFFFFFFFF (4294967295)\n    }\n\n    int result = -1;\n    int i = 1;\n    \n    if (n > 3) {\n        // Vectorized part\n        __m128i indices = _mm_set_epi32(4, 3, 2, 1);\n        __m128i increment = _mm_set1_epi32(4);\n        __m128i max_vec = _mm_setzero_si128();\n        __m128i max_indices = _mm_setzero_si128();\n        \n        for (; i <= n - 4; i += 4) {\n            __m128i current = _mm_loadu_si128((const __m128i*)&arr[i-1]);\n            __m128i next = _mm_loadu_si128((const __m128i*)&arr[i]);\n            \n            __m128i cmp = _mm_cmpgt_epi32(current, next);\n            __m128i masked_indices = _mm_and_si128(cmp, indices);\n            __m128i masked_max = _mm_andnot_si128(cmp, max_vec);\n            \n            max_vec = _mm_or_si128(masked_indices, masked_max);\n            indices = _mm_add_epi32(indices, increment);\n        }\n        \n        // Horizontal reduction to find maximum in the vector\n        __m128i shuffled = _mm_shuffle_epi32(max_vec, _MM_SHUFFLE(2, 3, 0, 1));\n        __m128i max1 = _mm_max_epi32(shuffled, max_vec);\n        __m128i max2 = _mm_shuffle_epi32(max1, _MM_SHUFFLE(1, 0, 3, 2));\n        max1 = _mm_max_epi32(max1, max2);\n        result = _mm_cvtsi128_si32(max1);\n        \n        if (result == 0) {\n            result = -1;\n        } else {\n            result += i - 4;  // Adjust index\n        }\n    }\n    \n    // Scalar part for remaining elements\n    for (; i < n; i++) {\n        if (arr[i-1] > arr[i]) {\n            result = i;\n        }\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_1": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\n// Function prototype (exact return type is unclear from assembly)\nvoid* func0(char* str, int* count) {\n    int capacity = 80;\n    void* buffer1 = malloc(capacity);\n    int length = strlen(str) + 1;\n    void* buffer2 = malloc(length);\n    \n    *count = 0;\n    int depth = 0;\n    int pairs = 0;\n    char* end = str + strlen(str);\n    \n    for (char* ptr = str; ptr <= end; ptr++) {\n        if (*ptr == '(') {\n            ((char*)buffer2)[depth++] = '(';\n            pairs++;\n        } else if (*ptr == ')') {\n            ((char*)buffer2)[depth++] = ')';\n            pairs--;\n            \n            if (pairs == 0) {\n                ((char*)buffer2)[depth] = '\\0';\n                void* result = some_operation(buffer2);  // Likely another function call\n                \n                int index = *count;\n                ((void**)buffer1)[index] = result;\n                (*count)++;\n                \n                if (*count >= 10) {\n                    capacity *= 2;\n                    buffer1 = realloc(buffer1, capacity * sizeof(void*));\n                }\n            }\n        }\n    }\n    \n    free(buffer2);\n    return buffer1;\n}"
+    ]
+  },
+  "task_92": {
+    "records": [
+      "int func0(float a, float b, float c) {\n    if (a != a || b != b || c != c)  // Check for NaN values\n        return 0;\n    \n    if (a + b == c)\n        return 1;\n    if (a + c == b)\n        return 1;\n    \n    return (b + c == a) ? 1 : 0;\n}"
+    ]
+  },
+  "task_148": {
+    "records": [
+      "#include <string.h>\n#include <stdlib.h>\n\n// Planet names in order from the sun\nstatic const char* planets[] = {\n    \"Mercury\",\n    \"Venus\",\n    \"Earth\",\n    \"Mars\",\n    \"Jupiter\",\n    \"Saturn\",\n    \"Uranus\",\n    \"Neptune\"\n};\n\nint func0(const char* a, const char* b, int* result) {\n    int index_a = -1;\n    int index_b = -1;\n    \n    // Find indices of both planets\n    for (int i = 0; i < 8; i++) {\n        if (strcmp(a, planets[i]) == 0) {\n            index_a = i;\n        }\n        if (strcmp(b, planets[i]) == 0) {\n            index_b = i;\n        }\n    }\n    \n    // Handle invalid planet names\n    if (index_a == -1 || index_b == -1) {\n        *result = 0;\n        return 0;\n    }\n    \n    // Make sure index_a <= index_b\n    if (index_a > index_b) {\n        int temp = index_a;\n        index_a = index_b;\n        index_b = temp;\n    }\n    \n    // Calculate distance between planets\n    int distance = index_b - index_a - 1;\n    *result = distance;\n    \n    if (distance <= 0) {\n        return 0;\n    }\n    \n    // Allocate memory for something (though this part is unclear)\n    void* ptr = malloc(distance + 1);\n    return (int)ptr;\n}"
+    ]
+  },
+  "task_47": {
+    "records": [
+      "float func0(float* arr, int n) {\n    if (n <= 0) {\n        // Handle empty or invalid array case\n        int mid = (n + (n >> 31)) >> 1;  // Handles negative n properly\n        return (arr[mid-1] + arr[mid]) * 0.5f;\n    }\n    \n    if (n == 1) {\n        return arr[0];\n    }\n    \n    // This looks like a bubble sort implementation\n    for (int i = 0; i < n; i++) {\n        for (int j = i + 1; j < n; j++) {\n            if (arr[i] > arr[j]) {\n                // Swap elements\n                float temp = arr[i];\n                arr[i] = arr[j];\n                arr[j] = temp;\n            }\n        }\n    }\n    \n    // After sorting, return median\n    if (n % 2 == 1) {\n        return arr[n/2];\n    } else {\n        return (arr[n/2 - 1] + arr[n/2]) * 0.5f;\n    }\n}"
+    ]
+  },
+  "task_67": {
+    "records": [
+      "#include <ctype.h>  // For character classification functions\n\nint func0(const char* str, int param) {\n    char buffer1[10] = {0};\n    char buffer2[10] = {0};\n    int buffer1_idx = 0;\n    int buffer2_idx = 0;\n    int state = 0;  // 0 = filling buffer1, 1 = filling buffer2\n    char c = *str;\n    \n    if (c == '\\0') {\n        goto end;\n    }\n    \n    const char* ptr = str;\n    while ((c = *ptr++) != '\\0') {\n        if (isalnum(c)) {  // Likely checks for alphanumeric (based on the testb $8)\n            if (state == 0) {\n                buffer1[buffer1_idx++] = c;\n            } else {\n                buffer2[buffer2_idx++] = c;\n            }\n        } else {\n            if (state == 0 && buffer1_idx > 0) {\n                state = 1;\n                buffer1_idx = 0;  // Reset or similar action\n            }\n        }\n    }\n\nend:\n    // Process the buffers (likely converting to numbers)\n    int val1 = atoi(buffer1);\n    int val2 = atoi(buffer2);\n    \n    param -= val1;\n    param -= val2;\n    \n    return param;\n}"
+    ]
+  },
+  "task_32": {
+    "records": [
+      "#include <math.h>\n\ndouble func0(double* coeffs, int n) {\n    if (n <= 1) {\n        return coeffs[0];\n    }\n\n    // Initial polynomial evaluation (Horner's method)\n    double result = coeffs[0];\n    for (int i = 1; i < n; i++) {\n        double term = coeffs[i];\n        for (int j = 0; j < i; j++) {\n            term *= 0.0;  // This seems odd - maybe a placeholder for some value?\n        }\n        result += term;\n    }\n\n    const double epsilon = 1e-6;\n    double correction = 0.0;\n    double prev_result;\n    \n    do {\n        prev_result = result;\n        \n        // Compute denominator for correction term\n        double denominator = coeffs[1] + correction;\n        if (n > 2) {\n            for (int i = 2; i < n; i++) {\n                double term = 1.0;\n                for (int j = 1; j < i; j++) {\n                    term *= correction;\n                }\n                denominator += i * coeffs[i] * term;\n            }\n        }\n        \n        // Compute correction term\n        correction = 1.0 - (result / denominator);\n        \n        // Recompute polynomial with correction\n        result = coeffs[0];\n        for (int i = 1; i < n; i++) {\n            double term = coeffs[i];\n            for (int j = 0; j < i; j++) {\n                term *= correction;\n            }\n            result += term;\n        }\n    } while (fabs(result) > epsilon);\n\n    return correction;\n}"
+    ]
+  },
+  "task_41": {
+    "records": [
+      "int func0(int a) {\n    return a * a;\n}"
+    ]
+  },
+  "task_156": {
+    "records": [
+      "#include <string.h>\n\nconst char* symbols[] = {\n    \"m\", \"cm\", \"d\", \"cd\", \"c\", \"xc\", \"l\", \"xl\", \"x\", \"ix\", \"v\", \"iv\", \"i\"\n};\n\nconst int values[] = {\n    1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1\n};\n\nvoid intToRoman(int num, char* result) {\n    *result = '\\0'; // Initialize the string\n    \n    for (int i = 0; num > 0 && i < 13; i++) {\n        while (num >= values[i]) {\n            strcat(result, symbols[i]);\n            num -= values[i];\n        }\n    }\n}"
+    ]
+  },
+  "task_94": {
+    "records": [
+      "int func0(int* array, int length) {\n    if (length <= 0) {\n        return 0;\n    }\n    \n    int max_prime = 0;\n    int* end = array + length;\n    \n    for (; array < end; array++) {\n        int num = *array;\n        \n        if (num <= 1) continue;\n        if (num <= 3) {\n            if (num > max_prime) max_prime = num;\n            continue;\n        }\n        \n        if (num % 2 == 0) continue;\n        \n        bool is_prime = true;\n        for (int i = 3; i * i <= num; i += 2) {\n            if (num % i == 0) {\n                is_prime = false;\n                break;\n            }\n        }\n        \n        if (is_prime && num > max_prime) {\n            max_prime = num;\n        }\n    }\n    \n    if (max_prime == 0) {\n        return 0;\n    }\n    \n    int digit_sum = 0;\n    while (max_prime > 0) {\n        digit_sum += max_prime % 10;\n        max_prime /= 10;\n    }\n    \n    return digit_sum;\n}"
+    ]
+  },
+  "task_145": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n#include <stdint.h>\n\nint* func0(int* arr, int n) {\n    if (n <= 0) {\n        return arr;\n    }\n\n    // Allocate memory for a temporary array\n    int* temp = (int*)malloc(n * sizeof(int));\n    \n    // Process each element\n    for (int i = 0; i < n; i++) {\n        int val = arr[i];\n        int abs_val = val < 0 ? -val : val;\n        \n        char digits[20]; // Buffer for digits (size guessed)\n        int len = sprintf(digits, \"%d\", abs_val);\n        \n        int sum = 0;\n        if (len > 1) {\n            // Sum digits with some special processing\n            for (int j = 0; j < len; j++) {\n                sum += digits[j] - '0';\n            }\n            \n            // Some special case handling for certain digit lengths\n            if (len >= 2 && len <= 8) {\n                // Additional processing for specific digit positions\n                for (This part is complex in assembly, hard to reconstruct exactly)\n            }\n        }\n        \n        // Store result based on original value\n        if (arr[i] <= 0) {\n            temp[i] = sum - (digits[0] - '0');\n        } else {\n            temp[i] = sum + (digits[0] - '0');\n        }\n    }\n    \n    // Sort the array (bubble sort-like implementation)\n    if (n > 1) {\n        for (int i = 0; i < n; i++) {\n            for (int j = 0; j < n - i - 1; j++) {\n                if (temp[j] > temp[j+1]) {\n                    // Swap elements\n                    int tmp = temp[j];\n                    temp[j] = temp[j+1];\n                    temp[j+1] = tmp;\n                }\n            }\n        }\n    }\n    \n    // Copy results back to original array\n    memcpy(arr, temp, n * sizeof(int));\n    free(temp);\n    \n    return arr;\n}"
+    ]
+  },
+  "task_8": {
+    "records": [
+      "void func0(int* array, int length, int* result) {\n    int product = 1;\n    int sum = 0;\n    \n    if (length <= 0) {\n        result[0] = sum;\n        result[1] = product;\n        return;\n    }\n    \n    // Handle small arrays (length <= 22) with a simple loop\n    if (length - 1 <= 21) {\n        for (int i = 0; i < length; i++) {\n            product *= array[i];\n            sum += array[i];\n        }\n    } else {\n        // Vectorized version for larger arrays\n        int i;\n        // Process 4 elements at a time using SIMD instructions\n        for (i = 0; i < length / 4 * 4; i += 4) {\n            product *= array[i] * array[i+1] * array[i+2] * array[i+3];\n            sum += array[i] + array[i+1] + array[i+2] + array[i+3];\n        }\n        \n        // Handle remaining elements\n        for (; i < length; i++) {\n            product *= array[i];\n            sum += array[i];\n        }\n    }\n    \n    result[0] = sum;\n    result[1] = product;\n}"
+    ]
+  },
+  "task_72": {
+    "records": [
+      "int func0(int* arr, int n, int threshold) {\n    int sum = 0;\n    int half = (n >> 31) + n;\n    half >>= 1;  // half = n/2 (using arithmetic shift for negative numbers)\n    \n    if (n <= 1) {\n        sum = 0;\n    } else {\n        int* end = arr + n - 1;\n        for (int i = 0; i < half; i++) {\n            if (arr[i] != *end) {\n                return 0;\n            }\n            sum += 2 * arr[i];\n            end--;\n        }\n    }\n    \n    if (n % 2 == 1) {\n        sum += arr[half];\n    }\n    \n    return sum <= threshold;\n}"
+    ]
+  },
+  "task_17": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nint* func0(const char* str, int* count) {\n    // Prologue: save registers and allocate stack space\n    int* result = NULL;\n    int capacity = 0;\n    int size = 0;\n    \n    char buffer[3] = {0};  // 29(%rsp) to 31(%rsp)\n    \n    const char* ptr = str;\n    while (*ptr) {\n        if (*ptr != ' ') {\n            // Store non-space characters in buffer\n            size_t len = strlen(buffer);\n            if (len < 2) {\n                buffer[len] = *ptr;\n                buffer[len+1] = '\\0';\n            }\n        } else {\n            // Check for specific patterns when space is encountered\n            if (strcmp(buffer, \"o\") == 0) {\n                if (size == capacity) {\n                    capacity = capacity ? capacity * 2 : 4;\n                    result = realloc(result, capacity * sizeof(int));\n                }\n                result[size++] = 4;\n            } else if (strcmp(buffer, \"o|\") == 0) {\n                if (size == capacity) {\n                    capacity = capacity ? capacity * 2 : 4;\n                    result = realloc(result, capacity * sizeof(int));\n                }\n                result[size++] = 2;\n            } else if (strcmp(buffer, \".|\") == 0) {\n                if (size == capacity) {\n                    capacity = capacity ? capacity * 2 : 4;\n                    result = realloc(result, capacity * sizeof(int));\n                }\n                result[size++] = 1;\n            }\n            buffer[0] = '\\0';  // Reset buffer\n        }\n        ptr++;\n    }\n    \n    // Process the last token if buffer isn't empty\n    if (buffer[0] != '\\0') {\n        if (strcmp(buffer, \"o\") == 0) {\n            if (size == capacity) {\n                capacity = capacity ? capacity * 2 : 4;\n                result = realloc(result, capacity * sizeof(int));\n            }\n            result[size++] = 4;\n        } else if (strcmp(buffer, \"o|\") == 0) {\n            if (size == capacity) {\n                capacity = capacity ? capacity * 2 : 4;\n                result = realloc(result, capacity * sizeof(int));\n            }\n            result[size++] = 2;\n        } else if (strcmp(buffer, \".|\") == 0) {\n            if (size == capacity) {\n                capacity = capacity ? capacity * 2 : 4;\n                result = realloc(result, capacity * sizeof(int));\n            }\n            result[size++] = 1;\n        }\n    }\n    \n    *count = size;\n    return result;\n}"
+    ]
+  },
+  "task_130": {
+    "records": [
+      "int* func0(int n) {\n    int* arr = malloc((n + 1) * sizeof(int));\n    arr[0] = 1;\n    \n    if (n == 0) {\n        return arr;\n    }\n    \n    arr[1] = 3;\n    \n    if (n == 1) {\n        return arr;\n    }\n    \n    for (int i = 2; i <= n; i++) {\n        if (i % 2 == 0) {\n            arr[i] = (arr[i-1] / 2) + 1;\n        } else {\n            arr[i] = arr[i-1] + arr[i-2] + (i/2) + 1;\n        }\n    }\n    \n    return arr;\n}"
+    ]
+  },
+  "task_48": {
+    "records": [
+      "int func0(char *str) {\n    int length = eax; // Initial length passed in eax (likely via another function)\n    int half = (length + (length >> 31)) >> 1; // Calculate half length with sign adjustment\n    \n    if (length <= 1) {\n        return 1;\n    }\n    \n    char *left = str;\n    char *right = str + length - 1;\n    int i = 0;\n    \n    while (i < half) {\n        if (*left != *right) {\n            return 0;\n        }\n        left++;\n        right--;\n        i++;\n    }\n    \n    return 1;\n}"
+    ]
+  },
+  "task_57": {
+    "records": [
+      "int func0(int* arr, int n) {\n    if (n <= 1) return 1;\n    \n    int count = 0;\n    int prev_relation = 0; // 0 = none, 1 = greater, -1 = less\n    \n    for (int i = 1; i < n; i++) {\n        if (arr[i] > arr[i-1]) {\n            if (prev_relation == 1) count++;\n            prev_relation = 1;\n        } else if (arr[i] < arr[i-1]) {\n            if (prev_relation == -1) count++;\n            prev_relation = -1;\n        } else {\n            // Equal elements break the zigzag\n            count++;\n            prev_relation = 0;\n        }\n    }\n    \n    return count != 0;\n}"
+    ]
+  },
+  "task_37": {
+    "records": [
+      "#include <x86intrin.h>  // For SIMD intrinsics\n#include <stdlib.h>\n\nvoid func0(float* input, int n, float* output) {\n    if (n <= 0) return;\n    \n    // Allocate temporary array of size (n/2 + 1)\n    int temp_size = (n >> 1) + 1;\n    float* temp = (float*)malloc(temp_size * sizeof(float));\n    \n    // Process input array in chunks of 8 elements (SIMD optimization)\n    if (n > 0) {\n        int half_n = (n - 1) / 2;\n        \n        if (n > 8) {\n            // SIMD processing for large arrays\n            int chunks = (n - 1) / 8;\n            for (int i = 0; i < chunks; i++) {\n                __m128 xmm0 = _mm_loadu_ps(&input[i*8]);\n                __m128 xmm4 = _mm_loadu_ps(&input[i*8 + 4]);\n                // Pack two vectors with 32-bit floats into one vector with 32-bit floats\n                __m128 packed = _mm_shuffle_ps(xmm0, xmm4, 0x88); // 0x88 = 10001000 binary\n                _mm_store_ps(&temp[i*4], packed);\n            }\n            \n            // Handle remaining elements\n            int processed = chunks * 8;\n            for (int i = processed; i < n; i += 2) {\n                temp[i/2] = input[i];\n            }\n        } else {\n            // Scalar processing for small arrays\n            for (int i = 0; i < n; i += 2) {\n                temp[i/2] = input[i];\n            }\n        }\n        \n        // Some sorting or comparison operation on the temp array\n        for (int i = 1; i < temp_size; i++) {\n            for (int j = 0; j < temp_size - i; j++) {\n                if (temp[j] > temp[j+1]) {\n                    float tmp = temp[j];\n                    temp[j] = temp[j+1];\n                    temp[j+1] = tmp;\n                }\n            }\n        }\n        \n        // Copy results to output\n        for (int i = 0; i < n; i++) {\n            if (i % 2 == 0) {\n                output[i] = temp[i/2];\n            } else {\n                output[i] = input[i];\n            }\n        }\n    }\n    \n    free(temp);\n}"
+    ]
+  },
+  "task_16": {
+    "records": [
+      "#include <stdint.h>\n\nint func0(const char* str) {\n    // Initialize a 256-element array (1024 bytes) to zero\n    uint32_t char_flags[256] = {0};\n    int count = 0;\n    \n    if (*str == '\\0') {\n        return 0;\n    }\n    \n    // Some external data structure accessed via LBB_1 and LBB_3\n    // This is likely a jump table or some static data\n    extern const uint32_t* some_lookup_table;\n    extern const uint16_t* some_flag_table;\n    \n    char current_char = *str++;\n    while (current_char != '\\0') {\n        // First lookup in some table\n        uint32_t table_value = some_lookup_table[current_char];\n        \n        // Check if we've already processed this character\n        if (char_flags[(uint8_t)table_value] == 0) {\n            // Check some flag in another table\n            uint16_t flag = some_flag_table[table_value * 2 + 1];\n            if (flag & 0x4) {\n                char_flags[(uint8_t)table_value] = 1;\n                count++;\n            }\n        }\n        \n        current_char = *str++;\n    }\n    \n    return count;\n}"
+    ]
+  },
+  "task_153": {
+    "records": [
+      "#include <stdbool.h>\n#include <ctype.h>\n\n// Function prototype\nvoid func0(void (*unknown_func)(), char **strings, int count, ...);\n\nvoid func0(void (*unknown_func)(), char **strings, int count, ...) {\n    char *best_string = NULL;\n    int max_alpha = -100; // Initialized to 4294966296 in assembly (which is -1000 when interpreted as signed 32-bit)\n    \n    if (count <= 0) {\n        goto end;\n    }\n    \n    for (int i = 0; i < count; i++) {\n        char *current = strings[i];\n        int alpha_count = 0;\n        \n        if (*current == '\\0') {\n            continue;\n        }\n        \n        do {\n            char c = *current;\n            if (isupper(c)) {\n                alpha_count++;\n            } else if (islower(c)) {\n                alpha_count++;\n            } else {\n                alpha_count--; // This part is from the sbbl instruction\n            }\n            current++;\n        } while (*current != '\\0');\n        \n        if (alpha_count > max_alpha) {\n            max_alpha = alpha_count;\n            best_string = strings[i];\n        }\n    }\n\nend:\n    // This appears to call another function with some parameters\n    unknown_func(/* rdi */, 0, /* rdx */, best_string);\n}"
+    ]
+  },
+  "task_104": {
+    "records": [
+      "void func0(int* input_array, int array_size, int** output_ptr, int* count_ptr) {\n    // Allocate memory for output array (4 bytes per element)\n    int* output = (int*)malloc(array_size * sizeof(int));\n    *output_ptr = output;\n    *count_ptr = 0;\n    \n    if (array_size <= 0) {\n        return;\n    }\n    \n    int* current_input = input_array;\n    int* end = input_array + array_size;\n    int count = 0;\n    const int magic_number = 3435973837; // Used for division by 10\n    \n    while (current_input < end) {\n        int value = *current_input;\n        if (value > 0) {\n            // Process positive numbers\n            int processed = value;\n            while (processed > 9) {\n                int temp = processed;\n                processed = (unsigned long long)processed * magic_number >> 35; // Divide by 10\n                if (temp % 2 == 0) {\n                    continue;\n                } else {\n                    break;\n                }\n            }\n            \n            if (value % 2 != 0 || processed <= 9) {\n                output[count] = value;\n                count++;\n                *count_ptr = count;\n            }\n        } else if (value < 0) {\n            // Process negative numbers differently\n            output[count] = value;\n            count++;\n            *count_ptr = count;\n        }\n        \n        current_input++;\n    }\n    \n    // Sort the output array (bubble sort)\n    if (count > 1) {\n        for (int i = count - 1; i > 0; i--) {\n            for (int j = 0; j < i; j++) {\n                if (output[j] > output[j+1]) {\n                    // Swap elements\n                    int temp = output[j];\n                    output[j] = output[j+1];\n                    output[j+1] = temp;\n                }\n            }\n        }\n    }\n}"
+    ]
+  },
+  "task_46": {
+    "records": [
+      "int func0(int n) {\n    int array[72];  // 288 bytes allocated on stack (288/4 = 72)\n    \n    // Initialize first elements (from the movdqa instruction)\n    array[0] = 0;\n    array[1] = 2;  // From the constant data section\n    \n    if (n <= 3) {\n        return array[n];\n    }\n    \n    int i;\n    if (n > 6) {\n        int r8 = 0;\n        int edi = 2;\n        int edx = 0;\n        int ecx = 4;\n        \n        for (i = 2; i + 3 <= n - 1; ) {\n            int r9 = edi + r8;\n            edx += r9;\n            edx += array[i-2];\n            \n            r9 = edx + r8;\n            array[i] = edx;\n            \n            edi += r9;\n            edi += array[i-1];\n            \n            r9 = edx + edi;\n            array[i+1] = edi;\n            \n            r8 += r9;\n            r8 += array[i];\n            array[i+2] = r8;\n            \n            i += 3;\n            ecx += 3;\n        }\n    } else {\n        i = 4;\n    }\n    \n    for (; i < n; i++) {\n        array[i] = array[i-1] + array[i-2] + array[i-3] + array[i-4];\n    }\n    \n    return array[n];\n}"
+    ]
+  },
+  "task_122": {
+    "records": [
+      "int func0(int* arr, int n) {\n    int sum = 0;\n    \n    if (n <= 0) {\n        return 0;\n    }\n    \n    if (n <= 3) {\n        for (int i = 0; i < n; i++) {\n            int val = arr[i];\n            if (val + 99 < 200) {\n                sum += val;\n            }\n        }\n        return sum;\n    }\n    \n    // Main vectorized processing\n    for (int i = 0; i < n/4*4; i += 4) {\n        int vals[4];\n        for (int j = 0; j < 4; j++) {\n            vals[j] = arr[i + j];\n        }\n        \n        for (int j = 0; j < 4; j++) {\n            if (vals[j] + 99 < 200) {\n                sum += vals[j];\n            }\n        }\n    }\n    \n    // Handle remaining elements (1-3)\n    for (int i = n/4*4; i < n; i++) {\n        int val = arr[i];\n        if (val + 99 < 200) {\n            sum += val;\n        }\n    }\n    \n    return sum;\n}"
+    ]
+  },
+  "task_128": {
+    "records": [
+      "int func0(int* arr, int n) {\n    if (n == 0) {\n        return -32768;  // 4294934528 in 32-bit unsigned is -32768 in signed\n    }\n    if (n <= 0) {\n        return 0;\n    }\n    \n    int sum = 0;\n    int sign = 1;\n    int* end = arr + n;\n    \n    while (arr < end) {\n        int val = *arr;\n        int abs_val = val < 0 ? -val : val;\n        sum += abs_val;\n        \n        if (val == 0) {\n            sign = 0;\n            arr++;\n            continue;\n        }\n        \n        if (val < 0) {\n            sign = -sign;\n        }\n        arr++;\n    }\n    \n    return sum * sign;\n}"
+    ]
+  },
+  "task_126": {
+    "records": [
+      "int func0(int* arr, int n) {\n    if (n <= 1) {\n        return 1;\n    }\n    \n    for (int i = 1; i < n; i++) {\n        if (arr[i] < arr[i-1]) {\n            return 0;\n        }\n        if (i > 1 && arr[i] == arr[i-1] && arr[i] != arr[i-2]) {\n            return 0;\n        }\n    }\n    \n    return 1;\n}"
+    ]
+  },
+  "task_58": {
+    "records": [
+      "#include <stdlib.h>\n\nint* func0(int* arr1, int size1, int* arr2, int size2, int* out_size) {\n    // Allocate memory for result array (4 bytes per element)\n    int* result = malloc(size1 * sizeof(int));\n    int count = 0;\n    \n    if (size1 <= 0) {\n        *out_size = 0;\n        return result;\n    }\n    \n    for (int i = 0; i < size1; ) {\n        if (count > 0) {\n            // Check if current element is already in result array\n            int found_dup = 0;\n            for (int j = 0; j < count; j++) {\n                if (result[j] == arr1[i]) {\n                    found_dup = 1;\n                    break;\n                }\n            }\n            \n            if (found_dup) {\n                i++;\n                continue;\n            }\n        }\n        \n        // Check if current element exists in arr2\n        int found = 0;\n        if (size2 > 0) {\n            for (int j = 0; j < size2; j++) {\n                if (arr2[j] == arr1[i]) {\n                    found = 1;\n                    break;\n                }\n            }\n        }\n        \n        if (found) {\n            result[count++] = arr1[i];\n        }\n        \n        i++;\n    }\n    \n    // Sort the result array (bubble sort-like implementation)\n    for (int i = count - 1; i > 0; i--) {\n        for (int j = 0; j < i; j++) {\n            if (result[j] > result[j+1]) {\n                // Swap elements\n                int temp = result[j];\n                result[j] = result[j+1];\n                result[j+1] = temp;\n            }\n        }\n    }\n    \n    *out_size = count;\n    return result;\n}"
+    ]
+  },
+  "task_112": {
+    "records": [
+      "#include <stdbool.h>\n#include <string.h>\n\n// Function that processes two strings and writes results to output buffers\nvoid func0(char* str1, char* str2, char* output1, bool* output2) {\n    // Allocate memory (likely for a temporary buffer)\n    int len = strlen(str1) + 1;\n    char* buffer = malloc(len);\n    \n    if (!buffer) return;\n    \n    // Process the strings\n    int i = 0;\n    const char* p1 = str1;\n    const char* p2 = str2;\n    \n    while (*p1) {\n        char c = *p1;\n        if (*p2) {\n            const char* temp = p2;\n            while (*temp) {\n                if (*temp == c) {\n                    p1++;\n                    c = *p1;\n                    if (!c) break;\n                    continue;\n                }\n                temp++;\n            }\n        }\n        \n        buffer[i++] = c;\n        p1++;\n    }\n    \n    buffer[i] = '\\0';\n    \n    // Check if the string is a palindrome\n    int n = strlen(buffer);\n    int is_palindrome = 1;\n    \n    if (n > 1) {\n        int half = (n + 1) / 2;\n        const char* left = buffer;\n        const char* right = buffer + n - 1;\n        \n        for (int j = 0; j < half; j++) {\n            if (*left != *right) {\n                is_palindrome = 0;\n                break;\n            }\n            left++;\n            right--;\n        }\n    }\n    \n    // Write outputs\n    if (output1) {\n        strncpy(output1, buffer, n + 1);\n    }\n    \n    if (output2) {\n        *output2 = is_palindrome;\n    }\n    \n    free(buffer);\n}"
+    ]
+  },
+  "task_20": {
+    "records": [
+      "void func0(const float* arr, int n, float* result) {\n    if (n <= 0) return;\n    \n    // Initialize with first two elements\n    result[0] = arr[0];\n    result[1] = arr[1];\n    \n    if (n <= 1) return;\n    \n    float min_diff = 3.4028234663852886e+38f; // MAX_FLOAT\n    \n    for (int i = 0; i < n; i++) {\n        for (int j = i + 1; j < n; j++) {\n            float diff = fabsf(arr[i] - arr[j]);\n            if (diff < min_diff) {\n                min_diff = diff;\n                result[0] = arr[i];\n                result[1] = arr[j];\n            }\n        }\n    }\n    \n    // Ensure result[0] <= result[1]\n    if (result[0] > result[1]) {\n        float tmp = result[0];\n        result[0] = result[1];\n        result[1] = tmp;\n    }\n}"
+    ]
+  },
+  "task_100": {
+    "records": [
+      "int* func0(int n) {\n    // Allocate memory (4 * n bytes since we're using int32)\n    int *result = malloc(n * sizeof(int));\n    \n    // Store initial value\n    result[0] = n;\n    \n    if (n > 1) {\n        // Fill the array with a sequence\n        for (int i = 1; i < n; i++) {\n            result[i] = n + 2 * i;\n        }\n    }\n    \n    return result;\n}"
+    ]
+  },
+  "task_97": {
+    "records": [
+      "int func0(int a, int b) {\n    a = abs(a) % 10;\n    b = abs(b) % 10;\n    return a * b;\n}"
+    ]
+  },
+  "task_76": {
+    "records": [
+      "int func0(int a, int b) {\n    if (a <= 0) {\n        return 0;\n    }\n    if (a == 1) {\n        return 1;\n    }\n    \n    int result = 1;\n    int count = 0;\n    \n    while (1) {\n        result *= b;\n        count++;\n        \n        if (result > a || count > 99) {\n            return 0;\n        }\n        if (result == a) {\n            return 1;\n        }\n    }\n}"
+    ]
+  },
+  "task_63": {
+    "records": [
+      "int func0(int n) {\n    int arr[50] = {0};  // Allocate and zero initialize array on stack\n    arr[1] = 1;         // Initialize arr[1] = 1\n    \n    if (n <= 2) {\n        return arr[n];\n    }\n    \n    if (n > 5) {\n        int a = 1, b = 0, c = 3;\n        int sum = 0;\n        \n        for (int i = 3; i <= n-1; ) {\n            int temp1 = b + a;\n            sum += temp1;\n            arr[i] = sum;\n            i++;\n            \n            int temp2 = sum + a;\n            b += temp2;\n            arr[i] = b;\n            i++;\n            \n            int temp3 = sum + b;\n            a += temp3;\n            arr[i] = a;\n            i++;\n        }\n    }\n    \n    for (int i = 3; i <= n; i++) {\n        arr[i] = arr[i-1] + arr[i-2] + arr[i-3];\n    }\n    \n    return arr[n];\n}"
+    ]
+  },
+  "task_103": {
+    "records": [
+      "#include <stdint.h>\n\nchar* func0(int32_t edi, int32_t esi) {\n    if (edi > esi) {\n        return 0;\n    }\n    \n    edi += esi;\n    int32_t ebx = edi;\n    ebx = (ebx >> 31) + ebx;  // Arithmetic right shift and add (sign handling)\n    ebx >>= 1;                 // Divide by 2\n    \n    // Allocate or get some memory (simplified here)\n    char* rax = (char*)malloc(33);  // Assuming the 33 in movl $33, %edi is a size\n    if (!rax) return NULL;\n    \n    rax[31] = 0;    // Null-terminate at position 31\n    rax[32] = 0;    // And position 32 (1(%rax) when rax points to 31)\n    \n    char* r8 = rax; // Save original pointer\n    \n    do {\n        int32_t ecx = ebx;\n        rax--;      // Move pointer backward\n        ecx = (ecx >> 31);  // Get sign bit\n        int32_t edx = (ebx + ecx) & 1;\n        edx -= ecx;\n        edx += 48;  // Convert to ASCII digit ('0' or '1')\n        rax[1] = (char)edx;  // Store the character\n        \n        int32_t edx_val = ebx;\n        ebx = ecx;\n        ebx += edx_val;\n        ebx >>= 1;  // Divide by 2\n    } while (edx_val > 1);\n    \n    return r8;\n}"
+    ]
+  },
+  "task_125": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n#include <stdint.h>\n#include <ctype.h>\n\nchar** func0(const char* str, int* count) {\n    // Allocate space for result array\n    int capacity = 32;\n    char** result = malloc(capacity * sizeof(char*));\n    if (!result) return NULL;\n    \n    // Initialize buffers and counters\n    char buffer[256] = {0};\n    int buffer_pos = 0;\n    int result_count = 0;\n    const char* current = str;\n    \n    while (*current) {\n        // Skip whitespace and commas\n        if (isspace(*current) || *current == ',') {\n            if (buffer_pos > 0) {\n                // Terminate current buffer\n                buffer[buffer_pos] = '\\0';\n                // Allocate new string\n                char* new_str = strdup(buffer);\n                if (!new_str) {\n                    // Handle allocation failure\n                    for (int i = 0; i < result_count; i++) free(result[i]);\n                    free(result);\n                    return NULL;\n                }\n                // Add to result\n                result[result_count++] = new_str;\n                buffer_pos = 0;\n            }\n            current++;\n            continue;\n        }\n        \n        // Add character to buffer\n        if (buffer_pos < sizeof(buffer) - 1) {\n            buffer[buffer_pos++] = *current;\n        }\n        current++;\n    }\n    \n    // Add last buffer if not empty\n    if (buffer_pos > 0) {\n        buffer[buffer_pos] = '\\0';\n        char* new_str = strdup(buffer);\n        if (!new_str) {\n            for (int i = 0; i < result_count; i++) free(result[i]);\n            free(result);\n            return NULL;\n        }\n        result[result_count++] = new_str;\n    }\n    \n    // Set output count\n    *count = result_count;\n    return result;\n}"
+    ]
+  },
+  "task_68": {
+    "records": [
+      "#include <stdint.h>\n\nstruct Result {\n    int value;\n    int index;\n};\n\nstruct Result* find_smallest_even(int* array, int length, struct Result* result) {\n    if (length <= 0) {\n        return NULL;\n    }\n\n    int min_index = -1;\n    int min_value = INT32_MAX;  // 2147483647\n    \n    for (int i = 0; i < length; i++) {\n        int current = array[i];\n        \n        if ((current & 1) == 0) {  // if even\n            if (min_index == -1 || current < min_value) {\n                min_index = i;\n                min_value = current;\n            }\n        }\n    }\n\n    if (min_index == -1) {\n        return NULL;\n    }\n\n    result->value = min_value;\n    result->index = min_index;\n    return result;\n}"
+    ]
+  },
+  "task_31": {
+    "records": [
+      "int func0(long n) {\n    if (n <= 1) return 0;          // Numbers <= 1 are not prime\n    if (n <= 3) return 1;          // 2 and 3 are prime\n    \n    if (n % 2 == 0) return 0;      // Even numbers > 2 are not prime\n    \n    // Check divisors from 3 up to sqrt(n)\n    for (long i = 3; ; i++) {\n        if (n % i == 0) return 0;  // Found a divisor, not prime\n        long square = i * i;\n        if (square > n) break;     // No divisors found, it's prime\n    }\n    \n    return 1;\n}"
+    ]
+  },
+  "task_98": {
+    "records": [
+      "int func0(const char* str) {\n    if (*str == '\\0') {\n        return 0;\n    }\n    \n    int count = 0;\n    for (int i = 0; str[i] != '\\0'; i++) {\n        if (i < (strlen(str) + 1) / 2) {\n            if (tolower(str[i * 2]) == 0) {  // or some other condition check\n                count += (some_function() == 1) ? 1 : 0;\n            }\n        }\n    }\n    return count;\n}"
+    ]
+  },
+  "task_6": {
+    "records": [
+      "#include <stdlib.h>\n\nvoid func0(const char *str, int *result) {\n    char c = *str;\n    if (c == '\\0') {\n        *result = 0;\n        return;\n    }\n\n    const char *ptr = str + 1;\n    int count = 0;          // r14d - total complete pairs count\n    int max_depth = 0;      // r12d - current max depth\n    int current_depth = 0;  // ebp - current depth\n    while (1) {\n        c = *ptr;\n        if (c == '\\0') break;\n        \n        if (c == '(') {\n            current_depth++;\n            if (current_depth > max_depth) {\n                max_depth = current_depth;\n            }\n            ptr++;\n            continue;\n        }\n        \n        if (c == ')') {\n            current_depth--;\n            if (current_depth == 0) {\n                count++;\n                // Allocate memory (simplified - actual assembly does something more complex)\n                int *arr = malloc(count * sizeof(int));\n                arr[count] = max_depth;  // Store the max depth for this pair\n                max_depth = 0;           // Reset max depth for next pair\n            }\n            ptr++;\n            continue;\n        }\n        \n        ptr++;\n    }\n    \n    *result = count;\n}"
+    ]
+  },
+  "task_5": {
+    "records": [
+      "#include <stdlib.h>\n\nint* func0(const int* input, int n, int constant, int* out_size) {\n    if (n <= 0) {\n        *out_size = 0;\n        return NULL;\n    }\n\n    int output_size = 2 * n - 1;\n    *out_size = output_size;\n    \n    int* output = (int*)malloc(output_size * sizeof(int));\n    if (!output) return NULL;\n    \n    output[0] = input[0];\n    \n    if (n == 1) {\n        return output;\n    }\n    \n    // Main loop that interleaves input elements and the constant\n    for (int i = 1; i < n; i++) {\n        output[2*i - 1] = constant;\n        output[2*i] = input[i];\n    }\n    \n    return output;\n}"
+    ]
+  },
+  "task_79": {
+    "records": [
+      "#include <stdlib.h>\n#include <string.h>\n\nchar* func0(int x) {\n    char* buffer = malloc(64);\n    if (!buffer) return NULL;\n    \n    buffer[63] = '\\0';\n    \n    if (x == 0) {\n        buffer[62] = '0';\n        buffer[61] = 'b';\n        buffer[60] = 'd';\n        \n        char* result = malloc(5);\n        if (!result) {\n            free(buffer);\n            return NULL;\n        }\n        \n        strcpy(result, buffer + 60);\n        free(buffer);\n        return result;\n    } else {\n        int i = 61;\n        if (x > 0) {\n            do {\n                buffer[i] = (x & 1) + '0';\n                x >>= 1;\n                i--;\n            } while (x != 0);\n        }\n        \n        int start = i + 1;\n        buffer[i] = 'b';\n        buffer[60] = 'd';\n        \n        int length = 62 - start;\n        char* result = malloc(length + 1);\n        if (!result) {\n            free(buffer);\n            return NULL;\n        }\n        \n        strcpy(result, buffer + start);\n        free(buffer);\n        return result;\n    }\n}"
+    ]
+  },
+  "task_71": {
+    "records": [
+      "#include <math.h>\n\nfloat func0(float a, float b, float c) {\n    // a is in xmm0, b in xmm1, c in xmm2\n    float sum_ab = a + b;\n    if (c >= sum_ab) {\n        return -1.0f;  // From .rodata\n    }\n    \n    float sum_ac = a + c;\n    if (b >= sum_ac) {\n        return 0.0f;  // Implicit from the retq in LBB_1\n    }\n    \n    float sum_bc = b + c;\n    if (a >= sum_bc) {\n        return 0.0f;  // Implicit from the retq in LBB_1\n    }\n    \n    float s = (sum_ab + c) * 0.5f;  // From .rodata\n    float temp1 = s - a;\n    float temp2 = s - b;\n    float temp3 = s - c;\n    float product = s * temp1 * temp2 * temp3;\n    \n    if (product < 0) {\n        // Handle negative case (probably impossible with valid triangle sides)\n        // The assembly calls some function (maybe for error handling)\n        return 0.0f;\n    }\n    \n    float result = sqrtf(product);\n    result *= 100.0f;  // From .rodata\n    // Some function call happens here (maybe rounding or additional processing)\n    result /= 1.0f;  // Probably a placeholder for some other constant\n    return result;\n}"
+    ]
+  },
+  "task_158": {
+    "records": [
+      "#include <string.h>\n#include <stdint.h>\n\n// Function prototype for string comparison (likely strcmp)\nextern int compare_strings(const char* a, const char* b);\n\nconst char* func0(const char** strings, int count) {\n    const char* best_string = NULL;\n    int best_score = 0;\n    \n    if (count <= 0) {\n        return NULL;\n    }\n    \n    for (int i = 0; i < count; i++) {\n        const char* current_str = strings[i];\n        char seen_chars[256] = {0};  // Zero-initialized array (the many movaps instructions)\n        int current_score = 0;\n        \n        for (const char* p = current_str; *p; p++) {\n            char c = *p;\n            if (!seen_chars[(uint8_t)c]) {\n                seen_chars[(uint8_t)c] = 1;\n                current_score++;\n            }\n        }\n        \n        if (current_str[0] == '\\0') {\n            current_score = 0;\n        }\n        \n        if (current_score > best_score) {\n            best_score = current_score;\n            best_string = current_str;\n        } else if (current_score == best_score) {\n            if (best_string) {\n                // Use comparison function to break ties\n                if (compare_strings(current_str, best_string) < 0) {\n                    best_string = current_str;\n                }\n            } else {\n                best_string = current_str;\n            }\n        }\n    }\n    \n    return best_string;\n}"
+    ]
+  },
+  "task_44": {
+    "records": [
+      "void func0(int num, int base, char *buffer) {\n    if (num <= 0) {\n        *buffer = '\\0';\n        return;\n    }\n\n    char temp[56];  // Temporary buffer for digits in reverse order\n    int i = 0;\n    \n    // Convert number to string in reverse order\n    do {\n        int remainder = num % base;\n        temp[i++] = remainder + '0';  // Convert digit to ASCII\n        num /= base;\n    } while (num > 0);\n\n    // Reverse the string to get correct order\n    int j = 0;\n    char *end = buffer + i - 1;\n    while (j < i) {\n        buffer[j++] = temp[--i];\n    }\n\n    buffer[j] = '\\0';  // Null-terminate the string\n}"
+    ]
+  },
+  "task_73": {
+    "records": [
+      "int func0(int* arr, int n) {\n    if (n <= 1) {\n        return 0;\n    }\n\n    int count = 0;\n    int half = (n + (n >> 31)) >> 1;  // Equivalent to n/2 with proper rounding for negative numbers\n    \n    if (n <= 7) {\n        // Small array case - handle with simple loop\n        for (int i = 0; i < half; i++) {\n            if (arr[i] != arr[n - 1 - i]) {\n                count++;\n            }\n        }\n        return count;\n    }\n\n    // Large array case - handle with SIMD optimization\n    int i = 0;\n    int end = half & ~3;  // Process in chunks of 4\n    \n    // SIMD processing for the main chunk\n    for (; i < end; i += 4) {\n        if (arr[i] != arr[n - 1 - i]) count++;\n        if (arr[i+1] != arr[n - 1 - (i+1)]) count++;\n        if (arr[i+2] != arr[n - 1 - (i+2)]) count++;\n        if (arr[i+3] != arr[n - 1 - (i+3)]) count++;\n    }\n\n    // Handle remaining elements (0-3)\n    for (; i < half; i++) {\n        if (arr[i] != arr[n - 1 - i]) {\n            count++;\n        }\n    }\n\n    return count;\n}"
+    ]
+  },
+  "task_59": {
+    "records": [
+      "int func0(int n) {\n    if (n <= 3) {\n        return n;\n    }\n    \n    int divisor = 2;\n    while (divisor * divisor <= n) {\n        if (n % divisor == 0) {\n            return n;  // composite\n        }\n        // Check if n is divisible by divisor+1 (optimization)\n        n /= divisor;\n        if (n % divisor == 0) {\n            return n;  // composite\n        }\n        divisor++;\n    }\n    return n;  // prime (though the original it would return n either way)\n}"
+    ]
+  },
+  "task_118": {
+    "records": [
+      "#include <stdbool.h>\n\n// Function declarations for the called functions (likely from a library)\nbool LBB_3(char c);\nbool LBB_5(char c);\nbool LBB_6(char c);\n\nchar func0(char* str) {\n    int length = strlen(str);  // Implied by the initial setup\n    if (length <= 2) {\n        return '\\0';\n    }\n    \n    char* end = str + length - 1;\n    char* current = end - (length - 3);\n    \n    while (current != end) {\n        char c = *current;\n        if (!LBB_3(c)) {\n            current--;\n            continue;\n        }\n        \n        if (LBB_5(current[1])) {\n            current--;\n            continue;\n        }\n        \n        if (LBB_6(current[-1])) {\n            current--;\n            continue;\n        }\n        \n        return c;\n    }\n    \n    return '\\0';\n}"
+    ]
+  },
+  "task_121": {
+    "records": [
+      "int func0(int* arr, int n) {\n    if (n <= 0) return 0;\n    \n    int sum = 0;\n    int i = 0;\n    \n    // Process elements in chunks of 8 using SIMD\n    if (n > 1) {\n        int chunks = (n - 1) / 8;\n        for (; i < chunks * 8; i += 8) {\n            // Load 8 elements (2 xmm registers)\n            // For each element:\n            // 1. Check if it's odd (x & 1)\n            // 2. If odd, add to sum\n            for (int j = 0; j < 8; j++) {\n                int val = arr[i + j];\n                if (val % 2 == 1) {\n                    sum += val;\n                }\n            }\n        }\n    }\n    \n    // Process remaining elements (1-7)\n    for (; i < n; i++) {\n        int val = arr[i];\n        if (val % 2 == 1) {\n            sum += val;\n        }\n    }\n    \n    return sum;\n}"
+    ]
+  },
+  "task_136": {
+    "records": [
+      "void func0(int* arr, int n, int* result) {\n    int max_negative = 0;  // stored in %esi\n    int min_positive = 0;  // stored in %ecx\n    \n    if (n <= 0) {\n        result[0] = max_negative;\n        result[1] = min_positive;\n        return;\n    }\n    \n    for (int i = 0; i < n; i++) {\n        int val = arr[i];\n        \n        if (val >= 0) {\n            if (val != 0) {\n                if (min_positive == 0 || val < min_positive) {\n                    min_positive = val;\n                }\n            }\n        } else {\n            if (max_negative == 0 || val > max_negative) {\n                max_negative = val;\n            }\n        }\n    }\n    \n    result[0] = max_negative;\n    result[1] = min_positive;\n}"
+    ]
+  },
+  "task_119": {
+    "records": [
+      "int func0(const char *s1, const char *s2) {\n    int len1 = strlen(s1);\n    int len2 = strlen(s2);\n    int balance1 = 0;\n int min_balance1 = 1;\n \n // Check first string\n for (int i = 0; i < len1; i++) {\n     if (s1[i] == '(') {\n         balance1++;\n     } else if (s1[i] == ')') {\n         balance1--;\n     }\n     if (balance1 < 0) {\n         min_balance1 = 0;\n     }\n }\n \n if (balance1 == 0 && min_balance1) {\n     return 1;\n }\n \n int balance2 = 0;\n int min_balance2 = 1;\n \n // Check second string\n for (int i = 0; i < len2; i++) {\n     if (s2[i] == '(') {\n         balance2++;\n     } else if (s2[i] == ')') {\n         balance2--;\n     }\n     if (balance2 < 0) {\n         min_balance2 = 0;\n     }\n }\n \n if (balance2 == 0 && min_balance2) {\n     return 1;\n }\n \n // Check combined strings\n int combined_balance = 0;\n int min_combined = 1;\n \n // Check s2 first\n for (int i = 0; i < len2; i++) {\n     if (s2[i] == '(') {\n         combined_balance++;\n     } else if (s2[i] == ')') {\n         combined_balance--;\n     }\n     if (combined_balance < 0) {\n         min_combined = 0;\n     }\n }\n \n // Then check s1\n for (int i = 0; i < len1; i++) {\n     if (s1[i] == '(') {\n         combined_balance++;\n     } else if (s1[i] == ')') {\n         combined_balance--;\n     }\n     if (combined_balance < 0) {\n         min_combined = 0;\n     }\n }\n \n if (combined_balance == 0 && min_combined) {\n     return 1;\n }\n \n return 0;\n}"
+    ]
+  }
+}

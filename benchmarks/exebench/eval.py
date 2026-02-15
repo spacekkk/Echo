@@ -2,17 +2,15 @@ import os
 import json
 import subprocess
 from tqdm import tqdm
-from pdec.disassembler import DisAssembler 
 from pdec.compiler import Compiler 
-from pdec.metric import edit_dist
+from pdec.utils import edit_dist
 from deps import *
-import difflib
 
 need_deps = False
-gcc = "../../scripts/cc/gcc/12/bin/gcc"
 
-disasm = DisAssembler() 
-cc = Compiler(compiler = gcc, flags = ["-O3"], strip = False) 
+config = Config(compiler = "gcc-12", flags = ["-O3"], strip = False)
+cc = Compiler() 
+gcc = "../../scripts/cc/gcc/12/bin/gcc"
 
 if __name__ == "__main__":
     with open("data.json", "r") as f:
@@ -26,10 +24,10 @@ if __name__ == "__main__":
         func_dep = row["synth_deps"]
         bin_path = f".binary/{task_name}.o"
 
-        gt_asm = disasm.apply(bin_path)
+        gt_asm = cc.disassembler.apply(bin_path)
         with open(c_path, "r") as f:
             pred = f.read()
-        asm, _ = cc.apply(pred) 
+        asm = cc.apply(pred, config) 
         dist = edit_dist(gt_asm, asm)
         dists.append(dist)
         if dist == 0:

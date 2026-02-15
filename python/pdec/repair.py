@@ -61,7 +61,8 @@ def gen_prompt(diff: str, pred: str):
     Assembly differences (- represents remove incorrect, + represents insert correct):
     {diff}
 
-    Please include neccessary headers, your code should only consists of one function.
+    Please include necessary headers.
+    Your code should consist of only one function.
     Make minimal code changes and do not optimize the function.
 
     """
