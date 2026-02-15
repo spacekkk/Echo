@@ -154,7 +154,8 @@ if __name__ == "__main__":
     parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-sft")
     parser.add_argument("-m", "--mode", type=str, default = "e2e")
     parser.add_argument("-r", "--repeat", type=int, default=1)
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
+   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
+    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
     args = parser.parse_args()
     print(args)
 
