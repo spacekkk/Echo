@@ -145,18 +145,8 @@ def gen_asm_sketch(code: str):
 
 ## ---------------------------- Multi proccessing --------------------------
 import time
+import multiprocessing as mp
 from multiprocessing import get_context, current_process
-from typing import Any, Callable, Iterable, List, Optional
-
-def _worker(run_func, arg, idx: int, shared_results):
-    try:
-        res = run_func(arg)
-        shared_results[idx] = res
-    except Exception as ex:
-        print(f"[{current_process().name}] Exception on arg={arg}: {ex}")
-        shared_results[idx] = None
-import time
-from multiprocessing import get_context
 from typing import Any, Callable, List
 
 
@@ -165,57 +155,49 @@ def safe_run(
     run_func: Callable[[Any], Any],
     args: List[Any],
     timeout: int = 120,
-    ctx: str = "spawn",
+    ctx: str = "fork",
 ):
+    """
+    Run run_func over args in parallel with per-task timeout.
+    Order of results is preserved.
+    """
+
     if not args:
         return []
-    mp_ctx = get_context(ctx)
-    manager = mp_ctx.Manager()
-    results = manager.list([None] * len(args))
-    idx = 0
-    running = []
+
+    mp_ctx = mp.get_context(ctx)
+    total = len(args)
+    results = [None] * total
+
+    st = time.time()
     finished = 0
     killed_cnt = 0
-    total = len(args)
-    st = time.time()
-    while idx < len(args) or running:
-        # launch
-        while idx < len(args) and len(running) < n_parallel:
-            p = mp_ctx.Process(
-                target=_worker,
-                args=(run_func, args[idx], idx, results),
-            )
-            p.start()
-            running.append((time.time(), p, idx))
-            idx += 1
-        # reap / timeout
-        for start_time, proc, task_idx in running[:]:
-            proc.join(timeout=0)
-            if not proc.is_alive():
-                try:
-                    proc.close()
-                except Exception:
-                    pass
-                running.remove((start_time, proc, task_idx))
-                finished += 1
-                print(
-                    f"Progress: {finished}/{total} ({finished/total:.1%}), killed : {killed_cnt}, time : {time.time() - st}",
-                    end="\r",
-                    flush=True,
-                )
-                continue
-            elapsed = time.time() - start_time
-            if elapsed >= timeout:
+
+    with mp_ctx.Pool(processes=n_parallel) as pool:
+        # 保序：记录 index
+        async_results = [
+            (idx, pool.apply_async(run_func, (arg,)))
+            for idx, arg in enumerate(args)
+        ]
+
+        for idx, async_res in async_results:
+            try:
+                results[idx] = async_res.get(timeout=timeout)
+            except mp.TimeoutError:
                 killed_cnt += 1
-                proc.terminate()
-                proc.join()
-                try:
-                    proc.close()
-                except Exception:
-                    pass
-                results[task_idx] = None
-                running.remove((start_time, proc, task_idx))
-                finished += 1
-        time.sleep(0.05)
-    print()  # final newline
-    return list(results)
+                results[idx] = None
+            except Exception as ex:
+                print(f"[worker exception] {ex}")
+                results[idx] = None
+
+            finished += 1
+            print(
+                f"Progress: {finished}/{total} ({finished/total:.1%}), "
+                f"killed: {killed_cnt}, time: {time.time()-st:.1f}s",
+                end="\r",
+                flush=True,
+            )
+        time.sleep(0.0001)
+
+    print()
+    return results
