@@ -1,0 +1,14 @@
+# Benchmarks
+
+We have three benchmarks currently, including:
+- Synthesis benchmark : 112 C programs
+- Exebench : 200 C programs from real-world projects
+- Human Eval : 164 C programs from DecompileBench
+
+In each benchmark:
+- data.json : contains the ground-truth C programs and wrapper functions for generating binaries.
+- gen_binary.py : generate the binaries (in .binary folder) and c files (in .c folder). You can change the compiler and flags as you wish.
+- eval.py: run this file to evaluate key metrics. You need to prepare the .decompile folder first (by running decompile.py under tests/main)
+
+
+
