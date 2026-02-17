@@ -1,6 +1,8 @@
 import os
 import logging
 logging.disable(logging.INFO)
+import warnings
+warnings.simplefilter(action='ignore', category=FutureWarning)
 import json
 import time
 import argparse
@@ -11,11 +13,18 @@ import shutil
 from pdec.disassembler import DisAssembler
 from pdec.utils import *
 from pdec.model import PDecModel
+from pdec.configs import Config
+from pdec.compiler import *
+from pdec.decompiler import Decompiler
 from pdec.prior.ghidra_prior import gen_ghidra_priors
 from pdec.repair import call_llm
 
+import warnings
+warnings.filterwarnings("ignore", category=FutureWarning, module="torch.cuda")
 
-server = "http://10.200.198.53:8000"
+
+disasm = DisAssembler()
+server = "http://10.200.80.12:8000"
 llms = [
     "gpt-5-mini",
     "gpt-4o",
@@ -60,7 +69,6 @@ def llm4dec_disam(bin_path, func_name="func0"):
 
 def gen_prompts(name, bin_paths, mode):
     print("Generating Prompts ...")
-    disasm = DisAssembler()
     if is_llm4dec(name):
         before = "# This is the assembly code:\n"
         after = "\n# What is the source code?\n"
@@ -99,6 +107,7 @@ Return the corrected program wrapped with ```c  ```.
 def dec(bench_dir, name, repeat, mode):
     bin_dir = os.path.join(bench_dir, ".binary")
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
+    task_names = [x.replace(".o", "") for x in bin_fnames]
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
     bench_name = bench_dir.split("/")[-1]
 
@@ -110,7 +119,15 @@ def dec(bench_dir, name, repeat, mode):
 
     # Call Model
     print("Querying model ...")
-    if not is_llm(name):
+    if is_pdec(name):
+        decompiler = Decompiler(server = server, model_name = name, n_gpus = 8)
+        decompiler.set_tasks(task_names, bin_paths)
+        decompiler.apply(n_repeats = repeat)
+        res = decompiler.get_bests()
+        results = []
+        for task_name in task_names:
+            results.append(res[task_name])
+    elif not is_llm(name):
         model = PDecModel(server, name, 8)
         results = model.predict(prompts)
     else:
@@ -130,7 +147,9 @@ def dec(bench_dir, name, repeat, mode):
     
     print(f"Saved to {out_file}")
 
-    if not is_pdec(name):
+
+   #if not is_pdec(name):
+    if 1:
         decompile_path = os.path.join(bench_dir, ".decompile")
         if os.path.exists(decompile_path):
             shutil.rmtree(decompile_path)
@@ -153,7 +172,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-sft")
     parser.add_argument("-m", "--mode", type=str, default = "e2e")
-    parser.add_argument("-r", "--repeat", type=int, default=1)
+    parser.add_argument("-r", "--repeat", type=int, default=200)
    #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
     parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
     args = parser.parse_args()
