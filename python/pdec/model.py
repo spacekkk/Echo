@@ -9,6 +9,8 @@ import time
 from transformers import AutoTokenizer
 from multiprocessing import Pool, cpu_count
 import math
+import warnings
+
 
 def _process_chunk(args):
     tokenizer_path, chunk, offset, max_num = args
@@ -68,14 +70,12 @@ class PDecModel:
             )
             print("Model loaded")
 
-    def gen_prompt(self, inp: str, prev: str):
+    def gen_prompt(self, inp: str):
         inp = "# What's the source code of the following assembly code:\n" + inp
         messages = [
             {"role": "user", "content": inp},
         ]
         prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-        if prev != None:
-            prompt += prev
         return prompt
 
     def predict(self, prompts: list):
