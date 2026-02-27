@@ -20,7 +20,6 @@ if __name__ == "__main__":
     os.makedirs(".eval", exist_ok=True)
     for item in data:
         task_name = item["task_name"]
-        code = item["func"]
         test = item["test"]
         func_dep = item.get("func_dep", "")
         c_path = f".decompile/{task_name}.c"
