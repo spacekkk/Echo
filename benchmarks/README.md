@@ -10,5 +10,12 @@ In each benchmark:
 - gen_binary.py : generate the binaries (in .binary folder) and c files (in .c folder). You can change the compiler and flags as you wish.
 - eval.py: run this file to evaluate key metrics. You need to prepare the .decompile folder first (by running decompile.py under tests/main)
 
+Each `eval.py` accepts a `--model` flag that controls which predictions directory is read:
+- `--model pdec` (default) → reads from `.decompile/`
+- `--model slade` → reads from `.decompile_slade/`
+- `--model <name>` → reads from `.decompile_<name>/`
+
+This was added to support running multiple decompilers without overwriting each other's outputs.
+
 
 

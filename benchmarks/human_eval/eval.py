@@ -12,6 +12,13 @@ cc = Compiler()
 gcc = "../../scripts/cc/gcc/12/bin/gcc"
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-m", "--model", default="pdec",
+                        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.")
+    args = parser.parse_args()
+    decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
+
     with open("data.json", "r") as f:
         data = json.load(f)
     valid_tasks = []
@@ -22,7 +29,7 @@ if __name__ == "__main__":
         task_name = item["task_name"]
         test = item["test"]
         func_dep = item.get("func_dep", "")
-        c_path = f".decompile/{task_name}.c"
+        c_path = f"{decompile_dir}/{task_name}.c"
         bin_path = f".binary/{task_name}.o"
         if not os.path.exists(c_path):
             continue
@@ -64,6 +71,8 @@ if __name__ == "__main__":
 
         print([task_name, dist, valid])
 
+    print(f"\n[human_eval/{args.model}] Evaluated {len(dists)}/{len(data)} tasks "
+          f"({len(data) - len(dists)} missing from {decompile_dir}/)")
     print("exe ratio    : %.4f" % (len(valid_tasks) / len(data)))
     print("match ratio  : %.4f" % (len(matches) / len(data)))
-    print("avg dist     : %.4f" % (sum(dists) / len(dists)))
+    print("avg dist     : %.4f" % (sum(dists) / len(dists) if dists else float("nan")))

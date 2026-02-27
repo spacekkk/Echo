@@ -346,6 +346,13 @@ def _run_io_test_safe(pred_src, ref_src, fun_head_types, real_deps, io_pairs, ti
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-m", "--model", default="pdec",
+                        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.")
+    args = parser.parse_args()
+    decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
+
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
     with open("data.json") as f:
@@ -357,7 +364,7 @@ if __name__ == "__main__":
     dists       = []
 
     for fname, entry in data.items():
-        c_path   = f".decompile/{fname}.c"
+        c_path   = f"{decompile_dir}/{fname}.c"
         bin_path = f".binary/{fname}.o"
 
         if not os.path.exists(c_path):
@@ -399,8 +406,8 @@ if __name__ == "__main__":
 
     total  = len(data)
     n_eval = len(dists)
-    print(f"\n[synthesis] Evaluated {n_eval}/{total} tasks "
-          f"({total - n_eval} missing .decompile files)")
+    print(f"\n[synthesis/{args.model}] Evaluated {n_eval}/{total} tasks "
+          f"({total - n_eval} missing from {decompile_dir}/)")
     print("exe ratio    : %.4f" % (len(valid_tasks) / total))
     print("match ratio  : %.4f" % (len(matches)    / total))
     print("avg dist     : %.4f" % (sum(dists) / n_eval if n_eval else float("nan")))
