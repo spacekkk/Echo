@@ -15,9 +15,10 @@ gcc = "../../scripts/cc/gcc/12/bin/gcc"
 def worker(row):
     cc = Compiler()
     task_name = row["task_name"]
+    decompile_dir = row.get("_decompile_dir", ".decompile")
 
     try:
-        c_path = f".decompile/{task_name}.c"
+        c_path = f"{decompile_dir}/{task_name}.c"
         bin_path = f".binary/{task_name}.o"
 
         if not os.path.exists(c_path):
@@ -71,8 +72,18 @@ def worker(row):
 
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-m", "--model", default="pdec",
+                        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.")
+    args = parser.parse_args()
+    decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
+
     with open("data.json") as f:
         data = json.load(f)
+
+    for row in data:
+        row["_decompile_dir"] = decompile_dir
 
     with Pool(cpu_count()) as p:
         results = list(p.map(worker, data))
@@ -94,6 +105,8 @@ if __name__ == "__main__":
 
         print([task_name, dist, valid])
 
+    print(f"\n[exebench/{args.model}] Evaluated {len(dists)}/{len(data)} tasks "
+          f"({len(data) - len(dists)} missing from {decompile_dir}/)")
     print("exe ratio    : %.4f" % (len(valid_tasks) / len(data)))
     print("match ratio  : %.4f" % (len(matches) / len(data)))
-    print("avg dist     : %.4f" % (sum(dists) / len(dists)))
+    print("avg dist     : %.4f" % (sum(dists) / len(dists) if dists else float("nan")))
