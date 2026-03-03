@@ -3,6 +3,7 @@ import subprocess
 import editdistance
 import difflib
 import time
+import random
 from multiprocessing import get_context, current_process
 from typing import Any, Callable, Iterable, List
 
@@ -42,6 +43,8 @@ STRING_RE = re.compile(
 )
 
 def gen_sketch(code: str) -> str:
+    if code == None:
+        return None
     sketch_lines = []
     for line in code.splitlines():
         if line.startswith('//'):
@@ -51,30 +54,40 @@ def gen_sketch(code: str) -> str:
         if not keywords:
             continue
         indent = ' ' * (len(line) - len(line.lstrip()))
-        sketch_lines.append(f"//{indent} {' '.join(keywords)}")
-    return '\n'.join(sketch_lines)
+        sketch_lines.append(f"{indent} {' '.join(keywords)}")
+    return 'Sketch :\n' + '\n'.join(sketch_lines) + "\nEnd of sketch.\n" 
+   #return '\n'.join(sketch_lines) 
+
+def shuffle_asm(asm: str):
+    sec_tag = "\nDATA SECTION:\n"
+    text, data = asm.split(sec_tag)
+    bb2lines = {}
+    prefix = []
+    cur_bb = None
+    for line in text.split("\n"):
+        if line.startswith(".LBB_"):
+            cur_bb = line
+            bb2lines[cur_bb] = []
+        if cur_bb != None:
+            bb2lines[cur_bb].append(line)
+        if len(bb2lines) == 0:
+            prefix.append(line)
+    bb_names = list(bb2lines.keys())
+    random.shuffle(bb_names)
+    new_lines = prefix
+    for name in bb_names:
+        new_lines += bb2lines[name]
+    return "\n".join(new_lines) + sec_tag + data
 
 
 def simplify_asm(asm : str):
-    lines = asm.split("\n")
-    text, data = [], []
-    is_data = False
-    for line in lines:
-        if ".rodata" in line:
-            is_data = True 
-        if is_data:
-            data.append(line)
-        else:
-            text.append(line)
-    asm = "\n".join(text)
-    asm = asm.replace("\t", " ")
+    sec_tag = "\nDATA SECTION:\n"
+    text, data = asm.split(sec_tag)
+    asm = text.replace("\t", " ")
     asm = asm.replace("%", "")
     asm = asm.replace(", ", ",")
     asm = asm.replace(".LBB_", "L")
-    data_str = "\n".join(data)
-    if len(data) > 0:
-        data_str = "\n" + data_str
-    return asm + data_str
+    return asm + sec_tag + data
 
 def gen_diff(truth:str, wrong:str):
     res = "".join(difflib.unified_diff(

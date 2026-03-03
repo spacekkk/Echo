@@ -53,45 +53,45 @@ class DisAssembler:
             elf = ELFFile(f)
             for section in elf.iter_sections():
                 name = section.name
+                data = section.data()
                 # ---------- string sections (.rodata.strN.M) ----------
                 m = re.match(r"\.rodata\.str(\d+)\.\d+", name)
                 if m:
                     data = section.data()
                     width = int(m.group(1))
-
                     info[".rodata"] += f"\n[{name}]\n"
                     strs = parse_c_strings_N(data, width)
                     info[".rodata"] += f"[c_strings_{width * 8}bit]\n"
                     for i, s in enumerate(strs):
                         info[".rodata"] += f"{i}: {s}\n"
-                    continue
+                elif re.match(r"\.rodata\.cst\d+", name):
                 # ---------- constant sections (.rodata.cst*) ----------
-                if not re.match(r"\.rodata\.cst\d+", name):
-                    continue
-                data = section.data()
-                info[".rodata"] += f"\n[{name}]\n"
-                # ---------- cst4 ----------
-                if name == ".rodata.cst4":
-                    n = len(data) // 4
-                    if n > 0:
-                        ints = list(struct.unpack(f"<{n}i", data[: n * 4]))
-                        uints = list(struct.unpack(f"<{n}I", data[: n * 4]))
-                        floats = list(struct.unpack(f"<{n}f", data[: n * 4]))
-                        info[".rodata"] += "[int32]\n" + str(ints) + "\n"
-                        info[".rodata"] += "[uint32]\n" + str(uints) + "\n"
-                        info[".rodata"] += "[float]\n" + str(floats) + "\n"
-                # ---------- cst8 ----------
-                elif name == ".rodata.cst8":
-                    n = len(data) // 8
-                    if n > 0:
-                        ints = list(struct.unpack(f"<{n}q", data[: n * 8]))
-                        uints = list(struct.unpack(f"<{n}Q", data[: n * 8]))
-                        doubles = list(struct.unpack(f"<{n}d", data[: n * 8]))
-                        info[".rodata"] += "[int64]\n" + str(ints) + "\n"
-                        info[".rodata"] += "[uint64]\n" + str(uints) + "\n"
-                        info[".rodata"] += "[double]\n" + str(doubles) + "\n"
-                # ---------- other cst (fallback) ----------
-                else:
+                    info[".rodata"] += f"\n[{name}]\n"
+                    # ---------- cst4 ----------
+                    if name == ".rodata.cst4":
+                        n = len(data) // 4
+                        if n > 0:
+                            ints = list(struct.unpack(f"<{n}i", data[: n * 4]))
+                            uints = list(struct.unpack(f"<{n}I", data[: n * 4]))
+                            floats = list(struct.unpack(f"<{n}f", data[: n * 4]))
+                            info[".rodata"] += "[int32]\n" + str(ints) + "\n"
+                            info[".rodata"] += "[uint32]\n" + str(uints) + "\n"
+                            info[".rodata"] += "[float]\n" + str(floats) + "\n"
+                    # ---------- cst8 ----------
+                    elif name == ".rodata.cst8":
+                        n = len(data) // 8
+                        if n > 0:
+                            ints = list(struct.unpack(f"<{n}q", data[: n * 8]))
+                            uints = list(struct.unpack(f"<{n}Q", data[: n * 8]))
+                            doubles = list(struct.unpack(f"<{n}d", data[: n * 8]))
+                            info[".rodata"] += "[int64]\n" + str(ints) + "\n"
+                            info[".rodata"] += "[uint64]\n" + str(uints) + "\n"
+                            info[".rodata"] += "[double]\n" + str(doubles) + "\n"
+                    # ---------- other cst (fallback) ----------
+                    else:
+                        info[".rodata"] += str(data) + "\n"
+                elif ".rodata" in name:
+                    info[".rodata"] += f"\n[{name}]\n"
                     info[".rodata"] += str(data) + "\n"
         return info
 
@@ -141,7 +141,7 @@ class DisAssembler:
 
         # Add data info
         if self.data_info:
-            self.asm += "\n"
+            self.asm += "\nDATA SECTION:\n"
             info = self.gen_data_info(fpath)
             for key, val in info.items():
                 if val == "":
@@ -157,4 +157,5 @@ if __name__ == "__main__":
     parser.add_argument("--path", type=str, required=True, help=".o file to disassemble")
     args = parser.parse_args()
     disasm = DisAssembler(True)
-    disasm.apply(args.path)
+    asm = disasm.apply(args.path)
+    print(simplify_asm(asm))

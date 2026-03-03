@@ -19,12 +19,18 @@ from pdec.decompiler import Decompiler
 from pdec.prior.ghidra_prior import gen_ghidra_priors
 from pdec.repair import call_llm
 
-import warnings
-warnings.filterwarnings("ignore", category=FutureWarning, module="torch.cuda")
-
 
 disasm = DisAssembler()
-server = "http://10.200.80.12:8000"
+servers = {
+    # 58.3 39.8, 9
+    "pdec-1.3b-sft": "http://10.200.80.16:8000",
+    # 50.3 28.8 12.8 n=20 he
+    "pdec-1.3b-rl": "http://10.200.80.12:8000",
+    "pdec-1.3b-sft-sketch": "http://10.200.80.17:8000",
+    "pdec-1.3b-sft-psketch": "http://10.200.80.14:8000",
+    "pdec-1.3b-sft-new": "http://10.200.80.12:8000",
+    "pdec-1.3b-sft-it": "http://10.200.80.17:8000",
+}
 llms = [
     "gpt-5-mini",
     "gpt-4o",
@@ -105,6 +111,7 @@ Return the corrected program wrapped with ```c  ```.
 
 
 def dec(bench_dir, name, repeat, mode):
+    server = servers[name]
     bin_dir = os.path.join(bench_dir, ".binary")
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
     task_names = [x.replace(".o", "") for x in bin_fnames]
@@ -113,56 +120,53 @@ def dec(bench_dir, name, repeat, mode):
 
 
     # Generate prompts
-    prompts = gen_prompts(name, bin_paths, mode)
-    prompts = prompts * repeat
     bin_fnames = bin_fnames * repeat
 
     # Call Model
     print("Querying model ...")
+    res = {}
     if is_pdec(name):
         decompiler = Decompiler(server = server, model_name = name, n_gpus = 8)
         decompiler.set_tasks(task_names, bin_paths)
-        decompiler.apply(n_repeats = repeat)
-        res = decompiler.get_bests()
-        results = []
-        for task_name in task_names:
-            results.append(res[task_name])
+        decompiler.apply(n_repeats = repeat, rounds = 2)
+        res = decompiler.get_sorted_preds()
     elif not is_llm(name):
+        prompts = gen_prompts(name, bin_paths, mode)
+        prompts = prompts * repeat
         model = PDecModel(server, name, 8)
         results = model.predict(prompts)
+        for idx, out in enumerate(results):
+            task = bin_fnames[idx].replace(".o", "")
+            res[task] = [out]
     else:
+        prompts = gen_prompts(name, bin_paths, mode)
+        prompts = prompts * repeat
         args = [(x, "azure", name) for x in prompts]
         results = safe_run(64, call_llm, args, timeout = 60 * 4)
+        for idx, out in enumerate(results):
+            task = bin_fnames[idx].replace(".o", "")
+            res[task] = [out]
 
     # Save results
-    res = {}
-    for idx, out in enumerate(results):
-        task = bin_fnames[idx].replace(".o", "")
-        if task not in res:
-            res[task] = {"records": [],}
-        res[task]["records"].append(out)
-    out_file = f"{bench_name}_{name}_{mode}_{repeat}.json"
+    out_file = f".{bench_name}_{name}_{mode}_{repeat}.json"
     with open(out_file, "w") as f:
         json.dump(res, f, indent=2)
-    
     print(f"Saved to {out_file}")
 
 
-   #if not is_pdec(name):
-    if 1:
-        decompile_path = os.path.join(bench_dir, ".decompile")
-        if os.path.exists(decompile_path):
-            shutil.rmtree(decompile_path)
-        os.makedirs(decompile_path, exist_ok=True)
-        
-        for name, val in res.items():
-            fpath = os.path.join(decompile_path, f"{name}.c")
-            pred = val["records"][0]
-            if pred == None:
-                continue
-            with open(fpath, "w") as f:
-                f.write(pred)
-        print(f"Saved to {decompile_path}, run python eval.py under {bench_dir} for evaluation.")
+    decompile_path = os.path.join(bench_dir, ".decompile")
+    if os.path.exists(decompile_path):
+        shutil.rmtree(decompile_path)
+    os.makedirs(decompile_path, exist_ok=True)
+    
+    for name, preds in res.items():
+        fpath = os.path.join(decompile_path, f"{name}.c")
+        pred = preds[0]
+        if pred == None:
+            continue
+        with open(fpath, "w") as f:
+            f.write(pred)
+    print(f"Saved to {decompile_path}, run python eval.py under {bench_dir} for evaluation.")
 
 
 # -------------------------
@@ -170,11 +174,11 @@ def dec(bench_dir, name, repeat, mode):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-sft")
+    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-sft-sketch")
     parser.add_argument("-m", "--mode", type=str, default = "e2e")
-    parser.add_argument("-r", "--repeat", type=int, default=200)
-   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
+    parser.add_argument("-r", "--repeat", type=int, default=50)
+    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
+   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
     args = parser.parse_args()
     print(args)
 

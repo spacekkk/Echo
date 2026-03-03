@@ -12,8 +12,8 @@ dataset: pdec
 dataset_dir: pdec_sft
 template: deepseekcoder
 cutoff_len: 4096
-overwrite_cache: False
-preprocessing_num_workers: 1
+overwrite_cache: True
+preprocessing_num_workers: 8
 
 ### output
 output_dir: output_models/ds-coder-1.3b-instruct
