@@ -64,11 +64,8 @@ def compile_one(codes):
             continue
         config = Config()
         config.sample()
-        cc = Compiler(compiler= config.get_compiler_bin(),
-                      flags=config.flags,
-                      strip=config.is_stripped(),
-                      data_info=True)
-        asm = cc.apply(code)
+        cc = Compiler()
+        asm = cc.apply(code, config)
         if filter_code(asm):
             continue
         tmp = [code, asm, config.to_str()]

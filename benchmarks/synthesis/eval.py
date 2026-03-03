@@ -1,0 +1,413 @@
+"""
+eval.py for the Synthesis benchmark.
+
+Metrics reported (over full benchmark size as denominator):
+  exe ratio   -- functional correctness (exact assembly match OR passes IO test)
+  match ratio -- exact assembly match (edit dist == 0)
+  avg dist    -- average normalised edit distance (over evaluated predictions)
+
+IO test (SLaDe-style):
+  Compile both the reference C and the prediction as shared libraries.
+  For each IO pair, call the reference to get TRUE expected outputs
+  , then call the prediction with the same inputs and compare outputs 
+  using math.isclose for floats and == for integers/booleans.  This 
+  mirrors the approach used in the SLaDe artifact's compiler_io_eval 
+  framework.
+
+Binaries are in '.binary/' per gen_binary.py convention.
+"""
+
+import os
+import re
+import json
+import ctypes
+import math
+import subprocess
+import tempfile
+from multiprocessing import Process, Queue
+
+from pdec.compiler import Compiler
+from pdec.utils import edit_dist
+from pdec.configs import Config
+
+config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
+
+MAX_IO_TESTS = 10
+_GCC = "gcc-12"
+
+# ---------------------------------------------------------------------------
+# Signature parser
+# ---------------------------------------------------------------------------
+
+def _parse_signature(sig):
+    """
+    Parse a C function signature such as:
+        'void add(int *list, int val, int n)'
+        'float mean(float *arr, int n)'
+
+    Returns (ret_type: str, fname: str, params: list[(type_str, name)]).
+    """
+    sig = sig.strip().rstrip(";")
+    m = re.match(r"^(.*?)\s+(\w+)\s*\((.+)\)\s*$", sig)
+    if not m:
+        raise ValueError(f"Cannot parse signature: {sig!r}")
+
+    ret_type = m.group(1).strip()
+    fname    = m.group(2)
+    params_raw = m.group(3)
+
+    params = []
+    for p in params_raw.split(","):
+        p = p.strip()
+        if not p:
+            continue
+        parts    = p.split()
+        raw_name = parts[-1]
+        name     = raw_name.lstrip("*")
+        stars    = raw_name[: len(raw_name) - len(name)]
+        type_str = (" ".join(parts[:-1]) + stars).strip()
+        params.append((type_str, name))
+
+    return ret_type, fname, params
+
+
+def _base_type(type_str):
+    return type_str.replace("*", "").strip()
+
+
+def _is_pointer(type_str):
+    return "*" in type_str
+
+
+def _is_float_type(type_str):
+    return _base_type(type_str) in ("float", "double")
+
+
+# ---------------------------------------------------------------------------
+# ctypes helpers
+# ---------------------------------------------------------------------------
+
+_CTYPES_MAP = {
+    "int":   ctypes.c_int,
+    "float": ctypes.c_float,
+    "double": ctypes.c_double,
+    "char":  ctypes.c_int8,   # c_int8 accepts signed bytes incl. negatives
+    "bool":  ctypes.c_bool,
+    "_Bool": ctypes.c_bool,
+}
+
+
+def _to_ctype(type_str):
+    return _CTYPES_MAP.get(_base_type(type_str))
+
+
+def _compile_so(src, name, tmpdir):
+    """Compile src as a shared library.  Returns path to .so or None on error."""
+    path_c  = os.path.join(tmpdir, f"{name}.c")
+    path_so = os.path.join(tmpdir, f"{name}.so")
+    with open(path_c, "w") as f:
+        f.write(src)
+    r = subprocess.run(
+        [_GCC, "-O0", "-shared", "-fPIC", "-o", path_so, path_c, "-lm"],
+        capture_output=True, timeout=30,
+    )
+    return path_so if r.returncode == 0 else None
+
+
+def _infer_scalars(params, inputs):
+    """
+    Fill missing scalar params by pairing each with the next input array in order.
+
+    Example: merge(int *a, int *b, int *o, int na, int nb) with inputs
+    {a: list[9], b: list[8]} infers na=9 (from a) then nb=8 (from b),
+    rather than inferring both from the first array.
+    """
+    result = dict(inputs)
+    available = [
+        aname for atype, aname in params
+        if _is_pointer(atype) and aname in result and isinstance(result[aname], list)
+    ]
+    arr_idx = 0
+    for ptype, pname in params:
+        if pname not in result and not _is_pointer(ptype):
+            if arr_idx < len(available):
+                result[pname] = len(result[available[arr_idx]])
+                arr_idx += 1
+    return result
+
+
+def _call_fn(lib, fname, ret_type, params, inputs, out_hints):
+    """
+    Call lib.fname with the given inputs.
+
+    out_hints: {pname: size} for pointer params that are outputs.
+      - In-place arrays (appear in both inputs and outputs) are tracked too.
+      - Pure output arrays (not in inputs) are allocated as zero buffers.
+
+    Returns (retval_or_None, {pname: list_or_scalar}) on success,
+    or (None, None) on any error.
+    """
+    try:
+        func = getattr(lib, fname)
+    except AttributeError:
+        return None, None
+
+    ct_ret = _to_ctype(ret_type) if ret_type not in ("void", "") else None
+    func.restype = ct_ret
+
+    all_inputs = _infer_scalars(params, inputs)
+
+    args    = []
+    tracked = {}   # pname -> (ctypes_array, size)
+
+    for ptype, pname in params:
+        ct = _to_ctype(ptype)
+        if ct is None:
+            return None, None
+
+        if _is_pointer(ptype):
+            if pname in all_inputs and isinstance(all_inputs[pname], list):
+                val = all_inputs[pname]
+                # Use the larger of input size and output hint (handles str_cat-style
+                # functions where the output buffer must hold more than the input).
+                buf_size = max(len(val), out_hints.get(pname, len(val)))
+                arr = (ct * buf_size)()
+                for i, v in enumerate(val):
+                    arr[i] = ct(v).value
+                args.append(arr)
+                if pname in out_hints:
+                    tracked[pname] = (arr, buf_size)
+            elif pname in out_hints:
+                size = out_hints[pname]
+                arr  = (ct * size)()
+                args.append(arr)
+                tracked[pname] = (arr, size)
+            else:
+                # Pointer param with no usable value — cannot call
+                return None, None
+        else:
+            val = all_inputs.get(pname, 0)
+            args.append(ct(val))
+
+    try:
+        func.argtypes = [type(a) for a in args]
+        ret = func(*args)
+    except Exception:
+        return None, None
+
+    result_outputs = {pname: list(arr[:size]) for pname, (arr, size) in tracked.items()}
+    if ct_ret is not None:
+        result_outputs["returnv"] = ret
+
+    return ret, result_outputs
+
+
+def _values_close(a, b, is_float):
+    if is_float:
+        fa, fb = float(a), float(b)
+        if math.isnan(fa) and math.isnan(fb):
+            return True
+        return math.isclose(fa, fb, rel_tol=1e-4, abs_tol=1e-4)
+    return a == b
+
+
+def _outputs_match(expected, actual, params, ret_type):
+    for key, exp_val in expected.items():
+        act_val = actual.get(key)
+        if act_val is None:
+            return False
+        is_float = _is_float_type(
+            ret_type if key == "returnv"
+            else next((pt for pt, pn in params if pn == key), "int")
+        )
+        if isinstance(exp_val, list):
+            if len(exp_val) != len(act_val):
+                return False
+            if not all(_values_close(e, a, is_float) for e, a in zip(exp_val, act_val)):
+                return False
+        else:
+            if not _values_close(exp_val, act_val, is_float):
+                return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# IO test entry point
+# ---------------------------------------------------------------------------
+
+def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs):
+    """
+    Compile reference and prediction as shared libs, then for each IO pair:
+      1. call reference  → true expected outputs (correct floats)
+      2. call prediction → actual outputs
+      3. compare with math.isclose for floats, == for ints
+
+    Returns True if every tested pair passes.
+    Returns False on compile failure, runtime error, or any mismatch.
+    Returns False if no pairs could be evaluated.
+    """
+    try:
+        ret_type, fname, params = _parse_signature(fun_head_types)
+    except ValueError:
+        return False
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        prefix = (real_deps.rstrip() + "\n") if real_deps and real_deps.strip() else ""
+        header = "#include <math.h>\n#include <stdbool.h>\n#include <string.h>\n"
+        ref_so  = _compile_so(prefix + header + ref_src,  "ref",  tmpdir)
+        pred_so = _compile_so(prefix + header + pred_src, "pred", tmpdir)
+        if not ref_so or not pred_so:
+            return False
+
+        ref_lib  = ctypes.CDLL(ref_so)
+        pred_lib = ctypes.CDLL(pred_so)
+
+        any_test = False
+        for pair in io_pairs[:MAX_IO_TESTS]:
+            inputs   = pair.get("inputs",  {})
+            json_out = pair.get("outputs", {})
+
+            # Determine which pointer params need output buffers and their sizes.
+            out_hints = {}
+            for ptype, pname in params:
+                if not _is_pointer(ptype):
+                    continue
+                if pname in inputs and isinstance(inputs[pname], list):
+                    # Input array that may also be modified in-place.
+                    # Use max(input, output) size so that functions like str_cat,
+                    # which append into a pre-existing buffer, get enough space.
+                    if pname in json_out:
+                        out_size = (len(json_out[pname]) if isinstance(json_out[pname], list)
+                                    else len(inputs[pname]))
+                        out_hints[pname] = max(len(inputs[pname]), out_size)
+                elif pname in json_out and isinstance(json_out[pname], list):
+                    # Pure output array: allocate using JSON output size
+                    out_hints[pname] = len(json_out[pname])
+                elif pname in inputs and not isinstance(inputs[pname], list):
+                    # Scalar stored for pointer param (data quirk).
+                    # Use JSON output size if available, else we cannot proceed.
+                    if pname in json_out and isinstance(json_out[pname], list):
+                        out_hints[pname] = len(json_out[pname])
+                    # (If still no size, _call_fn will return None → pair skipped)
+
+            # Call reference to get true expected outputs.
+            _, expected = _call_fn(ref_lib, fname, ret_type, params, inputs, out_hints)
+            if expected is None:
+                continue   # can't evaluate this pair → skip
+
+            # Call prediction with the same inputs.
+            _, actual = _call_fn(pred_lib, fname, ret_type, params, inputs, out_hints)
+            if actual is None:
+                return False   # prediction failed to run → not functionally correct
+
+            if not _outputs_match(expected, actual, params, ret_type):
+                return False
+
+            any_test = True
+
+        return any_test
+
+
+# ---------------------------------------------------------------------------
+# Subprocess-isolated wrapper (mirrors SLaDe's run_safe)
+# ---------------------------------------------------------------------------
+
+def _io_test_worker(q, pred_src, ref_src, fun_head_types, real_deps, io_pairs):
+    try:
+        result = run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs)
+        q.put(result)
+    except Exception:
+        q.put(False)
+
+
+def _run_io_test_safe(pred_src, ref_src, fun_head_types, real_deps, io_pairs, timeout=60):
+    """
+    Run run_io_test in a separate process so that segfaults or timeouts from
+    bad predictions or inconsistent IO data cannot crash the main eval loop.
+    Returns False on timeout, crash, or test failure.
+    """
+    q = Queue()
+    p = Process(
+        target=_io_test_worker,
+        args=(q, pred_src, ref_src, fun_head_types, real_deps, io_pairs),
+    )
+    p.start()
+    p.join(timeout)
+    if p.exitcode == 0:
+        p.close()
+        return q.get_nowait()
+    else:
+        p.close()
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Main evaluation loop
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-m", "--model", default="pdec",
+                        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.")
+    args = parser.parse_args()
+    decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
+
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+    with open("data.json") as f:
+        data = json.load(f)
+
+    cc = Compiler()
+    valid_tasks = []
+    matches     = []
+    dists       = []
+
+    for fname, entry in data.items():
+        c_path   = f"{decompile_dir}/{fname}.c"
+        bin_path = f".binary/{fname}.o"
+
+        if not os.path.exists(c_path):
+            continue
+
+        try:
+            gt_asm = cc.disassembler.apply(bin_path)
+        except Exception as e:
+            print(f"ERR {fname} disasm: {e}")
+            continue
+
+        with open(c_path) as f:
+            pred = f.read()
+
+        asm  = cc.apply(pred, config)
+        dist = edit_dist(gt_asm, asm)
+        dists.append(dist)
+
+        if dist == 0:
+            matches.append(fname)
+            valid_tasks.append(fname)
+            print([fname, dist, True])
+            continue
+
+        valid = False
+        if "real_io_pairs" in entry and "ref.c" in entry:
+            valid = _run_io_test_safe(
+                pred_src      = pred,
+                ref_src       = entry["ref.c"],
+                fun_head_types= entry["fun_head_types"],
+                real_deps     = entry.get("real_deps", ""),
+                io_pairs      = entry["real_io_pairs"],
+            )
+
+        if valid:
+            valid_tasks.append(fname)
+
+        print([fname, dist, valid])
+
+    total  = len(data)
+    n_eval = len(dists)
+    print(f"\n[synthesis/{args.model}] Evaluated {n_eval}/{total} tasks "
+          f"({total - n_eval} missing from {decompile_dir}/)")
+    print("exe ratio    : %.4f" % (len(valid_tasks) / total))
+    print("match ratio  : %.4f" % (len(matches)    / total))
+    print("avg dist     : %.4f" % (sum(dists) / n_eval if n_eval else float("nan")))

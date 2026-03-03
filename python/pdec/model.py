@@ -11,6 +11,8 @@ from multiprocessing import Pool, cpu_count
 import math
 import warnings
 
+from pdec.normalize import recover_code
+
 
 def _process_chunk(args):
     tokenizer_path, chunk, offset, max_num = args
@@ -70,15 +72,20 @@ class PDecModel:
             )
             print("Model loaded")
 
-    def gen_prompt(self, inp: str):
-        inp = "# What's the source code of the following assembly code:\n" + inp
+    def gen_prompt(self, inp: str, sketch: str):
+        inp = "\n# What's the source code of the following assembly code:\n" + inp
         messages = [
             {"role": "user", "content": inp},
         ]
-        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
+                                                   add_generation_prompt=True)
+        if sketch != None:
+            sketch_lines = sketch.split("\n")
+            sketch = "\n".join(sketch_lines[: len(sketch_lines)])
+            return prompt + sketch
         return prompt
 
-    def predict(self, prompts: list):
+    def predict(self, prompts: list, need_recover: bool = True):
         s = time.time()
         prompts_ = filter_prompts(self.tokenizer_path, prompts, self.max_prompt_tokens)
         if prompts_ == []:

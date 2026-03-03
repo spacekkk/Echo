@@ -38,14 +38,17 @@ class Decompiler:
         print("Num instances            :", len(self.instances))
         print("Save dir                 :", self.save_dir)
 
-    def calc_metrics(self, k: int):
+    def calc_metrics(self, k: int = None):
         matches = 0; dists = []
+        sk_matches = 0
         for name, instance in self.instances.items():
             _, dist = instance.find_best(k)
             if dist == 0:
                 matches += 1
+            if len(instance.cur_best_sketches) > 1:
+                sk_matches += 1
             dists.append(dist)
-        return matches / len(self.instances),\
+        return matches / len(self.instances), sk_matches / len(self.instances), \
                 sum(dists) / len(self.instances)
 
     def save(self):
@@ -57,25 +60,32 @@ class Decompiler:
             json.dump(infos, f, indent = 2)
     
     
-    def apply(self, n_repeats:int = 1, nproc = 32):
-        names, asms = [], []
-        for name, instance in self.instances.items():
-            if instance.solved:
-                continue
-            names += [name] * n_repeats
-            asms  += [instance.asm] * n_repeats
-        prompts = [self.model.gen_prompt(x) for x in asms]
-        codes = self.model.predict(prompts)
-       #configs = self.synthesize_configs(results)
-        configs = [Config(compiler="gcc-12", flags=["-O3"], strip=False)] * len(names)
-        args = [(asm, pred, config) for asm, pred, config in zip(asms, codes, configs)]
-        c_res = compile_codes(args, n_proc = nproc)
+    def apply(self, n_repeats:int = 1, rounds = 1, nproc = 32):
+        for r in range(rounds):
+            names, asms, sks = [], [], []
+            s = time.time()
+            for name, instance in self.instances.items():
+                if instance.solved:
+                    continue
+                names += [name] * n_repeats
+                asms  += [instance.asm] * n_repeats
+                sks += [random.choice(list(instance.cur_best_sketches))] * n_repeats
+               #sks += [None] * n_repeats
+          # sks = self.mask_sketches(sks)
+            prompts = [self.model.gen_prompt(simplify_asm(x), sk) for x, sk in zip(asms, sks)]
+            codes = self.predict_codes(prompts)
+       #    configs = self.synthesize_configs(results)
+            configs = [Config(compiler="gcc-12", flags=["-O3"], strip=False)] * len(names)
+            args = [(asm, pred, config) for asm, pred, config in zip(asms, codes, configs)]
+            c_res = compile_codes(args, n_proc = nproc)
 
-        for idx in range(len(names)):
-            name = names[idx]
-            pred = codes[idx]
-            dist = c_res[idx][-1]
-            self.instances[name].record(pred, dist)
+            for idx in range(len(names)):
+                self.instances[names[idx]].record(codes[idx], c_res[idx][1], c_res[idx][2])
+            e = time.time()
+            
+            print("=== round : %d, time %f"%(r, e - s))
+            print(self.calc_metrics())
+            print(len(self.instances))
 
        #for name, instance in self.instances.items():
        #    print([name, instance.best_dist])
@@ -106,10 +116,42 @@ class Decompiler:
                     continue
         return res
     
+    def mask_sketches(self, sks):
+        res = []
+        for sk in sks:
+            if sk == None:
+                res.append(sk)
+            else:
+                actions = ["ignore", "partial", "full"]
+                action = random.choice(actions) 
+                lines = sk.split("\n")
+                if action == "ignore" or len(lines) <= 1:
+                    sk = None
+                elif action == "partial":
+                    keep_cnt = random.choice(list(range(1,len(lines))))
+                    keep_lines = lines[: keep_cnt]
+                    sk = "\n".join(keep_lines)
+                res.append(sk)
+        return res
     
-    def predict_codes(self, inps: list):
-        task_names = ["task_%d"%x for x in range(len(inps))]
-        return self.model.predict_codes(task_names, inps)
+    # Extract Code and config part
+    def predict_codes(self, prompts: list):
+        responses =  self.model.predict(prompts)
+        preds = []
+        for res in responses:
+            if res == None:
+                preds.append(res)
+                continue
+            lines = res.split("\n")
+            keep = []
+            for line in lines:
+                if "// Config" in line or len(keep) > 0:
+                    keep.append(line)
+            pred = "\n".join(keep)
+            preds.append(pred)
+        return preds
+            
+
     
     def get_bests(self):
         res = {}
@@ -117,6 +159,14 @@ class Decompiler:
             pred, dist = instance.find_best()
             res[key] = pred
         return res
+    
+    def get_sorted_preds(self):
+        res = {}
+        for key, instance in self.instances.items():
+            records = sorted(instance.info["records"], key = lambda x : x[1])
+            res[key] = [x[0] for x in records]
+        return res
+
 
 
 class DecompilerInstance:
@@ -137,6 +187,7 @@ class DecompilerInstance:
         self.best_asm = None
         self.best_dist = 1
         self.solved = False
+        self.cur_best_sketches = set([None])
 
         self.info = {
                     "task_name": task_name,
@@ -161,10 +212,12 @@ class DecompilerInstance:
         self.flag_configs[cc_type].append(flags)
         self.strip_configs.append(strip)
 
-    def record(self,  pred: str, dist: float):
+    def record(self,  pred: str, dist: float, sk_dist: float):
         if dist < self.best_dist:
             self.best_dist = dist
             self.best_pred = pred
+            if sk_dist == 0:
+                self.cur_best_sketches.add(gen_sketch(pred))
         self.info["records"].append((pred, dist))
         if dist == 0:
             self.solved = True
