@@ -19,7 +19,7 @@ def filter_code(code: str):
 def normalize_c_code(code: str, style='Google'):
     code = code.replace('\n\n', '\n')
     code = re.sub('/\\*.*?\\*/', '', code, flags=re.S)
-    code = re.sub('//.*', '', code)
+  # code = re.sub('//.*', '', code)
     code = re.sub('^\\s*#\\s*\\d+.*$', '', code, flags=re.MULTILINE)
     result = subprocess.run(['clang-format', f'--style={style}'],
                            input=code.encode('utf-8'),
@@ -42,7 +42,14 @@ STRING_RE = re.compile(
     r"|\'(?:\\.|[^\'\\])*\'"  # '...'
 )
 
-def gen_sketch(code: str) -> str:
+
+#sketch_prefix = '<Sketch Start>'
+#sketch_post = "<Sketch End>\n"
+sketch_prefix = "Sketch:"
+sketch_post = "End of sketch.\n"
+def gen_sketch(code: str, unknown: bool = False) -> str:
+    if unknown:
+        return sketch_prefix + "<unknown>" + sketch_post 
     if code == None:
         return None
     sketch_lines = []
@@ -55,8 +62,7 @@ def gen_sketch(code: str) -> str:
             continue
         indent = ' ' * (len(line) - len(line.lstrip()))
         sketch_lines.append(f"{indent} {' '.join(keywords)}")
-    return 'Sketch :\n' + '\n'.join(sketch_lines) + "\nEnd of sketch.\n" 
-   #return '\n'.join(sketch_lines) 
+    return sketch_prefix + "\n" + '\n'.join(sketch_lines) + "\n" + sketch_post 
 
 def shuffle_asm(asm: str):
     sec_tag = "\nDATA SECTION:\n"

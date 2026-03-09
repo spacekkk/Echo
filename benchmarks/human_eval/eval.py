@@ -11,6 +11,8 @@ from pdec.utils import edit_dist
 config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
 gcc = "../../scripts/cc/gcc/12/bin/gcc"
 
+# Turn this on for llm4dec
+need_header = True
 
 def worker(item):
     cc = Compiler()
@@ -20,6 +22,7 @@ def worker(item):
 
     c_path = f".decompile/{task_name}.c"
     bin_path = f".binary/{task_name}.o"
+    
 
     if not os.path.exists(c_path):
         return None
@@ -28,6 +31,10 @@ def worker(item):
 
     with open(c_path, "r") as f:
         pred = f.read()
+
+    if need_header:
+        header = item["func_dep"]
+        pred = header + "\n" + pred
 
     asm = cc.apply(pred, config)
     dist = edit_dist(gt_asm, asm)
@@ -42,9 +49,10 @@ def worker(item):
     with open(test_c_path, "w") as f:
         f.write(pred + "\n" + test)
 
+   #print(" ".join([gcc, "-O3", test_c_path, "-o", exe_path]))
     try:
         subprocess.run(
-            [gcc, "-O3", test_c_path, "-o", exe_path],
+            [gcc, "-O0", test_c_path, "-o", exe_path, "-lm"],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -52,7 +60,8 @@ def worker(item):
         subprocess.run([exe_path], check=True,
                        stdout=subprocess.DEVNULL, stderr = subprocess.DEVNULL, timeout=5)
         valid = True
-    except Exception:
+    except Exception as ex:
+      # print(ex)
         valid = False
 
     res = (task_name, dist, match, valid)

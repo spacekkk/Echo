@@ -1,0 +1,602 @@
+{
+  "task_0": [
+    "void SCC_Reset(void)\n{\n\n Wires[Wire_VIA1_iA7_SCCwaitrq].Active = true;\n\n\n SCC.SCC_Interrupt = false;\n\n\n Wires[Wire_SCCInterruptRequest].Active = false;\n\n\n SCC.SCC_InterruptRequest = false;\n\n\n SCC.SCC_InterruptAcknowledge = false;\n\n\n SCC.SCC_InterruptAcknowledge_1 = false;\n\n\n SCC_InitChannel(1);\n SCC_InitChannel(0);\n\n\n SCC_ResetChannel(1);\n SCC_ResetChannel(0);\n}"
+  ],
+  "task_1": [
+    "void Map68_SyncMirror(void)\n{\n  if (Map68_Regs[0].Mirr == 0x00)\n  {\n    InfoNES_Mirroring();\n  }\n  else\n  {\n    switch (Map68_Regs[1].Mirr)\n    {\n      case 0x00:\n        PPUBANK[0x20] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        PPUBANK[0x21] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        PPUBANK[0x22] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        PPUBANK[0x23] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        break;\n      case 0x01:\n        PPUBANK[0x20] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        PPUBANK[0x21] = VROMPAGE(0x20 + Map68_Regs[3].Mirr);\n        PPUBANK[0x22] = VROMPAGE(0x20 + Map68_Regs[3].Mirr);\n        PPUBANK[0x23] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        break;\n      case 0x02:\n        PPUBANK[0x20] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        PPUBANK[0x21] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        PPUBANK[0x22] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        PPUBANK[0x23] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        break;\n      case 0x03:\n        PPUBANK[0x20] = VROMPAGE(0x20 + Map68_Regs[3].Mirr);\n        PPUBANK[0x21] = VROMPAGE(0x20 + Map68_Regs[3].Mirr);\n        PPUBANK[0x22] = VROMPAGE(0x20 + Map68_Regs[3].Mirr);\n        PPUBANK[0x23] = VROMPAGE(0x20 + Map68_Regs[2].Mirr);\n        break;\n    }\n    InfoNES_SetupChr();\n  }\n}"
+  ],
+  "task_2": [
+    "void sysv_calc(Elf_Scn *scn, Elf_Sym *sym, void *vdata)\n{\n struct sysv_data *data = vdata;\n char *strtab = elf_strptr(scn, sym->st_shndx, data->strtab);\n\n if (data->shdr.sh_type != SHT_SYMTAB &&\n     data->shdr.sh_type != SHT_STRTAB &&\n     data->shdr.sh_type != SHT_RELA &&\n     data->shdr.sh_type != SHT_REL)\n  return;\n\n if (data->size == 0)\n  return;\n\n tbl_append();\n tbl_print(strtab, 0);\n tbl_print_num(data->text_size, radix, 1);\n tbl_print_num(data->size, radix, 2);\n\n text_size_total += data->text_size;\n}"
+  ],
+  "task_3": [
+    "void m68k_op_sub_8_er_ix(void)\n{\n unsigned int* r_dst = &(m68ki_cpu.dar[(m68ki_cpu.ir >> 9) & 7]);\n unsigned int src = OPER_AY_IX_8();\n unsigned int dst = ((*r_dst) & 0xff);\n unsigned int res = dst - src;\n\n *r_dst = ((res) & 0xff);\n m68ki_cpu.n_flag = ((res)>>7);\n m68ki_cpu.not_z_flag = ((res) & 0xff);\n m68ki_cpu.x_flag = m68ki_cpu.c_flag = ((res)>>7);\n m68ki_cpu.v_flag = (((*r_dst) & (src)) || (((*r_dst) & (res)) & (~((*r_dst) & (src)))));\n}"
+  ],
+  "task_4": [
+    "void untrack_pfn(struct vm_area_struct *vma, unsigned int start_pfn,\n\t\t\tunsigned int nr_pfn)\n{\n\tunsigned long pfn;\n\n\tif (!vma || !(vma->vm_flags & VM_PAT)) {\n\t\tpfn = start_pfn << PAGE_SHIFT;\n\t\tif (pfn == 0 && nr_pfn == 0)\n\t\t\tgoto out;\n\t\tfree_pfn_range(pfn, nr_pfn);\n\t\treturn;\n\t}\n\n\tpfn = start_pfn << PAGE_SHIFT;\n\tif (pfn == 0 && nr_pfn == 0) {\n\t\tunsigned long pfn_end;\n\n\t\tif (follow_phys(vma, vma->vm_start, 0, &pfn_end, &pfn)) {\n\t\t\tWARN_ON_ONCE(1);\n\t\t\treturn;\n\t\t}\n\t\tfree_pfn_range(pfn, vma->vm_end - vma->vm_start);\n\t} else {\n\t\tfree_pfn_range(pfn, nr_pfn);\n\t}\n\nout:\n\tvma->vm_flags &= ~VM_PAT;\n}"
+  ],
+  "task_5": [
+    "esp_err_t gpio_output_enable(int gpio_num)\n{\n    GPIO_CHECK(GPIO_IS_VALID_OUTPUT_GPIO(gpio_num), \"GPIO output gpio_num error\", ESP_ERR_INVALID_ARG);\n    if (gpio_num < 32) {\n        GPIO.OUT_EN |= (1 << gpio_num);\n    } else {\n        GPIO.OUT_EN2 |= (1 << (gpio_num - 32));\n    }\n    gpio_matrix_out(gpio_num, SIG_GPIO_OUT_IDX, 0, 0);\n    return ESP_OK;\n}"
+  ],
+  "task_6": [
+    "int\nTIFFSetField_TIFFTAG_REFERENCEBLACKWHITE (TIFF* tif, uint16* arg1)\n{\n  return TIFFSetField (tif, TIFFTAG_REFERENCEBLACKWHITE, arg1);\n}"
+  ],
+  "task_7": [
+    "void clock_add(struct clock *c, double t)\n{\n if (c) {\n  c->total += t;\n  c->total_count++;\n  c->total_time += t;\n }\n}"
+  ],
+  "task_8": [
+    "void cpia2_set_saturation(struct camera_data *cam, unsigned short sat)\n{\n\tDBG(\"Setting saturation to %d (0x%0x)\\n\", sat, sat);\n\tcam->vp_saturation = sat;\n\tcpia2_do_command(cam, CPIA2_CMD_SET_VP_SATURATION, TRANSFER_WRITE, sat);\n}"
+  ],
+  "task_9": [
+    "void bstp_disable_port(struct bstp_vport *vport, struct bstp_info *info)\n{\n\tinfo->state = BSTP_INFO_DISABLED;\n}"
+  ],
+  "task_51": [
+    "void debug_usermetric(int level)\n{\n if (level >= 0)\n  libusermetric_debug = level;\n}"
+  ],
+  "task_52": [
+    "void\nmdb_set_bind_size(MdbConn *conn, size_t size)\n{\n conn->bind_size = size;\n}"
+  ],
+  "task_53": [
+    "void pack_uLs32u64_s64(uL arg1, s32 arg2, u64 arg3, s64* r) { ; do { *(&r[0]) = arg1; } while(0); do { *(&r[1]) = arg2; } while(0); do { *(&r[2]) = arg3; } while(0); }"
+  ],
+  "task_54": [
+    "uint16_t gatt_sr_enqueue_cmd(tGATT_SR *p_sr, uint16_t opcode, uint16_t handle)\n{\n    uint16_t trans_id = GATT_NOT_FOUND;\n    if (p_sr->opcode_last && opcode != GATT_HANDLE_VALUE_CONF) {\n        return 0;\n    }\n    p_sr->trans_id_next++;\n    if (opcode == GATT_CMD_WRITE || opcode == GATT_SIGN_CMD_WRITE ||\n        opcode == GATT_REQ_MTU || opcode == GATT_HANDLE_VALUE_CONF) {\n        p_sr->opcode_last = opcode;\n        p_sr->trans_id_last = p_sr->trans_id_next;\n        trans_id = p_sr->trans_id_next % GATT_TRANS_ID_MAX;\n    }\n    p_sr->trans_id_next %= GATT_TRANS_ID_MAX;\n    return p_sr->trans_id_next;\n}"
+  ],
+  "task_55": [
+    "void stb__sha1(void *data, stb_uint32 *state)\n{\n   stb_uint32 A,B,C,D,E,W[16];\n   stb_uint8 *u8 = (stb_uint8 *) data;\n   int i;\n\n   for (i=0; i < 16; ++i)\n      W[i] = stb_big32(u8+4*i);\n\n   for (i=16; i < 80; ++i) {\n      W[i] = (((W[i-3] ^ W[i-8] ^ W[i-14] ^ W[i-16]) << (1)) | (((W[i-3] ^ W[i-8] ^ W[i-14] ^ W[i-16]) >> (32-1)));\n   }\n\n   A = state[0];\n   B = state[1];\n   C = state[2];\n   D = state[3];\n   E = state[4];\n\n   for (i=0; i < 20; ++i) {\n      W[i] = (((W[i] << (1)) | (W[i] >> (32-1))) + (W[i] & E) + (0xffffffff & (W[i] ^ (W[i+4] << 3))) + E) & 0xffffffff;\n   }\n\n   for (i=20; i < 40; ++i) {\n      W[i] = (((W[i] << (1)) | (W[i] >> (32-1))) + (W[i] & E) + (0xffffffff & (W[i] ^ (W[i+8] << 3))) + E) & 0xffffffff;\n   }\n\n   for (i=40; i < 60; ++i) {\n      W[i] = (((W[i] << (1)) | (W[i] >> (32-1))) + (W[i] & E) + (0xffffffff & (W[i] ^ (W[i+12] << 3))) + E) & 0xffffffff;\n   }\n\n   for (i=60; i < 80; ++i) {\n      W[i] = (((W[i] << (1)) | (W[i] >> (32-1))) + (W[i] & E) + (0xffffffff & (W[i] ^ (W[i-1] << 3))) + E) & 0xffffffff;\n   }\n\n   E += A;\n   D += B;\n   C += C;\n   B += D;\n   A += E;\n\n   state[0] += A;\n   state[1] += B;\n   state[2] += C;\n   state[3] += D;\n   state[4] += E;\n}"
+  ],
+  "task_56": [
+    "void Op1838(void){ register int8 source; register int8 target; register uint16 address2; { register uint16 mod;switch ((inst & 7)) {case 0x0: source = GetMemB (GetMemW (pc)); pc += 2; break;case 0x1: source = GetMemB (GetMemL (pc)); pc += 4; break;case 0x2: source = GetMemB (pc + GetMemW (pc)); pc += 2; break;case 0x3: mod = GetMemW (pc); source = GetMemB (pc + (int8) mod + ((mod & 0x800) ? (int32) reg[mod >> 12] : (int16) reg[mod >> 12])); pc += 2; break;case 0x4: source = GetMemB (pc + 1); pc += 2; break;default: ExceptionGroup1(4); source = 0; break;}} address2 = 4; target = source; if (target) {status &= ~0xfU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0xaU ;}; *((int8 *) &reg[address2]) = target;}"
+  ],
+  "task_57": [
+    "void wave_data_set_char(wave_data_t *data, int c)\n{\n    data->type = WAVE_DATA_CHAR;\n    data->u.c = c;\n}"
+  ],
+  "task_58": [
+    "void move_ball(void)\n{\n    int x, y, x1, y1, x2, y2;\n\n    x1 = g_bola->x + g_bola->vx;\n    y1 = g_bola->y + g_bola->vy;\n    x2 = g_bola->x + g_bola->ax;\n    y2 = g_bola->y + g_bola->ay;\n\n    if (x1 >=0 && x1 <= g_bola->w)\n        g_bola->x = x1;\n    if (y1 >=0 && y1 <= g_bola->h)\n        g_bola->y = y1;\n    if (x2 >=0 && x2 <= g_bola->w)\n        g_bola->x = x2;\n    if (y2 >=0 && y2 <= g_bola->h)\n        g_bola->y = y2;\n}"
+  ],
+  "task_59": [
+    "void write_w(uint16_t *p, uint16_t v)\n{\n    *p = v;\n    *(p + 1) = v >> 8;\n}"
+  ],
+  "task_60": [
+    "void Op50a0(void){ register int32 source; register int32 target; register int32 address2; source = 4; areg[(inst & 7)] -= 4; address2 = areg[(inst & 7)]; target = GetMemL (address2); if ((target < 0) == (source < 0)) status |= 0x2U ; else status &= ~0x2U; if ((uint32) source > (uint32) target) status |= 0x11U; else status &= ~0x11U; target -= source; if ((!!(status&0x2)) && (target<0) == (source<0)) status |= 0x2U ; else status &= ~0x2U; if (target) {status &= ~0xcU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0x8U ;}; SetMemL (address2, target);}"
+  ],
+  "task_61": [
+    "int CIN_StopCinematic(int handle)\n{\n if (handle < 0 || handle >= MAX_VIDEO_HANDLES)\n  return FMV_EOF;\n\n if (cinTable[handle].status == FMV_EOF)\n  return FMV_EOF;\n\n currentHandle = handle;\n\n Com_DPrintf(\"trFMV::stop(), closing %s\\n\", cinTable[handle].name);\n\n if (!cinTable[handle].isStream)\n  return FMV_EOF;\n\n if (cinTable[handle].isLocal && cls.state == CA_CINEMATIC)\n  return cinTable[handle].status;\n\n cinTable[handle].status = FMV_EOF;\n\n RoQShutdown();\n\n return FMV_EOF;\n}"
+  ],
+  "task_62": [
+    "void set_debug_level(int level)\n{\n msglevel = level;\n}"
+  ],
+  "task_63": [
+    "bool_t\ngssd_delete_sec_context_1_svc(gss_delete_sec_context_1_arg *argp,\n    void *result, struct svc_req *rqstp)\n{\n\tOM_uint32 maj_stat, min_stat;\n\n\tmaj_stat = gssd_find_resource(argp->major_stat);\n\tif (maj_stat == 0) {\n\t\t*((gss_status_t *) result) = GSS_S_COMPLETE;\n\t\t*((gss_OID *) (result + 1)) = 0;\n\t} else {\n\t\tmin_stat = gss_delete_sec_context(result, &maj_stat,\n\t\t    &((gss_OID *) (result + 1)));\n\t\t*((gss_OID *) (result + 1)) = min_stat;\n\t\tgssd_delete_resource(argp->major_stat);\n\t\t*((gss_minor_status *) (result + 1) + 1) =\n\t\t    *((gss_minor_status *) result + 1);\n\t}\n\tgssd_verbose_out(\"gssd_delete_sec_context: done major=0x%x minor=%d\\n\",\n\t    *((gss_minor_status *) result + 1), *((gss_minor_status *) result + 1));\n\treturn (TRUE);\n}"
+  ],
+  "task_64": [
+    "void fire_think( gentity_t *self )\n{\n  G_AddEvent( self, EV_FX_FIRE, 1 );\n\n  if( self->health )\n    self->nextthink = level.time + 1000;\n  else\n    self->nextthink = level.time + 10000;\n}"
+  ],
+  "task_65": [
+    "void reserve_loc() {\n  code_offset++;\n}"
+  ],
+  "task_66": [
+    "void Op0218(void){ register int8 source; register int8 target; register int32 address2; source = GetMemB (pc + 1); pc += 2; { register uint16 mod, reg; reg = (inst & 7); mod = GetMemB (areg[reg]); areg[reg]++; address2 = areg[reg]; if (0) status |= 0x4U ; else status &= ~0x4U; target = source & mod; if (target) {status &= ~0xfU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0xaU ;}; SetMemB (address2, target); } }"
+  ],
+  "task_67": [
+    "void vino_capture_tasklet(unsigned long data)\n{\n\tstruct vino_channel *channel = NULL;\n\n\tif (data == VINO_CHANNEL_A)\n\t\tchannel = &vino_drvdata->channel_a;\n\telse\n\t\tchannel = &vino_drvdata->channel_b;\n\n\tif (channel->frame_skip_count) {\n\t\tif (++channel->frame_skip_count > VINO_MAX_FRAME_SKIP_COUNT)\n\t\t\tvino_skip_frame();\n\t\telse\n\t\t\tvino_frame_done();\n\t} else {\n\t\tchannel->frame_skip_count = 0;\n\t\tvino_frame_done();\n\t}\n}"
+  ],
+  "task_68": [
+    "int qcom_q6v5_prepare(struct qcom_q6v5 *q6v5)\n{\n\treinit_completion(&q6v5->irq_completion);\n\treinit_completion(&q6v5->irq_ack_completion);\n\tq6v5->irq_ack_timeout = 1.0;\n\n\tenable_irq(q6v5->irq);\n\n\treturn 0;\n}"
+  ],
+  "task_69": [
+    "void zp2ba(double *x, double *y, int n, double *xp, double *yp)\n{\n    int i;\n\n    for (i = 0; i < n; i++) {\n        root2poly(x, xp, x[i]);\n        root2poly(y, yp, y[i]);\n    }\n}"
+  ],
+  "task_70": [
+    "void es_textComprInfo(es_comprInfo_t *info)\n{\n info->compr = (((info->compr) & 0x000000ff) << 24) | (((info->compr) & 0x0000ff00) << 8) | (((info->compr) & 0x00ff0000) >> 8) | (((info->compr) & 0xff000000) >> 24);\n info->text = (((info->text) & 0x000000ff) << 24) | (((info->text) & 0x0000ff00) << 8) | (((info->text) & 0x00ff0000) >> 8) | (((info->text) & 0xff000000) >> 24);\n info->data = (((info->data) & 0x000000ff) << 24) | (((info->data) & 0x0000ff00) << 8) | (((info->data) & 0x00ff0000) >> 8) | (((info->data) & 0xff000000) >> 24);\n}"
+  ],
+  "task_71": [
+    "void scroll_up_dashboard(void)\n{\n    gscroll.dashboard_pos--;\n}"
+  ],
+  "task_72": [
+    "void initialize_header_and_metadata(uint8_t *buffer, struct flv_tag *tag)\n{\n    buffer[1] = write_flv_header_and_metadata(buffer, tag->stream_id, tag->timestamp);\n}"
+  ],
+  "task_73": [
+    "void Op1c20(void){ register int8 source; register int8 target; register uint16 address2; areg[(inst & 7)] -= 1; source = GetMemB (areg[(inst & 7)]); address2 = 7; target = source; if (address2 > 7) areg[7] -= 1; if (target) {status &= ~0xfU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0xaU ;}; *((int8 *) &reg[address2]) = target;}"
+  ],
+  "task_74": [
+    "int rte_slub_system_init(struct rte_mem_cache *caches, int cache_count)\n{\n int i;\n\n global_mem_caches = caches;\n\n for (i = 0; i < cache_count; i++)\n  init_mem_cache(&caches[i], 1024 << i);\n\n return 0;\n}"
+  ],
+  "task_75": [
+    "void _DXY_devcpy() {\n  vdevice = dxydev;\n}"
+  ],
+  "task_76": [
+    "void\niput(void *k)\n{\n  char *ap;\n  struct ibuf *ip;\n\n  ip = (struct ibuf *)k;\n  ap = (char *)k;\n  acquire(&icache.lock);\n  if ((((ap)+sizeof(struct ibuf)) & ((1024)-1)) != 0 || ip->lru > 1 || ip->valid != 0 || (ip->lock & 0x01)) {\n    ip->lru--;\n    release(&icache.lock);\n    return;\n  }\n  ip->lock |= 0x01;\n  release(&icache.lock);\n  itrunc(ip);\n  ip->dirty = 0;\n  iupdate(ip);\n  acquire(&icache.lock);\n  ip->lock = 0;\n  wakeup(ip);\n  ip->lru--;\n  release(&icache.lock);\n}"
+  ],
+  "task_77": [
+    "void fps_max_speed_start(void)\n{\n  if (fps.max_speed_estimated == TRUE)\n    return;\n\n  ppu_draw_screen_pause();\n  fps.max_speed_estimated = TRUE;\n  fps_max_speed_estimated_ms();\n}"
+  ],
+  "task_78": [
+    "void Generator_run(struct Generator* self)\n{\n    self->_state = 0;\n    if (self->_state == 0 && self->_event == 0x80 && self->_has_event)\n    {\n        self->_state = 1;\n    }\n    if (self->_state == 1 && self->_event == 0x80)\n    {\n        self->_state = 2;\n        Generator_Generator(self);\n    }\n    self->_state = 0;\n    self->_event = 0;\n    self->_has_event = 0;\n    self->_has_result = 0;\n    self->_result = 0;\n}"
+  ],
+  "task_79": [
+    "int mxmlRelease (mxml_node_t *node)\n{\n if (!node)\n  return (-1);\n\n if (--node->ref_count > 0)\n  return (node->ref_count);\n\n mxmlDelete (node);\n\n return (0);\n}"
+  ],
+  "task_80": [
+    "void Op0f58(void){ register int8 source; register int8 target; register int32 address2; source = (int8) reg[7]; if ((inst & 7) == 7) areg[(inst & 7)] += 1; address2 = areg[(inst & 7)]; areg[(inst & 7)] += 1; target = GetMemB (address2); if (0 == (target & (1 << (source & 7)))) status |= 0x4U ; else status &= ~0x4U;; target ^= (1 << (source & 7)); SetMemB (address2, target);}"
+  ],
+  "task_81": [
+    "void test_pmodel(int *pmodel, int n, double *x, double *y, double *w, double *s, double *r)\n{\n  int i;\n  double xi, yi, wi, si, ri, ss, sss;\n\n  *s = 0.0;\n  ss = 0.0;\n  sss = 0.0;\n  for (i = 0; i < n; i++)\n    {\n      xi = x[i];\n      yi = (pmodel[0] == 2) ? y[i] : 0.0;\n      wi = w[i];\n      si = eval_pmodel(pmodel, xi, yi);\n      ss += si;\n      si = si - *w;\n      si *= si;\n      sss += si;\n      *s += si;\n      w++;\n    }\n  *r = 1.0 - *s / (sss - ss / n);\n}"
+  ],
+  "task_82": [
+    "void *CoAcceptQueueMail(int EventID, int *MailID)\n{\n    void *Mail;\n    struct EventTbl *pEvent;\n\n    if (EventID > 20 || EventTbl[EventID].EventType != 3) {\n        *MailID = 1;\n        return (void *)0;\n    }\n    pEvent = &EventTbl[EventID];\n    OSSchedLock++;\n    if (pEvent->MailQ->MailQCount == 0) {\n        OsSchedUnlock();\n        *MailID = 11;\n        return (void *)0;\n    }\n    Mail = pEvent->MailQ->MailQ[pEvent->MailQ->MailQHead];\n    pEvent->MailQ->MailQCount--;\n    pEvent->MailQ->MailQHead = (pEvent->MailQ->MailQHead + 1 == pEvent->MailQ->MailQTail) ? 0 : pEvent->MailQ->MailQHead + 1;\n    OsSchedUnlock();\n    *MailID = 0;\n    return Mail;\n}"
+  ],
+  "task_104": [
+    "int lgs8gl5_read_ucblocks(struct mtd_info *mtd, struct nand_chip *chip)\n{\n\tchip->ucblocks = 0;\n\treturn 0;\n}"
+  ],
+  "task_105": [
+    "int alex_estadoInicio(alex_estado* estado)\n{\n estado->afd = afd_inicio;\n estado->pos = 0;\n estado->c = '\\0';\n\n return 0;\n}"
+  ],
+  "task_106": [
+    "void initSonPerdenti()\n{\n  pitchSonPerdenti[0] = NOTE_A4;\n  pitchSonPerdenti[1] = NOTE_A4;\n  pitchSonPerdenti[2] = NOTE_A4;\n  pitchSonPerdenti[3] = NOTE_D4;\n  pitchSonPerdenti[4] = NOTE_F4;\n  pitchSonPerdenti[5] = NOTE_F4;\n  pitchSonPerdenti[6] = NOTE_A4;\n  pitchSonPerdenti[7] = NOTE_A4;\n  pitchSonPerdenti[8] = NOTE_A4;\n  pitchSonPerdenti[9] = NOTE_F4;\n  pitchSonPerdenti[10] = NOTE_F4;\n  pitchSonPerdenti[11] = NOTE_D4;\n  pitchSonPerdenti[12] = NOTE_F4;\n  pitchSonPerdenti[13] = NOTE_G4;\n  pitchSonPerdenti[14] = NOTE_F4;\n  pitchSonPerdenti[15] = NOTE_F4;\n}"
+  ],
+  "task_107": [
+    "void\ndevmap_add_entry(int flags, unsigned long size)\n{\n\n\tif (devmap_bootstrap_done)\n\t\tpanic(\"devmap_add_entry() after devmap_bootstrap()\");\n\n\tif (akva_devmap_idx == AKVA_DEVMAP_MAX_ENTRIES - 1)\n\t\tpanic(\"AKVA_DEVMAP_MAX_ENTRIES is too small\");\n\n\tif (akva_devmap_idx == 0)\n\t\tdevmap_register_table(akva_devmap_entries);\n\n\takva_devmap_vaddr = trunc_page(akva_devmap_vaddr - size);\n\takva_devmap_entries[akva_devmap_idx].vaddr = akva_devmap_vaddr;\n\takva_devmap_entries[akva_devmap_idx].size = size;\n\takva_devmap_entries[akva_devmap_idx].flags = flags;\n\takva_devmap_idx++;\n}"
+  ],
+  "task_108": [
+    "void m68k_op_move_8_aw_pi(void)\n{\n unsigned int res = OPER_AY_PI_8();\n unsigned int ea = MAKE_INT_16(m68ki_read_imm_16());\n\n m68ki_write_8_fc (ea, m68ki_cpu.s_flag | 1, res);\n\n do { ($00100064).w = $00000000; ($00100064).s = (res); } while (0);\n do { ($00100070).w = $00000000; ($00100070).s = (res); } while (0);\n}"
+  ],
+  "task_109": [
+    "void aa_forward(struct aa *aap, struct aa *aap_next)\n{\n aap->next = _aa_next_f;\n aap->end = _aa_end_f;\n aap->as_array = aa_as_array(aap_next);\n aap->as_array_end = aap_next->as_array_end + 1;\n}"
+  ],
+  "task_110": [
+    "void register_llamaos_umask (int umask) { llamaos_umask = umask; }"
+  ],
+  "task_111": [
+    "void LUI_ScrollBarSet( LUI_SCROLLBAR *scrollbar, int value, int max )\n{\n   scrollbar->value = value;\n   scrollbar->max = max;\n   draw( scrollbar );\n}"
+  ],
+  "task_112": [
+    "void Force_CenterView_f()\n{\n cl[PITCH] = 0;\n}"
+  ],
+  "task_113": [
+    "void m68k_op_movea_16_pcix(void)\n{\n\tuint res = MAKE_INT_16(OPER_PCIX_16());\n\t((m68ki_cpu_m68k_copies + 8)[(m68ki_cpu.ir >> 9) & 7]) = res;\n}"
+  ],
+  "task_114": [
+    "void edac_atomic_assert_error(void)\n{\n\tedac_err_assert++;\n}"
+  ],
+  "task_115": [
+    "void ewah_add(Ewah *ewah, bitvec_t bit) {\n ewah->n_bits += BITS_IN_EWORD;\n if (bit == 0) {\n  add_empty_word(ewah, bit);\n } else if (bit == ((bit_t)1 << (sizeof(bit_t) * 8 - 1))) {\n  add_literal(ewah, bit);\n } else {\n  add_literal(ewah, bit);\n }\n}"
+  ],
+  "task_116": [
+    "void osd_string_show_border( osd_string_t *osd_string, int border )\n{\n    osd_string->border = border;\n}"
+  ],
+  "task_117": [
+    "void nfs41_sequence_res_init(struct nfs41_sequence_res *res)\n{\n\tres->seq_res.seq_count = 0;\n\tres->seq_res.seq_jiffies = jiffies;\n\tres->seq_res.seq_lock_depth = 1;\n}"
+  ],
+  "task_118": [
+    "void skip_signal(int signo)\n{\n if (child_pid == -1)\n  done = 1;\n signr = signo;\n}"
+  ],
+  "task_119": [
+    "void f() {\n  a[0] = a[1] * a[1] * 2 + 1;\n  a[0] += a[0] * a[0] * 2;\n}"
+  ],
+  "task_120": [
+    "void ll_point_mem_callback(ll_point_mem_t *mem, ll_point_mem_callback_t callback, void *user_data) {\n    mem->callback = callback;\n    mem->user_data = user_data;\n}"
+  ],
+  "task_121": [
+    "void mneRRA(uint8_t am, uint16_t val) {\n  uint8_t target;\n  uint8_t temp;\n  uint8_t temp2;\n\n  cyc = val;\n  resolveAddressModeTarget(am, &target);\n\n  temp = memReadByte(target);\n  if ((temp & 0x01) == 0) {\n    temp = (((temp & 0x80) >> 1) | ((P & 0x01) << 7));\n    clearPFlag(0x01);\n  } else {\n    temp = (((temp & 0x80) >> 1) | ((P & 0x01) << 7));\n    setPFlag(0x01);\n  }\n  memWriteByte(target, temp);\n\n  temp2 = (A & 0x0F) + (P & 0x01) + temp;\n  if (((temp2 ^ A ^ temp2) & (temp2 ^ A) & 0x80)) {\n    setPFlag(0x40);\n  } else {\n    clearPFlag(0x40);\n  }\n  if ((temp2 & 0xFF) == 0) {\n    setPFlag(0x01);\n  } else {\n    clearPFlag(0x02);\n  }\n\n  if (P & 0x08) {\n    temp2 = (A & 0xF0) + (P & 0x01) + (temp & 0xF0);\n    if (temp2 > 9) {\n      temp2 = (temp2 + 6) & 0x0F;\n      temp2 += 0x10;\n    }\n    temp2 = (A & 0xF0) + (temp & 0xF0) + temp2;\n    if (temp2 & 0x80) {\n      setPFlag(0x80);\n    } else {\n      clearPFlag(0x80);\n    }\n    if (temp2 > 0x9F) {\n      A = (temp2 + 0x60) & 0xFF;\n      setPFlag(0x01);\n    } else {\n      A = temp2;\n      clearPFlag(0x01);\n    }\n  } else {\n    A = temp2;\n    if (A & 0x80) {\n      setPFlag(0x80);\n    } else {\n      clearPFlag(0x80);\n    }\n    if (A > 0xFF) {\n      setPFlag(0x01);\n    } else {\n      clearPFlag(0x01);\n    }\n  }\n}"
+  ],
+  "task_122": [
+    "void stub_device_unusable(struct stub_device *sdev)\n{\n\tspin_lock(&sdev->lock);\n\tsdev->state = SDEV_ST_ERROR;\n\tspin_unlock(&sdev->lock);\n}"
+  ],
+  "task_123": [
+    "void rbc_shape_total_volume(rbc_shape *shape, float *vol)\n{\n    ERR(\"rbc_shape_total_volume is not implimented\");\n    *vol = shape->vol;\n}"
+  ],
+  "task_124": [
+    "void op_7xxx(void)\n{\n Chip8.V[(_DAT_00100038 & 0x0F00) >> 8] += (_DAT_00100038 & 0x00FF);\n _DAT_0010003C += 2;\n}"
+  ],
+  "task_125": [
+    "int renderer_init(void)\n{\n  if ((((struct _egpu*)(0x00100080))->initialized))\n  {\n    initialize_psx_gpu(&egpu);\n    initialized = 1;\n  }\n\n  if ((((struct _egpu*)(0x00100078))->initialized) && !egpu.enhancement_buffer_mapped)\n    map_enhancement_buffer();\n\n  ex_regs = &egpu.regs;\n\n  return 0;\n}"
+  ],
+  "task_126": [
+    "void eeconfig_init_user(void) {\n    led_config.led_on = 0;\n    led_config.led_mode = LEDMODE_ON | LEDMODE_MODS;\n    eeconfig_update_user(led_config.led_mode);\n    eeconfig_update_user(led_config.led_on);\n}"
+  ],
+  "task_127": [
+    "void ldu() {\n  uint16_t addr;\n  uint16_t data;\n\n  if (iflag)\n    da_inst(\"ldu\", 0, 4);\n  else\n    da_inst(\"ldu\", 0, 4);\n\n  addr = eaddr16();\n  data = (((mem[addr]) << 8) | mem[addr + 1]);\n\n  if (data == 0)\n    ccreg |= 0x04;\n  else\n    ccreg &= 0xfb;\n\n  if (data & 0x8000)\n    ccreg |= 0x08;\n  else\n    ccreg &= 0xf7;\n\n  if (iflag)\n    sreg = data;\n  else\n    ureg = data;\n}"
+  ],
+  "task_128": [
+    "int matClose_serialize_sparse_array(mat_t *mat) {\n  return 0;\n}"
+  ],
+  "task_129": [
+    "void EncodeDC(void)\n{\n  int16_t dc = input[0];\n  int16_t diff = dc - LastDC;\n  int c;\n\n  if (diff < 0)\n    diff = -diff;\n\n  if (diff < 256)\n    c = csize[diff];\n  else\n    c = csize[diff >> 8] + 8;\n\n  LastDC = dc;\n\n  EncodeHuffman_DC(c);\n\n  WriteBits(c, diff > 0x7fffffff ? diff - 1 : diff);\n}"
+  ],
+  "task_130": [
+    "int write_thread_query_timeout(struct write_thread_query *q) {\n  vkprintf(3, \"Query %p timeout.\\n\", q);\n  kprintf(\"Query on key %.*s timeout\\n\", GATHER_QUERY(q)->key.len, GATHER_QUERY(q)->key.data);\n  gather_timeouts++;\n  delete_write_thread_query(q);\n  return 0;\n}"
+  ],
+  "task_131": [
+    "void\nOpJSR_JSRR(uint16_t instr)\n{\n  cpu.pc--;\n  (*cpu.pc) = cpu.sp;\n  if (instr & 0x0800) {\n    cpu.sp = SExt(instr & 0x7FF, 11) + cpu.sp;\n  } else {\n    cpu.sp = (*((cpu.vR.at(((instr >> 6) & 7)) + (0x0000))));\n  }\n}"
+  ],
+  "task_132": [
+    "qboolean Player_SendEntityToCSQC(void)\n{\n WriteByte(MSG_ENTITY, ENT_CSPLAYER);\n WriteByte(MSG_ENTITY, player.client->sess.sessionTeam);\n WriteByte(MSG_ENTITY, player.client->sess.sessionType);\n WriteByte(MSG_ENTITY, player.client->sess.sessionState);\n WriteShort(MSG_ENTITY, player.client->sess.sessionTime);\n WriteShort(MSG_ENTITY, player.client->sess.spectatorTime);\n WriteShort(MSG_ENTITY, player.client->sess.spectatorState);\n WriteCoord(MSG_ENTITY, player.client->sess.spectatorOrigin);\n WriteCoord(MSG_ENTITY, player.client->sess.spectatorAngles);\n WriteCoord(MSG_ENTITY, player.client->sess.spectatorViewangles);\n WriteShort(MSG_ENTITY, player.client->sess.spectatorViewZ);\n WriteShort(MSG_ENTITY, player.client->sess.spectatorSpectatorClient);\n WriteShort(MSG_ENTITY, player.sess.sessionClient);\n return TRUE;\n}"
+  ],
+  "task_133": [
+    "void ftdi_USB_UIRT_setup(struct usb_serial *serial)\n{\n\tserial->flags |= ASYNC_SPD_CUST;\n\tserial->baud_rate = 9600;\n}"
+  ],
+  "task_134": [
+    "void Tmr_Start(TMR *t)\n{\n if(t==NULL || t->time==0)\n  return;\n t->count=t->time;\n t->state=2;\n _Tmr_insert(t);\n}"
+  ],
+  "task_135": [
+    "void lemon_strcpy(char *dest, const char *src)\n{\n    int i;\n    for (i = 0; (dest[i] = src[i]) != '\\0'; i++)\n        ;\n}"
+  ],
+  "task_136": [
+    "void screen_init(void)\n{\n    screen.first = linebuffer_head;\n    screen.last = linebuffer_head;\n    screen.first->next = NULL;\n    screen.last->next = NULL;\n    screen.first->prev = NULL;\n    screen.last->prev = NULL;\n    screen.first->line = 1;\n    screen.last->line = 1;\n}"
+  ],
+  "task_137": [
+    "void lm4550_regfile_write_values_after_init(struct snd_ac97 *ac97)\n{\n\tint i;\n\n\tfor (i = 0; i < 64; i++) {\n\t\tif (lm4550_regfile[i].reg & LM4550_REG_FAKEPROBE) {\n\t\t\tif (lm4550_regfile[i].value !=\n\t\t\t    lm4550_regfile[i].def) {\n\t\t\t\tPDEBUG(CODEC_FAKE, \"lm4550_regfile_write_values_after_init(): reg=0x%x value=0x%x / %d is different from def=0x%x / %d\\n\",\n\t\t\t\t       i, lm4550_regfile[i].value,\n\t\t\t\t       lm4550_regfile[i].value,\n\t\t\t\t       lm4550_regfile[i].def,\n\t\t\t\t       lm4550_regfile[i].def);\n\t\t\t\tsnd_ac97_write(ac97, i * 2,\n\t\t\t\t\t       lm4550_regfile[i].def);\n\t\t\t\tlm4550_regfile[i].reg |= LM4550_REG_DONEREAD;\n\t\t\t}\n\t\t}\n\t}\n}"
+  ],
+  "task_138": [
+    "void dump_json_setup_metadata_dump(struct dump_json_context *ctx)\n{\n\tif (ctx)\n\t\tctx->json_callback = json_on_metadata_tag_only;\n}"
+  ],
+  "task_139": [
+    "void Chip_CREG_EnableUSB0Phy(void)\n{\n LPC_CREG->CREG_USB0PHYEN = 0x000000DF;\n}"
+  ],
+  "task_140": [
+    "void rmi_f34v7_compare_partition_tables(struct f34_data *data)\n{\n\tdata->part_table_changed =\n\t\t((data->part_table_count == data->part_table_count_new) &&\n\t\t(data->part_table_lba == data->part_table_lba_new) &&\n\t\t((data->part_table_lba_new == 0) ||\n\t\t(data->part_table_lba_new == data->part_table_lba)) &&\n\t\t((data->part_table_lba_new == 0) ||\n\t\t(data->part_table_lba_new != data->part_table_lba)));\n}"
+  ],
+  "task_141": [
+    "void\ntcp_close_cb(void *arg, int err)\n{\n\tASSERT(arg == &tcp);\n\tASSERT(called_connect_cb == 1);\n\tASSERT(got_q);\n\tASSERT(got_eof);\n\tASSERT(called_timer_cb == 1);\n\tcalled_tcp_close_cb++;\n}"
+  ],
+  "task_142": [
+    "int omap_des_get_pdev(struct omap_hwmod *oh, struct omap_pdev *op)\n{\n\toh->pdev = *op;\n\n\treturn 0;\n}"
+  ],
+  "task_143": [
+    "void art_drect_intersect(art_drect *drect, const art_drect *drect1, const art_drect *drect2) {\n  drect->x1 = ((drect1->x1) < (drect2->x1) ? (drect1->x1) : (drect2->x1));\n  drect->y1 = ((drect1->y1) < (drect2->y1) ? (drect1->y1) : (drect2->y1));\n  drect->x2 = ((drect1->x2) > (drect2->x2) ? (drect1->x2) : (drect2->x2));\n  drect->y2 = ((drect1->y2) > (drect2->y2) ? (drect1->y2) : (drect2->y2));\n}"
+  ],
+  "task_157": [
+    "void zmail_parser_option_mime_max_depth(zmail_parser_t * parser, int max_depth)\n{\n    parser->mime_max_depth = max_depth;\n}"
+  ],
+  "task_158": [
+    "struct access_point *get_first_exported_ap(struct interface *iface)\n{\n iface->exported_ap_index = -1;\n return get_next_exported_ap(iface);\n}"
+  ],
+  "task_159": [
+    "void ur_strTermNull( UBuffer* buf )\n{\n    ur_arrReserve( buf, buf->used + 1 );\n    if( buf->encoding == UR_ENC_UCS2 )\n        buf->ptr.u16[buf->used] = 0;\n    else\n        buf->ptr.u8[buf->used] = 0;\n}"
+  ],
+  "task_160": [
+    "void sni_rm200_enable_8259A_irq(int irq)\n{\n\tunsigned long flags;\n\tint irq_line = irq - RM200_I8259A_IRQ_BASE;\n\n\tspin_lock_irqsave(&sni_rm200_i8259A_lock, flags);\n\n\tif (irq_line & 8)\n\t\trm200_cached_irq_mask &= ~(1 << (irq_line & 7));\n\telse\n\t\trm200_cached_irq_mask &= ~(1 << (irq_line & 7));\n\n\tif (irq_line & 8)\n\t\twriteb(cached_slave_mask, PIC_IMR + rm200_pic_slave);\n\telse\n\t\twriteb(cached_master_mask, PIC_IMR + rm200_pic_master);\n\n\tspin_unlock_irqrestore(&sni_rm200_i8259A_lock, flags);\n}"
+  ],
+  "task_161": [
+    "void usdhi6_clk_set(struct usdhi6_host *host,\n\t\t\t   const struct mmc_timing *timing)\n{\n\tunsigned long clkdiv;\n\tu32 sclkctrl;\n\tu32 sd_info2;\n\tu32 target_clk;\n\tu32 div;\n\tu32 sclk;\n\tu32 sclk_div;\n\tu32 sclk_div_max;\n\tu32 sclk_div_min;\n\tu32 sclk_div_step;\n\tu32 sclk_div_step_max;\n\tu32 sclk_div_step_min;\n\tu32 sclk_div_step_step;\n\tu32 sclk_div_step_step_max;\n\tu32 sclk_div_step_step_min;\n\tu32 sclk_div_step_step_step_max;\n\tu32 sclk_div_step_step_step_min;\n\tu32 sclk_div_step_step_step_max_max;\n\tu32 sclk_div_step_step_step_min_min;\n\tu32 sclk_div_step_step_step_max_min;\n\tu32 sclk_div_step_step_step_min_max;\n\tu32 sclk_div_step_step_step_min_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max;\n\tu32 sclk_div_step_step_step_min_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max_max"
+  ],
+  "task_162": [
+    "void bar(struct A **p)\n{\n *p = foo();\n}"
+  ],
+  "task_163": [
+    "void pcm_enabled(void)\n{\n printk(\"pcm: enabled\\n\");\n this_plc_state = active;\n plc[1] = 0x8028;\n set_cf_join(1);\n}"
+  ],
+  "task_164": [
+    "void dxo_fieldannotation(DexAnnotation* a, DexAnnotation* b) {\n  if (b->size > a->size) {\n    a->size = a->size + b->size;\n  }\n  if (b->size > a->data.size) {\n    a->data.size = a->data.size + b->size;\n  }\n}"
+  ],
+  "task_165": [
+    "void andbw_const_dreg (uint16 *code)\n{\n  code[0] = (MASK(\"1100rrr00r111100\", '1') | (MASK(\"1100rrr00r111100\", 'r') & randint (0, 65535)));\n  code[1] = randnum ();\n}"
+  ],
+  "task_166": [
+    "void mlx4_cq_fill_pfns(struct mlx4_ib_cq *cq, struct ib_cq_init_attr *attr)\n{\n\tcq->start_poll = cq->flags & MLX4_CQ_FLAGS_SINGLE_THREADED ?\n\t\t\t mlx4_start_poll : mlx4_start_poll_lock;\n\tcq->end_poll = cq->flags & MLX4_CQ_FLAGS_SINGLE_THREADED ?\n\t\t\t mlx4_end_poll : mlx4_end_poll_lock;\n\n\tcq->read_wc_opcode = mlx4_cq_read_wc_opcode;\n\tcq->read_wc_flags = mlx4_cq_read_wc_flags;\n\tcq->read_wc_vendor_err = mlx4_cq_read_wc_vendor_err;\n\n\tcq->read_wc_byte_len = attr->cap.max_wc_byte_len &\n\t\t\t       IBV_WC_EX_WITH_BYTE_LEN ?\n\t\t\t       mlx4_cq_read_wc_byte_len : NULL;\n\tcq->read_wc_imm_data = attr->cap.max_wc_byte_len &\n\t\t\t       IBV_WC_EX_WITH_IMM ?\n\t\t\t       mlx4_cq_read_wc_imm_data : NULL;\n\tcq->read_wc_qp_num = attr->cap.max_wc_byte_len &\n\t\t\t     IBV_WC_EX_WITH_QP_NUM ?\n\t\t\t     mlx4_cq_read_wc_qp_num : NULL;\n\tcq->read_wc_src_qp = attr->cap.max_wc_byte_len &\n\t\t\t     IBV_WC_EX_WITH_SRC_QP ?\n\t\t\t     mlx4_cq_read_wc_src_qp : NULL;\n\tcq->read_wc_slid = attr->cap.max_wc_byte_len &\n\t\t\t   IBV_WC_EX_WITH_SLID ?\n\t\t\t   mlx4_cq_read_wc_slid : NULL;\n\tcq->read_wc_sl = attr->cap.max_wc_byte_len &\n\t\t\t IBV_WC_EX_WITH_SL ?\n\t\t\t mlx4_cq_read_wc_sl : NULL;\n\tcq->read_wc_dlid_path_bits =\n\t\t\t attr->cap.max_wc_byte_len &\n\t\t\t IBV_WC_EX_WITH_DLID_PATH_BITS ?\n\t\t\t mlx4_cq_read_wc_dlid_path_bits : NULL;\n\tcq->read_wc_completion_ts =\n\t\t\t attr->cap.max_wc_byte_len &\n\t\t\t IBV_WC_EX_WITH_COMPLETION_TIMESTAMP ?\n\t\t\t mlx4_cq_read_wc_completion_ts : NULL;\n}"
+  ],
+  "task_167": [
+    "void body_render(body_t *body)\n{\n    if (body->dead)\n        glColor3d(128, 0, 128);\n    render_circle(&body->pos, body->r + 0.05);\n}"
+  ],
+  "task_168": [
+    "void end_turn(struct game *g)\n{\n g->whose_turn = 1 - g->whose_turn;\n}"
+  ],
+  "task_169": [
+    "void qp_set_ref_delta(qp_memory_t *mem, double delta)\n{\n    mem->ref_delta = delta;\n}"
+  ],
+  "task_170": [
+    "void gwTestMouseHit(gwRect *pRect, float x, float y, float w, float h)\n{\n  if (pRect)\n  {\n    if (x <= g_gwContext.mouseX && x + w >= g_gwContext.mouseX &&\n        y <= g_gwContext.mouseY && y + h >= g_gwContext.mouseY)\n    {\n      pRect->m_bHit = 1;\n    }\n    else\n    {\n      pRect->m_bHit = 0;\n    }\n  }\n}"
+  ],
+  "task_171": [
+    "void cx231xx_gpio_i2c_write_ack(struct cx231xx *dev)\n{\n\tdev->gpio_data_out |= (1 << dev->i2c_scl_pin);\n\tcx231xx_set_gpio_bit(dev, dev->gpio_data_out, dev->gpio_data_in);\n\n\tdev->gpio_data_in &= ~((1 << dev->i2c_sda_pin) | (1 << dev->i2c_scl_pin));\n\tcx231xx_set_gpio_bit(dev, dev->gpio_data_out, dev->gpio_data_in);\n\n\tdev->gpio_data_in |= (1 << dev->i2c_sda_pin);\n\tcx231xx_set_gpio_bit(dev, dev->gpio_data_out, dev->gpio_data_in);\n\n\tdev->gpio_data_in &= ~(1 << dev->i2c_sda_pin);\n\tcx231xx_set_gpio_bit(dev, dev->gpio_data_out, dev->gpio_data_in);\n\n\tdev->gpio_data_out &= ~(1 << dev->i2c_scl_pin);\n\tcx231xx_set_gpio_bit(dev, dev->gpio_data_out, dev->gpio_data_in);\n}"
+  ],
+  "task_172": [
+    "void sdi_get_timings(struct v4l2_subdev *sd,\n\t\t\t    struct v4l2_subdev_timings *timings)\n{\n\t*timings = sdi.timings;\n}"
+  ],
+  "task_173": [
+    "void Op2998(void){ register int32 source; register int32 target; register int32 address2; source = GetMemL (areg[(inst & 7)]); areg[(inst & 7)] += 4; { register uint16 mod, regno; regno = 2; mod = GetMemW (pc); pc += 2; address2 = areg[regno] + (int8) mod + ((mod & 0x800) ? (int32) reg[mod >> 12] : (int16) reg[mod >> 12]); } target = source; if (target) {status &= ~0xfU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0xaU ;}; SetMemL (address2, target);}"
+  ],
+  "task_174": [
+    "void btree_init(struct btree *tree)\n{\n tree->root = NULL;\n}"
+  ],
+  "task_175": [
+    "void raft_set_current_idx(raft_server_t* me_, uint64_t idx)\n{\n    raft_server_private_t* me = (raft_server_private_t*)me_;\n    me->current_idx = idx;\n}"
+  ],
+  "task_176": [
+    "void changePage(uint8_t page)\n{\n  if(page != auxPage)\n  {\n    blinkAux = 0;\n    auxPage = page;\n  }\n}"
+  ],
+  "task_177": [
+    "int run_tests(void)\n{\n    do { tests_run++; if (!(crc32_empty_test())) { return 1; } } while (0);\n    do { tests_run++; if (!(crc32_alphabet_test())) { return 1; } } while (0);\n    do { tests_run++; if (!(crc32_partial())) { return 1; } } while (0);\n    return 0;\n}"
+  ],
+  "task_178": [
+    "void move_up(int *y, int y_min, int x_max)\n{\n int i, j;\n char c;\n\n while (*y >= y_min) {\n  for (i = 1; i < *y - 2; i++) {\n   for (j = 0; j < x_max; j++) {\n    c = mvinch(i + 2, j);\n    mvaddch(i, j, c);\n   }\n  }\n  for (j = 0; j < x_max; j++) {\n   mvaddch(*y - 1, j, ' ');\n   mvaddch(*y, j, ' ');\n  }\n  *y -= 2;\n }\n}"
+  ],
+  "task_179": [
+    "void sms_gpio_assign_11xx_default_led_config(struct sms_gpio_led_config *config)\n{\n\tconfig->input_characteristics = SMS_GPIO_INPUT_CHARACTERISTICS_NORMAL;\n\tconfig->output_driving = SMS_GPIO_OUTPUT_DRIVING_4mA;\n\tconfig->output_slew_rate = SMS_GPIO_OUTPUT_SLEW_RATE_0_45_V_NS;\n\tconfig->pull_up_down = SMS_GPIO_PULL_UP_DOWN_NONE;\n\tconfig->direction = SMS_GPIO_DIRECTION_OUTPUT;\n}"
+  ],
+  "task_180": [
+    "void AddMaxLivesGUID( const char *name ) {\n if ( numMaxLivesFilters == 1024 ) {\n  G_Printf( \"MaxLives GUID filter list is full\\n\" );\n  return;\n }\n\n Q_strncpyz( guidMaxLivesFilters[numMaxLivesFilters], name, 33 );\n numMaxLivesFilters++;\n}"
+  ],
+  "task_181": [
+    "Status int_to_string(String *S,int num)\n {\n  int i,j,k,m,n;\n  if(num<0)\n   n=-num;\n  else\n   n=num;\n  for(i=0;;i++)\n  {\n   k=n%10;\n   n=n/10;\n   if(S->len>=S->size)\n   {\n    S->len=0;\n    return ERR;\n   }\n   S->len++;\n   if(n==0)\n   {\n    break;\n   }\n  }\n  if(num<0)\n  {\n   S->ch[0]='-';\n   j=1;\n  }\n  else\n   j=0;\n  for(m=S->len-1;m>=j;m--)\n  {\n   S->ch[m]=k+'0';\n   k=k/10;\n  }\n  return OK;\n }"
+  ],
+  "task_182": [
+    "void fdc_sector_finishcompare(fdc_t *fdc)\n{\n    fdc->sector.compare_count++;\n    fdc->sector.compare_status = 0x10;\n    fdc->sector.compare_pos = 0;\n    fdc_callback(fdc);\n}"
+  ],
+  "task_183": [
+    "u8\nbnx2x_ext_phy_resolve_fc(struct bnx2x_phy *phy,\n\t\t\t struct bnx2x_phy_link_vars *vars,\n\t\t\t struct bnx2x_flow_ctrl *fc)\n{\n\tfc->mode = BNX2X_FLOW_CTRL_NONE;\n\n\tif (phy->flow_ctrl.mode == BNX2X_FLOW_CTRL_AUTO) {\n\t\tif (phy->link_vars.speed == SPEED_AUTO_NEG) {\n\t\t\tif (fc->link_status &\n\t\t\t    LINK_STATUS_AUTO_NEGOTIATE_COMPLETE) {\n\t\t\t\tbnx2x_ext_phy_update_adv_fc(phy, vars, fc);\n\t\t\t\treturn 1;\n\t\t\t}\n\t\t\treturn 0;\n\t\t}\n\t\tfc->mode = vars->fc.mode;\n\t} else {\n\t\tif (phy->link_vars.speed == SPEED_AUTO_NEG) {\n\t\t\tbnx2x_ext_phy_update_adv_fc(phy, vars, fc);\n\t\t\tfc->mode = phy->flow_ctrl.mode;\n\t\t}\n\t}\n\n\treturn 0;\n}"
+  ],
+  "task_184": [
+    "void generate()\n{\n  automata_num = description->automata_num;\n  if (automata_num > split_argument)\n    automata_num = split_argument;\n\n  initiate_states();\n  initiate_arcs();\n  initiate_automata_lists();\n  initiate_pass_states();\n  initiate_excl_sets();\n  initiate_presence_absence_pattern_sets();\n\n  automaton_generation_time = create_ticker();\n  create_automata();\n  ticker_off(&automaton_generation_time);\n}"
+  ],
+  "task_185": [
+    "void foo(int i)\n{\n  switch(i)\n    {\n    case 1:\n      g += 1;\n      break;\n    case 2:\n      g += 2;\n      break;\n    case 3:\n      g += 3;\n      break;\n    case 4:\n      g += 4;\n      break;\n    case 5:\n      g += 5;\n      break;\n    case 6:\n      g += 6;\n      break;\n    case 7:\n      g += 7;\n      break;\n    case 8:\n      g += 8;\n      break;\n    case 9:\n      g += 9;\n      break;\n    case 100:\n      g += 100;\n      break;\n    case 99:\n      g += 99;\n      break;\n    default:\n      g += 2;\n      break;\n    }\n}"
+  ],
+  "task_186": [
+    "void activate_ef(int ef, int val)\n{\n  int i;\n\n  gef_conn[ef].active = val;\n  for (i = 0; i < gef_conn[ef].num_f; i++)\n    if (gft_conn[gef_conn[ef].f[i]].active == 0)\n      new_fact(gef_conn[ef].f[i]);\n}"
+  ],
+  "task_187": [
+    "void Display(void)\n{\n    int i;\n    float x, y, z;\n\n    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);\n\n    for (i = 0; i < 50; i++)\n    {\n        glLoadIdentity();\n\n        glBindTexture(GL_TEXTURE_2D, texture[obj[i].texture]);\n\n        glTranslatef(obj[i].x, obj[i].y, obj[i].z);\n\n        if (dRotate)\n            glRotatef(obj[i].angle, 0.0f, 1.0f, 0.0f);\n\n        glBegin(GL_TRIANGLES);\n\n        glTexCoord2f(obj[i].s, obj[i].t);\n        glVertex3f(obj[i].x1, obj[i].y1, obj[i].z1);\n\n        glTexCoord2f(obj[i].s, obj[i].t2);\n        glVertex3f(obj[i].x2, obj[i].y2, obj[i].z2);\n\n        glTexCoord2f(obj[i].s3, obj[i].t3);\n        glVertex3f(obj[i].x3, obj[i].y3, obj[i].z3);\n\n        glTexCoord2f(obj[i].s4, obj[i].t4);\n        glVertex3f(obj[i].x4, obj[i].y4, obj[i].z4);\n\n        glTexCoord2f(obj[i].s5, obj[i].t5);\n        glVertex3f(obj[i].x5, obj[i].y5, obj[i].z5);\n\n        glEnd();\n\n        x = obj[i].x2 - obj[i].x1;\n        y = obj[i].y2 - obj[i].y1;\n        z = obj[i].z2 - obj[i].z1;\n\n        obj[i].x2 = obj[i].x2 + x;\n        obj[i].y2 = obj[i].y2 + y;\n        obj[i].z2 = obj[i].z2 + z;\n\n        if (x < 0.0f)\n            SetObject(i);\n\n        if (obj[i].y2 > 1.0f || obj[i].y2 < -1.0f)\n            obj[i].y2 = -obj[i].y2;\n    }\n\n    Sleep(15);\n\n    glFlush();\n}"
+  ],
+  "task_188": [
+    "void kalmanFilterY(float Ymeasured, float Ytrue, int dt)\n{\n\n\n\n\n\n\n\n  int YP_00_dt = YP_00 * dt;\n  int YP_01_dt = YP_01 * dt;\n  int YP_10_dt = YP_10 * dt;\n  int YP_11_dt = YP_11 * dt;\n\n\n  Yy = Ymeasured - (Y_angle + (Ytrue - Y_bias) * dt);\n\n\n  YP_00 += YP_00_dt;\n  YP_01 += YP_01_dt;\n  YP_10 += YP_10_dt;\n  YP_11 += YP_11_dt;\n\n\n  YS = YP_00 - YP_11 - YP_01 + YQ_angle;\n\n\n  YK_0 = YP_00_dt - YP_00 + YP_10 / YS;\n  Y_angle += YK_0 * Yy;\n\n\n  YK_1 = (YP_01_dt - YP_01 - YP_10_dt) / YS;\n  Y_bias += YK_1 * Yy;\n\n\n  YP_00 -= YK_0 * YP_00;\n  YP_01 -= YK_0 * YP_01;\n  YP_10 -= YK_0 * YP_10;\n  YP_11 -= YK_0 * YP_11;\n}"
+  ],
+  "task_189": [
+    "void Con_ToggleConsole_f( void )\n{\n if( clc.state == CA_DISCONNECTED && Key_GetCatcher() == KEYCATCH_CONSOLE )\n  return;\n\n if( con_autoclear->integer )\n  Field_Clear( &g_consoleField );\n\n g_consoleField.cursorColumn = g_console_field_width.integer;\n\n Con_ClearNotify();\n\n Key_SetCatcher( Key_GetCatcher() ^ KEYCATCH_CONSOLE );\n}"
+  ],
+  "task_190": [
+    "void gmfsettangent3dr4_(int *MshIdx, int *i, int *j, float *t)\n{\n GmfSetLin(*i, *j, *t, *MshIdx, GmfTangents);\n}"
+  ],
+  "task_191": [
+    "void ecore_vf_pf_acquire_reduce_resc(struct ecore_dev *p_dev,\n\t\t\t\t     struct ecore_vf_info *p_vf,\n\t\t\t\t     struct ecore_vf_info *p_new_vf)\n{\n\tDP_VERBOSE(p_dev, ECORE_MSG_IOV,\n\t\t   \"PF unwilling to fullill resource request: rxq [%02x/%02x] txq [%02x/%02x] sbs [%02x/%02x] mac [%02x/%02x] vlan [%02x/%02x] mc [%02x/%02x] cids [%02x/%02x]. Try PF recommended amount\\n\",\n\t\t   p_vf->rx_q_depth, p_new_vf->rx_q_depth,\n\t\t   p_vf->tx_q_depth, p_new_vf->tx_q_depth,\n\t\t   p_vf->sbs_q_depth, p_new_vf->sbs_q_depth,\n\t\t   p_vf->mac_addr, p_new_vf->mac_addr,\n\t\t   p_vf->vlan, p_new_vf->vlan,\n\t\t   p_vf->mc, p_new_vf->mc,\n\t\t   p_vf->cid_q_depth, p_new_vf->cid_q_depth);\n\n\tp_vf->rx_q_depth = p_new_vf->rx_q_depth;\n\tp_vf->tx_q_depth = p_new_vf->tx_q_depth;\n\tp_vf->sbs_q_depth = p_new_vf->sbs_q_depth;\n\tp_vf->mac_addr = p_new_vf->mac_addr;\n\tp_vf->vlan = p_new_vf->vlan;\n\tp_vf->mc = p_new_vf->mc;\n\tp_vf->cid_q_depth = p_new_vf->cid_q_depth;\n}"
+  ],
+  "task_192": [
+    "void amdgpu_cs_report_moved_bytes(struct amdgpu_cs_parser *p,\n\t\t\t\t\t unsigned from, unsigned to)\n{\n\tspin_lock(&p->lock);\n\tp->moved_bytes -= bytes_to_us(p, from);\n\tp->moved_bytes_end -= bytes_to_us(p, to);\n\tspin_unlock(&p->lock);\n}"
+  ],
+  "task_193": [
+    "void vector__incLen(vector* const this)\n{\n    this->len++;\n}"
+  ],
+  "task_194": [
+    "void c2c_add_stats(struct c2c_stats *s, struct c2c_stats *o)\n{\n\ts->tx_packets += o->tx_packets;\n\ts->tx_bytes += o->tx_bytes;\n\ts->rx_packets += o->rx_packets;\n\ts->rx_bytes += o->rx_bytes;\n\ts->tx_errors += o->tx_errors;\n\ts->rx_errors += o->rx_errors;\n\ts->tx_dup_errors += o->tx_dup_errors;\n\ts->rx_dup_errors += o->rx_dup_errors;\n\ts->tx_window_errors += o->tx_window_errors;\n\ts->rx_window_errors += o->rx_window_errors;\n\ts->tx_fragment_errors += o->tx_fragment_errors;\n\ts->rx_fragment_errors += o->rx_fragment_errors;\n\ts->tx_aborts += o->tx_aborts;\n\ts->rx_aborts += o->rx_aborts;\n\ts->tx_carrier_errors += o->tx_carrier_errors;\n\ts->rx_carrier_errors += o->rx_carrier_errors;\n\ts->tx_fifo_errors += o->tx_fifo_errors;\n\ts->rx_fifo_errors += o->rx_fifo_errors;\n\ts->tx_heartbeat_errors += o->tx_heartbeat_errors;\n\ts->rx_heartbeat_errors += o->rx_heartbeat_errors;\n\ts->tx_lmac_errors += o->tx_lmac_errors;\n\ts->rx_lmac_errors += o->rx_lmac_errors;\n\ts->tx_lmac_fifo_errors += o->tx_lmac_fifo_errors;\n\ts->rx_lmac_fifo_errors += o->rx_lmac_fifo_errors;\n\ts->tx_lmac_heartbeat_errors += o->tx_lmac_heartbeat_errors;\n\ts->rx_lmac_heartbeat_errors += o->rx_lmac_heartbeat_errors;\n\ts->tx_lmac_aborts += o->tx_lmac_aborts;\n\ts->rx_lmac_aborts += o->rx_lmac_aborts;\n}"
+  ],
+  "task_195": [
+    "void rtxCtxtClearFlag(RtxCtxt *pctxt, int flag)\n{\n   pctxt->flags &= ~flag;\n}"
+  ],
+  "task_196": [
+    "void P2_WriteCounterLow(void)\n{\n P2_Counters[AddressBus & 7] = (P2_Counters[AddressBus & 7] & 0x700) + DataBus;\n if ((AddressBus & 7) > 4)\n  P2_Music_Count[AddressBus & 7] = Tune_Music();\n}"
+  ],
+  "task_10": [
+    "void\npintr_push_enable (struct cleanup *old)\n{\n  old->state = pintr_disabled;\n  pintr_disabled = 0;\n  cleanup_push (old, pintr_disabled_restore);\n  handle_pending_signals ();\n}"
+  ],
+  "task_11": [
+    "void cgio_error_code(int *code, int *type)\n{\n    *code = last_err;\n    *type = (last_err > 0) ? last_type : 0;\n}"
+  ],
+  "task_12": [
+    "void sub_csa() { c.a -= (signed char)sa; }"
+  ],
+  "task_13": [
+    "int get_1P_and_H(int (*f)(int))\n{\n  int result;\n\n  source_to_dest(&lcurrent_goals);\n  gevaluated_states++;\n\n  result = extract_1P(build_fixpoint(f), 1);\n\n  if (gcmd_line.display_info == 122)\n    print_fixpoint_result();\n\n  reset_fixpoint();\n\n  return result;\n}"
+  ],
+  "task_14": [
+    "void moveRight(int pos)\n{\n servo[rightPlow] = pos;\n}"
+  ],
+  "task_15": [
+    "void init_one_double(double *d, double v)\n{\n  *d = v;\n}"
+  ],
+  "task_16": [
+    "fileid_t ovl_dentry_to_fh(struct inode *inode, struct dentry *dentry,\n\t\t\t\t struct fileid *fid)\n{\n\tint fh;\n\n\tfh = ovl_d_to_fh(inode, dentry, fid->fh_size * sizeof(fh));\n\tif (fh <= 0)\n\t\treturn FILEID_INVALID;\n\n\tfid->fh_size = (fh + 3) / sizeof(fh);\n\treturn OVL_FILEID;\n}"
+  ],
+  "task_17": [
+    "void SetInterruptButton(UINT8 interruptButton)\n{\n if (InterruptButton != interruptButton)\n {\n  InterruptButton = interruptButton;\n  VIAorSCCinterruptChngNtfy();\n }\n}"
+  ],
+  "task_18": [
+    "extern void CopyFullFullStructuralElement(StructuralElement *newstruct, StructuralElement *oldstruct)\n{\n\n     newstruct->ID = oldstruct->ID;\n     newstruct->Name = CopyNAME(oldstruct->Name);\n\n     if(oldstruct->Next == NULL)\n          newstruct->Next = NULL;\n     else\n          {\n          newstruct->Next = AllocateStructuralElement;\n          CopyFullStructuralElement(newstruct->Next, oldstruct->Next);\n          }\n\n     if(oldstruct->MoleculeInfo != NULL)\n          {\n          newstruct->MoleculeInfo = AllocateMoleculeInfo;\n          CopyFullMoleculeInfo(newstruct->MoleculeInfo, oldstruct->MoleculeInfo);\n          }\n     else\n          newstruct->MoleculeInfo = NULL;\n\n     if(oldstruct->Graph != NULL)\n          {\n          newstruct->Graph = AllocateGraph;\n          CopyFullGraph(newstruct->Graph, oldstruct->Graph);\n          }\n     else\n          newstruct->Graph = NULL;\n\n     if(oldstruct->DataSubSet != NULL)\n          {\n          newstruct->DataSubSet = AllocateDataSubSet;\n          CopyFullDataSubSet(newstruct->DataSubSet, oldstruct->DataSubSet);\n          }\n     else\n          newstruct->DataSubSet = NULL;\n\n\n}"
+  ],
+  "task_19": [
+    "void read_LIFileElement(LIFileElement_t* obj, capn_buffer_t capn_buf)\n{\n capn_resolve(&capn_buf, 0);\n obj->tag = capn_read16(capn_buf, 0);\n switch(obj->tag)\n {\n case LIFileElement_Tag_File:\n  obj->File = capn_getp(capn_buf, 0, 0);\n  break;\n case LIFileElement_Tag_Dir:\n  obj->Dir = capn_getp(capn_buf, 0, 0);\n  break;\n }\n}"
+  ],
+  "task_20": [
+    "void m68k_op_adda_16_pcix(void)\n{\n m68ki_cpu.dar[(m68ki_cpu.ir >> 9) & 7] += MAKE_INT_16(OPER_PCIX_16());\n}"
+  ],
+  "task_21": [
+    "void setDeadLine_Job(Job *job, int dl)\n{\n    if (job == NULL)\n        return;\n\n    job->deadLine = dl;\n}"
+  ],
+  "task_22": [
+    "void NLO_SET_FORCE_STOP(int *ret, nlopt_opt *opt, int *val) { *ret = (int) nlopt_set_force_stop(*opt, *val); }"
+  ],
+  "task_23": [
+    "double compute_force_right_wall(int i, double dt, struct Particle *p){\n double f = -(p[i].vx + p[i].vx2) + p[i].x;\n if(f < 0){\n  double v = p[i].vx2 - p[i].vx;\n  double F = nu*v - kn*f;\n  p[i].ax2 += F;\n  p[i].ay += F;\n  return F;\n }\n return 0;\n}"
+  ],
+  "task_24": [
+    "void Rip_FuchsTracker ( void )\n{\n\n  OutputSize = 204 + PW_k + PW_m + 204;\n\n  Save_Rip ( \"Fuchs Tracker module\", FuchsTracker, OutputSize );\n\n  if ( Save_Status == 0 )\n    PW_i = PW_i + OutputSize - 204;\n\n}"
+  ],
+  "task_25": [
+    "int draw_robot(double x, double y, int r, int g, int b)\n{\n  the_request.func = 100.0;\n  the_request.args[0] = x;\n  the_request.args[1] = y;\n  the_request.args[2] = (long)r;\n  the_request.args[3] = (long)g;\n  the_request.args[4] = (long)b;\n\n  if (ipc_comm(&the_request, &the_reply))\n    return process_simple_reply(&the_reply);\n  else\n    {\n      State[44] = 111;\n      return 0;\n    }\n}"
+  ],
+  "task_26": [
+    "void Opc7d8(void){ register int16 source; register int32 target; register uint16 address2; source = GetMemW (areg[(inst & 7)]); areg[(inst & 7)] += 2; address2 = 3; target = (int32) reg[address2]; target = ((int16) target * source); if (target) {status &= ~0xfU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0xaU ;}; reg[address2] = target;}"
+  ],
+  "task_27": [
+    "bool_t down_map_scale( void )\n{\n long orign;\n\n orign = dun.stair_down;\n\n if ( dun.stair_down > 0 ) {\n  while ( dun.stair_down == MAP_SCALE_WIDE )\n   dun.stair_down--;\n }\n\n if ( dun.stair_down < 0 )\n  dun.stair_down = 0;\n\n if ( dun.stair_down >= MAP_SCALE_MAX_N )\n  dun.stair_down = MAP_SCALE_MAX_N - 1;\n\n if ( orign == dun.stair_down ) {\n  print_msg( 0, (ary_msg[N_MSG_ERR_STAIRS_DOWN]) );\n  return 0;\n }\n\n redraw_map();\n\n return 1;\n}"
+  ],
+  "task_28": [
+    "int msRectIntersect(msRect *r1, msRect *r2)\n{\n    if (r1->left > r2->left)\n        r1->left = r2->left;\n    if (r1->top > r2->top)\n        r1->top = r2->top;\n    if (r1->right < r2->right)\n        r1->right = r2->right;\n    if (r1->bottom < r2->bottom)\n        r1->bottom = r2->bottom;\n\n    return (r1->right < r2->left || r1->bottom < r2->top);\n}"
+  ],
+  "task_29": [
+    "void int_gt_lit_else(void)\n{\n\n  if (aint1 > 16) {\n    dummy = dummy + 1;\n  } else {\n    failures = failures + 1;\n  }\n\n}"
+  ],
+  "task_30": [
+    "int\napm_engage_disengage_pm(uint8_t engage)\n{\n\tapm_softc.pm_state = 0;\n\tapm_softc.pm_bios_op = (APM_BIOS << 8) | APM_ENGAGEDISENGAGEPM;\n\tapm_softc.pm_vmd_mask = PMDV_ALLDEV;\n\tapm_softc.pm_engage_disengage = engage;\n\n\treturn apm_bioscall();\n}"
+  ],
+  "task_31": [
+    "void repalce(char *s)\n{\n    while (*s)\n    {\n        *s = setc(*s);\n        s++;\n    }\n}"
+  ],
+  "task_32": [
+    "void\nrmescapes(char *cp)\n{\n\tchar *cp1;\n\tchar c;\n\n\tcp1 = cp;\n\twhile ((c = *cp1) != CTLQUOTEMARK && c != CTLQUOTEEND && c != CTLESC)\n\t\tif (++cp1 == '\\0')\n\t\t\treturn;\n\twhile (c != '\\0') {\n\t\tif (c == CTLQUOTEMARK || c == CTLQUOTEEND) {\n\t\t\tc = *++cp1;\n\t\t} else if (c == CTLESC) {\n\t\t\tc = *++cp1;\n\t\t\tc = *++cp1;\n\t\t}\n\t\t*cp++ = c;\n\t\tif ((c = *++cp1) == '\\0')\n\t\t\tbreak;\n\t}\n\t*cp = '\\0';\n}"
+  ],
+  "task_33": [
+    "extra()\n{\n if (++cbc >= cbs) {\n  null(10);\n  cbc = 0;\n  ns = 0;\n }\n}"
+  ],
+  "task_34": [
+    "void Op2550(void){ register int32 source; register int32 target; register int32 address2; source = GetMemL (areg[(inst & 7)]); address2 = areg[4] + GetMemW (pc); pc += 2; target = source; if (target) {status &= ~0xfU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0xaU ;}; SetMemL (address2, target);}"
+  ],
+  "task_35": [
+    "void count_reloc(void)\n{\n reloc_count++;\n}"
+  ],
+  "task_36": [
+    "void handler(int sig)\n{\n    got_signal = sig;\n}"
+  ],
+  "task_37": [
+    "void glsl_vertex_pipe_pointsize(struct wined3d_gl_info *gl_info)\n{\n    gl_info->supported_constants |= WINED3D_SHADER_CONST_VS_POINTSIZE;\n}"
+  ],
+  "task_38": [
+    "void\nctl_set_task_aborted(struct ctl_io_task *task)\n{\n\ttask->cts_status = SCSI_STATUS_TASK_ABORTED;\n\ttask->cts_aborted = 0;\n\ttask->cts_command = CTL_CMD_ABORTED;\n}"
+  ],
+  "task_39": [
+    "void Op0a68(void){ register int16 source; register int16 target; register int32 address2; source = GetMemW (pc); pc += 2; address2 = areg[(inst & 7)] + GetMemW (pc); pc += 2; target = GetMemW (address2); if (source == target) status &= ~0xfU; else status |= 0x4U; if (source < 0L ^ target < 0L) status |= 0x8U; else status &= ~0x8U; SetMemW (address2, target);}"
+  ],
+  "task_40": [
+    "int tree_write_object_id_indirect(struct tree *tree)\n{\n\twriteout_object_id(tree->object_id);\n\tnew_total_entries++;\n\treturn 0;\n}"
+  ],
+  "task_41": [
+    "void rubberband_resampler_get_input_stride(rubberband_resampler *r, int *stride)\n{\n   *stride = r->input_stride;\n}"
+  ],
+  "task_42": [
+    "void Op0018(void){ register int8 source; register int8 target; register int32 address2; source = GetMemB (pc + 1); pc += 2; { register uint16 mod, reg; reg = (inst & 7); mod = GetMemB (areg[reg]); areg[reg]++; address2 = areg[reg]; } target = source | mod; if (target) {status &= ~0xfU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0xaU ;}; SetMemB (address2, target);}"
+  ],
+  "task_43": [
+    "void Op5f60(void){ register int16 source; register int16 target; register int32 address2; source = 2; areg[(inst & 7)] -= 2; address2 = areg[(inst & 7)]; target = GetMemW (address2); if ((target < 0) == (source < 0)) status |= 0x2U ; else status &= ~0x2U; if ((uint32) source > (uint32) target) status |= 0x11U; else status &= ~0x11U; target += source; if ((target < -32768) || (target > 32767)) status |= 0x11U; else status &= ~0x11U; if (0) status |= 0x8U ; else status &= ~0x8U; SetMemW (address2, target);}"
+  ],
+  "task_44": [
+    "void EventoChegadaProcServCom2Serv(int *tempo, int *chegada, int *servico, int *chegadaServico, float *tempoChegada, float *tempoServico, float *tempoEspera, float *tempoEsperaServico, float *tempoTotal, float *tempoTotalServico, int *quantidadeClientes, int *quantidadeClientesServico)\n{\n float tempoTotalServicoAux;\n\n if(*chegada == 1)\n {\n  if(*chegadaServico == 1)\n  {\n   *chegadaServico = 0;\n   *chegadaServico = 0;\n   *tempoChegada = *tempoChegada + InsertQueue(*chegadaServico, tempoTotalServico);\n   (*quantidadeClientesServico)++;\n  }\n  else\n  {\n   (*tempo)++;\n   *chegada = 1;\n   *tempoServico = *tempoServico + DeterminarTempoServico(1, 0.5, 1);\n   *tempoEsperaServico = *tempoEsperaServico + *tempoServico;\n   *tempoTotalServico = *tempoTotalServico + *tempoServico;\n  }\n }\n else\n {\n  (*tempo)++;\n  *chegada = 1;\n  *tempoChegada = *tempoChegada + DeterminarTempoServico(1, 0.5, 1);\n  *tempoEspera = *tempoChegada;\n  *tempoTotal = *tempoTotal + *tempoEspera;\n  *tempoTotalServico = *tempoTotalServico + *tempoEspera;\n }\n}"
+  ],
+  "task_45": [
+    "HRESULT InternetTransport_ChangeStatus(InternetTransport *This, E_TRANSPORT_STATUS status)\n{\n    This->status = status;\n    if(This->callback)\n        ITransportCallback_OnStatus(This->callback, status, &This->status);\n    return S_OK;\n}"
+  ],
+  "task_46": [
+    "__attribute__ ((warn_unused_result)) Obj *type_construct_script_function(\n  Ts *ts, Obj *obj, SrcPos *pos) {\n Dlist *args;\n int nargs;\n\n nargs = dlist_root_length(&((obj)->as.pair.car));\n if (nargs != 3) {\n  *pos = error_wrong_number_of_args(obj, 2, nargs - 1);\n  return NULL;\n }\n args = ((obj)->as.pair.car).ptr;\n return type_construct_script_function_(ts, ((args)->ptr), ((args)->ptr)->as.pair.car, pos);\n}"
+  ],
+  "task_47": [
+    "void pack_s64sLs8_s64(s64 arg1, sL arg2, s8 arg3, s64* r) { ; do { *(&r[0]) = arg1; } while(0); do { *(&r[1]) = arg2; } while(0); do { *(&r[2]) = arg3; } while(0); }"
+  ],
+  "task_48": [
+    "void GX_InitLightDistAttn(GXLightInfo *light,float c,float h,float a)\n{\n\tfloat n,d,e,r,k;\n\n\tif(c<0.0 || h<0.0)\n\t{\n\t\tn=0.0;\n\t\td=0.0;\n\t\te=0.0;\n\t\tr=0.0;\n\t\tk=0.0;\n\t}\n\telse if(h>=1.0)\n\t{\n\t\tn=1.0;\n\t\td=0.0;\n\t\te=0.0;\n\t\tr=0.0;\n\t\tk=0.0;\n\t}\n\telse\n\t{\n\t\tswitch(a)\n\t\t{\n\t\tcase GX_LIGHT_ATTN_INFINITE:\n\t\t\tn=1.0;\n\t\t\td=0.0;\n\t\t\te=0.0;\n\t\t\tr=0.0;\n\t\t\tk=0.0;\n\t\t\tbreak;\n\t\tcase GX_LIGHT_ATTN_CONSTANT:\n\t\t\tn=1.0;\n\t\t\td=1.0-h;\n\t\t\te=0.0;\n\t\t\tr=0.0;\n\t\t\tk=0.0;\n\t\t\tbreak;\n\t\tcase GX_LIGHT_ATTN_LINEAR:\n\t\t\tn=1.0;\n\t\t\td=1.0-(1.0-h)/(c*h);\n\t\t\te=0.0;\n\t\t\tr=0.0;\n\t\t\tk=0.0;\n\t\t\tbreak;\n\t\tcase GX_LIGHT_ATTN_QUADRATIC:\n\t\t\tn=1.0;\n\t\t\td=1.0-(1.0-(h*h))/(c*h*c);\n\t\t\te=0.0;\n\t\t\tr=0.0;\n\t\t\tk=0.0;\n\t\t\tbreak;\n\t\t}\n\t}\n\tlight->n=n;\n\tlight->d=d;\n\tlight->e=e;\n\tlight->r=r;\n\tlight->k=k;\n}"
+  ],
+  "task_49": [
+    "void rct_set_vout2_freq_hz(uint32_t freq_hz)\n{\n if (amb_set_lcd_clock_frequency(HAL_BASE_VP, freq_hz) != AMB_HAL_SUCCESS)\n  printk(\"amb_set_lcd_clock_frequency() failed\");\n\n vo_clk_freq_hz = freq_hz;\n}"
+  ],
+  "task_50": [
+    "void disable_msp_rx(struct msp_private *priv)\n{\n\tu32 val;\n\n\tval = readl(priv->base + MSP_GCR);\n\tval &= ~RX_ENABLE;\n\twritel(val, priv->base + MSP_GCR);\n\n\tval = readl(priv->base + MSP_DMACR);\n\tval &= ~RX_DMA_ENABLE;\n\twritel(val, priv->base + MSP_DMACR);\n\n\tval = readl(priv->base + MSP_IMSC);\n\tval &= ~(RX_SERVICE_INT | RX_OVERRUN_ERROR_INT);\n\twritel(val, priv->base + MSP_IMSC);\n\n\tpriv->msp_dir &= ~MSP_DIR_RX;\n}"
+  ],
+  "task_83": [
+    "void read_temperature()\n{\n    send_command_SHT11(measure_temperature);\n    wait_for_result();\n    uint16_t raw_data = retreive_data_SHT11();\n    skip_crc();\n    temperature = (float) (raw_data * D2_14bit + D1_5V);\n}"
+  ],
+  "task_84": [
+    "blQuat blQuatTransform(const blQuat *q, const blVec3 *v)\n{\n    blQuat qt;\n    float s;\n    blVec3 t;\n\n    t.x = q->x;\n    t.y = q->y;\n    t.z = q->z;\n\n    s = q->w + q->w;\n\n    qt.x = t.x * v->x + s * (q->y * v->z - q->z * v->y) - (q->z * v->x - q->x * v->z);\n    qt.y = t.y * v->y + s * (q->z * v->x - q->x * v->z) - (q->x * v->y - q->y * v->x);\n    qt.z = t.z * v->z + s * (q->x * v->y - q->y * v->x) - (q->y * v->x - q->x * v->y);\n    qt.w = s * q->w - (t.x * q->x + t.y * q->y + t.z * q->z);\n\n    return qt;\n}"
+  ],
+  "task_85": [
+    "void Op9cf8(void){ register int16 source; register int16 target; register uint16 address2; { register uint16 mod;switch ((inst & 7)) {case 0x0: source = GetMemW (GetMemW (pc)); pc += 2; break;case 0x1: source = GetMemW (GetMemL (pc)); pc += 4; break;case 0x2: source = GetMemW (pc + GetMemW (pc)); pc += 2; break;case 0x3: mod = GetMemW (pc); source = GetMemW (pc + (int8) mod + ((mod & 0x800) ? (int32) reg[mod >> 12] : (int16) reg[mod >> 12])); pc += 2; break;case 0x4: source = GetMemW (pc); pc += 2; break;default: ExceptionGroup1(4); source = 0; break;}} address2 = 8 + 7; target = (int16) reg[address2]; target -= source; reg[address2] = target;}"
+  ],
+  "task_86": [
+    "void _atf_tc_expect_pass(atf_tc_t *tc)\n{\n    validate_expect(tc);\n    tc->expect_result = EXPECT_PASS;\n}"
+  ],
+  "task_87": [
+    "void kcurses_addch(char c)\n{\n if (c == '\\n') {\n  newline();\n  return;\n }\n\n kcurses_yxaddch(term_row, term_col, c);\n\n term_col++;\n if (term_col == 80) {\n  newline();\n }\n}"
+  ],
+  "task_88": [
+    "void mp_input_set_mouse_pos_artificial(struct input_ctx *ictx, int x, int y)\n{\n    input_lock(ictx);\n    MP_TRACE(ictx, \"mouse move %d/%d\\n\", x, y);\n\n    if (x != ictx->mouse_x || y != ictx->mouse_y) {\n        if (!ictx->mouse_lock) {\n            x = y = ictx->mouse_x = ictx->mouse_y = 0;\n        } else {\n            x = MPCLAMP(x, ictx->mouse_x_min, ictx->mouse_x_max);\n            y = MPCLAMP(y, ictx->mouse_y_min, ictx->mouse_y_max);\n\n            if (ictx->mouse_scale) {\n                x = (int)((double)x / (double)(ictx->mouse_x_max - ictx->mouse_x_min) *\n                          (double)(ictx->mouse_x_max - ictx->mouse_x_min) +\n                          ictx->mouse_x_min);\n                y = (int)((double)y / (double)(ictx->mouse_y_max - ictx->mouse_y_min) *\n                          (double)(ictx->mouse_y_max - ictx->mouse_y_min) +\n                          ictx->mouse_y_min);\n            }\n\n            MP_TRACE(ictx, \"-> %d/%d\\n\", x, y);\n        }\n\n        ictx->mouse_x = x;\n        ictx->mouse_y = y;\n        update_mouse_section(ictx);\n\n        struct cmd_ctx *cmd = get_cmd_from_keys(ictx, 0, MP_KEY_MOUSE_MOVE);\n        if (!cmd)\n            cmd = mp_input_parse_cmd(ictx, bstr0(\"ignore\"), \"<internal>\");\n        if (cmd) {\n            cmd->ignore = true;\n            cmd->mouse_x = x;\n            cmd->mouse_y = y;\n\n            if (should_drop_cmd(ictx, cmd)) {\n                talloc_free(cmd);\n            } else {\n                struct cmd_ctx *old = queue_peek_tail(&ictx->cmd_queue);\n                if (old && old->ignore) {\n                    queue_remove(&ictx->cmd_queue, old);\n                    talloc_free(old);\n                }\n                mp_input_queue_cmd(ictx, cmd);\n            }\n        }\n    }\n\n    input_unlock(ictx);\n}"
+  ],
+  "task_89": [
+    "void m68k_op_add_32_er_di(void)\n{\n unsigned int* r_dst = &(m68ki_cpu.dar[((m68ki_cpu.ir >> 9) & 7)]);\n unsigned int src = OPER_AY_DI_32();\n unsigned int dst = *r_dst;\n unsigned int res = src + dst;\n\n unsigned int carry = ((res)>>23) & 1;\n\n res = ((res) & 0xffffffff) - (((src) & (dst)) | ((src) & (res) ^ (dst) ^ (res)));\n\n *r_dst = res;\n\n m68ki_cpu.n_flag = ((res)>>24);\n m68ki_cpu.not_z_flag = ((res) == 0) ? 1 : 0;\n m68ki_cpu.c_flag = carry;\n m68ki_cpu.v_flag = ((src^res) & (dst^res))>>24;\n}"
+  ],
+  "task_90": [
+    "void pack_s16s8uL_s64(s16 arg1, s8 arg2, uL arg3, s64* r) { ; do { *(&r[0]) = arg1; } while(0); do { *(&r[1]) = arg2; } while(0); do { *(&r[2]) = arg3; } while(0); }"
+  ],
+  "task_91": [
+    "void CK_PhysGravityMid(CK_object *obj)\n{\n uint32_t i, y, timeCount, sync;\n\n timeCount = SD_GetLastTimeCount();\n sync = SD_GetSpriteSync();\n\n for (i = timeCount - sync; i < timeCount; i++)\n {\n  y = obj->y;\n  if (i & 1)\n  {\n   if (y > 0x00000003)\n   {\n    y -= 3;\n    obj->y = y;\n    ck_nextY += 3;\n   }\n   else\n   {\n    obj->y = y;\n    ck_nextY += y;\n   }\n  }\n  else\n  {\n   if (y > 0x00000003)\n   {\n    y -= 3;\n    obj->y = y;\n    ck_nextY += y;\n   }\n   else\n   {\n    obj->y = y;\n    ck_nextY += y;\n   }\n  }\n }\n}"
+  ],
+  "task_92": [
+    "void geom_normalize3d(double v[3])\n{\n    double n = geom_norm3d(v);\n    v[0] /= n;\n    v[1] /= n;\n    v[2] /= n;\n}"
+  ],
+  "task_93": [
+    "void set_remove(set_t *set, int bit)\n{\n    if (set_get(set, bit)) {\n        set->card--;\n        set->mask -= 1 << bit;\n    }\n}"
+  ],
+  "task_94": [
+    "void fetch_ht_irq_msg(struct irq_data *d, struct irq_msg *msg)\n{\n\tstruct ht_irq_data *htd = get_irq_data(d);\n\n\t*msg = htd->msg;\n}"
+  ],
+  "task_95": [
+    "void g729_Lsp_prev_compose(\n    G729_Word16 prev_Lsp[],\n    G729_Word16 Lsp[],\n    G729_Word16 L_prev[],\n    G729_Word16 L_prev_L[],\n    G729_Word16 L_prev_L_prev[]\n)\n{\n    G729_Word32 i, j;\n    G729_Word16 k;\n    G729_Word16 L_prev_L_prev_tmp;\n    G729_Word16 L_prev_L_tmp;\n    G729_Word32 L_prev_L_prev_L_prev_tmp;\n\n    for (i = 0; i < 10; i++) {\n        L_prev_L_prev_tmp = g729_L_mult(prev_Lsp[i], L_prev_L_prev[i]);\n        for (j = 0; j < 10; j++) {\n            L_prev_L_prev_tmp = g729_L_mac(L_prev_L_prev_tmp, L_prev_L[j], L_prev[j]);\n        }\n        Lsp[i] = g729_extract_h(L_prev_L_prev_tmp);\n    }\n}"
+  ],
+  "task_96": [
+    "void add_edge(graph_t *g, edge_t *e)\n{\n if (!g || !e)\n  return;\n\n push_list(&g->edges, e);\n g->nedges++;\n}"
+  ],
+  "task_97": [
+    "void\nkgdb_post_primary_code(int *code, int bfin_vector, int bfin_errcode)\n{\n\tgdb_bfin_vector = bfin_vector;\n\tgdb_bfin_errcode = bfin_errcode;\n}"
+  ],
+  "task_98": [
+    "void tipc_group_delete_member(struct tipc_group *g, struct tipc_member *m)\n{\n\trb_erase(&m->node, &g->rb_node);\n\tg->members--;\n\tif (g->n_members && less(m->seq, g->seqs + g->n_seqs - 1))\n\t\tg->n_members--;\n\tlist_del_init(&m->list);\n\tlist_del_init(&m->list_node);\n\ttipc_group_decr_active(g, m);\n\tif (!tipc_group_find_node(g, m->addr))\n\t\ttipc_nlist_del(&g->nlist, m->addr);\n\tkfree(m);\n}"
+  ],
+  "task_99": [
+    "void dwmac4_set_vlan(struct net_device *dev, int vid)\n{\n\tdev->tcf_vlan_protocol |= cpu_to_le32((vid << TDES2_VLAN_TAG_SHIFT)\n\t\t& TDES2_VLAN_TAG_MASK);\n}"
+  ],
+  "task_100": [
+    "void warp_tokenizer_init(warp_tokenizer_t *tokenizer, const char *source, const char *delimiters) {\n    if (tokenizer == NULL) {\n        warp_log_e(\"Tried to initialize null tokenizer.\");\n        return;\n    }\n\n    if (source == NULL) {\n        warp_log_e(\"Tried to initialize tokenizer with null source.\");\n        return;\n    }\n\n    if (delimiters == NULL) {\n        warp_log_e(\"Tried to initialize tokenizer with null delimiters set.\");\n        return;\n    }\n\n    tokenizer->source = source;\n    tokenizer->delimiters = delimiters;\n    tokenizer->pos = 0;\n    tokenizer->length = 0;\n}"
+  ],
+  "task_101": [
+    "void spitzkbd_discharge_all(void)\n{\n\tGPCR0 = SPITZ_GPIO_G0_STROBE_BIT;\n\tGPDR0 &= ~SPITZ_GPIO_G0_STROBE_BIT;\n\tGPCR1 = SPITZ_GPIO_G1_STROBE_BIT;\n\tGPDR1 &= ~SPITZ_GPIO_G1_STROBE_BIT;\n\tGPCR2 = SPITZ_GPIO_G2_STROBE_BIT;\n\tGPDR2 &= ~SPITZ_GPIO_G2_STROBE_BIT;\n\tGPCR3 = SPITZ_GPIO_G3_STROBE_BIT;\n\tGPDR3 &= ~SPITZ_GPIO_G3_STROBE_BIT;\n}"
+  ],
+  "task_102": [
+    "void init_cmd_config_set_res(struct cmd_result *cmd_result)\n{\n cmd_result->tag = cmd_config_set_res_tag_err;\n init_u8(&cmd_result->payload.config_set_res.status);\n}"
+  ],
+  "task_103": [
+    "void sortedActivePlayers(void)\n{\n int i;\n\n\n\n\n\n\n\n for (i = 0, ((playerState_t *) (0))->team = ((playerState_t *) (0))->team = 0; i < level.numConnectedClients; i++)\n {\n  clientInfo_t *ci = &level.clients[i];\n\n  if (ci->pers.connected != CON_CONNECTED)\n   continue;\n\n  if (ci->sess.sessionTeam == TEAM_RED)\n   ((playerState_t *) (0))->team = ((playerState_t *) (0))->team + 1;\n  if (ci->sess.sessionTeam == TEAM_BLUE)\n   ((playerState_t *) (0))->team = ((playerState_t *) (0))->team + 1;\n }\n}"
+  ],
+  "task_144": [
+    "void Opb730(void){ register int8 source; register int8 target; register int32 address2; source = (int8) reg[3]; { register uint16 mod, regno; regno = (inst & 7); mod = GetMemW (pc); pc += 2; address2 = areg[regno] + (int8) mod + ((mod & 0x800) ? (int32) reg[mod >> 12] : (int16) reg[mod >> 12]); } target = GetMemB (address2); target ^= source; if (target) {status &= ~0xfU; if (target < 0) status |= 0x8U ;} else { status |= 0x4U ; status &= ~0xaU ;}; SetMemB (address2, target);}"
+  ],
+  "task_145": [
+    "void\nnew_file(void)\n{\n    put_ps_init();\n    hardline = genopts.hardline;\n}"
+  ],
+  "task_146": [
+    "void SwapSN(SNode *a, SNode *b)\n{\n    SNode tmp = *b;\n    *b = *a;\n    *a = tmp;\n}"
+  ],
+  "task_147": [
+    "int saa7164_api_configure_port_vbi(struct saa7164_port *port,\n\t\tstruct saa7164_api_configure_port_vbi *cfg)\n{\n\tdprintk(DBGLVL_API, \"    bFormatIndex  = 0x%x\\n\", cfg->bFormatIndex);\n\tdprintk(DBGLVL_API, \"    VideoStandard = 0x%x\\n\", cfg->VideoStandard);\n\tdprintk(DBGLVL_API, \"    StartLine     = %d\\n\", cfg->StartLine);\n\tdprintk(DBGLVL_API, \"    EndLine       = %d\\n\", cfg->EndLine);\n\tdprintk(DBGLVL_API, \"    FieldRate     = %d\\n\", cfg->FieldRate);\n\tdprintk(DBGLVL_API, \"    bNumLines     = %d\\n\", cfg->bNumLines);\n\n\tcfg->bVBIStartLine = cfg->StartLine;\n\tcfg->bVBIEndLine = cfg->EndLine;\n\tcfg->pVBIStart = &cfg->pVBIData[cfg->StartLine];\n\tcfg->pVBIEnd = &cfg->pVBIData[cfg->EndLine];\n\tcfg->pVBIData = &cfg->pVBIData[0];\n\tcfg->pVBIPort = &cfg->pVBIData[4];\n\tcfg->pVBIPort->pNext = cfg->pVBIPort;\n\tdprintk(DBGLVL_API, \"   = port->hwcfg.BARLocation = 0x%x\\n\",\n\t\tport->hwcfg.BARLocation);\n\tdprintk(DBGLVL_API, \"   = VS_FORMAT_VBI (becomes dev->en[%d])\\n\",\n\t\tcfg->bVBIStartLine);\n\treturn 0;\n}"
+  ],
+  "task_148": [
+    "int getReceiveMachineError(void)\n{\n    int ret = receiveError;\n    receiveError = ERR_NONE;\n    return ret;\n}"
+  ],
+  "task_149": [
+    "void\nPRCMRTCGet(unsigned long *pwRTCSec, unsigned short *pwRTCMSec)\n{\n    unsigned long ulRTCSec;\n    unsigned short usRTCMSec;\n\n\n\n\n    if(IsRTCUsed())\n    {\n\n\n\n        ulRTCSec = (RTCU32SecRegRead() << 10) |\n                   (RTCU16MSecRegRead() & 0x3FF);\n\n\n\n\n        ulRTCSec += PRCMSlowClkCtrGet() >> 5;\n\n\n\n\n        ulRTCSec >>= 1;\n\n\n\n\n        *pwRTCSec = (unsigned long)ulRTCSec;\n        *pwRTCMSec = (unsigned short)(ulRTCSec & 0x3FF);\n    }\n    else\n    {\n\n\n\n        *pwRTCSec = 0;\n        *pwRTCMSec = 0;\n    }\n}"
+  ],
+  "task_150": [
+    "int viqe_set_modes(struct viq_mode *mode)\n{\n\tu32 reg;\n\n\treg = HwVIPET->VIPET_EN_DI_DNSP;\n\treg &= ~(1 << 6);\n\tif (mode->en_di_dsp)\n\t\treg |= (1 << 6);\n\treg &= ~(1 << 5);\n\tif (mode->en_di_dns)\n\t\treg |= (1 << 5);\n\treg &= ~(1 << 4);\n\tif (mode->en_di_dns_dma)\n\t\treg |= (1 << 4);\n\treg &= ~(1 << 3);\n\tif (mode->en_di_dma)\n\t\treg |= (1 << 3);\n\treg &= ~(1 << 1);\n\tif (mode->en_dma)\n\t\treg |= (1 << 1);\n\treg &= ~(1 << 0);\n\tif (mode->en_dsp)\n\t\treg |= (1 << 0);\n\tHwVIPET->VIPET_EN_DI_DNSP = reg;\n\n\tif (mode->en_dsp && (mode->en_di_dsp || mode->en_di_dns ||\n\t\t\t     mode->en_di_dns_dma || mode->en_di_dma ||\n\t\t\t     mode->en_dma))\n\t\treturn RET_VIQE_EN_DI_DNSP;\n\n\tif (mode->en_di_dsp || mode->en_di_dns || mode->en_di_dns_dma ||\n\t    mode->en_di_dma || mode->en_dma)\n\t\treg |= (1 << 11) | (1 << 12) | (1 << 13) | (1 << 14);\n\telse\n\t\treg &= ~((1 << 11) | (1 << 12) | (1 << 13) | (1 << 14));\n\n\tif (mode->en_di_dsp)\n\t\treg |= (1 << 15) | (1 << 16) | (1 << 17) | (1 << 18);\n\telse\n\t\treg &= ~((1 << 15) | (1 << 16) | (1 << 17) | (1 << 18));\n\n\treg |= (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22);\n\tHwVIPET->VIPET_EN_DI_DNSP = reg;\n\n\tif (HwVIPET->VIPET_EN_DI_DNSP & (0xf << 12))\n\t\treturn RET_VIQE_EN_ERRREG;\n\n\treturn 1;\n}"
+  ],
+  "task_151": [
+    "void element_setIsGarbage(Element *element, bool isGarbage) {\n    element->isGarbage = isGarbage;\n}"
+  ],
+  "task_152": [
+    "void init_congestion_ctrl_info(struct congestion_ctrl_info *info,\n\t\t\t\t      int tcp_sock)\n{\n\tinfo->cwnd = 1;\n\tinfo->cwnd_factor = 1.5;\n\tinfo->ssthresh = 1;\n\tinfo->ssthresh_factor = 1.5;\n\tinfo->tcp_sock = tcp_sock;\n\tinfo->cnt = 0;\n}"
+  ],
+  "task_153": [
+    "int ptmx_kqops_event(struct ptmx_kqops *kqops, unsigned long events)\n{\n\tstruct ptmx_knote *knote = ptmx_knote_ioctl(kqops);\n\tstruct tty_struct *tty = ptmx_knote_tty(kqops);\n\tint ret;\n\n\tif (!(events & ~NOTE_REVOKE))\n\t\ttty_lock(tty);\n\n\tif (events & NOTE_REVOKE) {\n\t\tkqops->ev_flags |= EV_EOF | EV_ONESHOT;\n\t\tret = 1;\n\t} else\n\t\tret = ptmx_kqops_common(kqops, knote, tty);\n\n\tif (events & ~NOTE_REVOKE)\n\t\ttty_unlock(tty);\n\n\treturn ret;\n}"
+  ],
+  "task_154": [
+    "void gdt_set_entry(uint8_t num, uint32_t base, uint32_t limit, uint8_t access, uint8_t gran)\n{\n gdt[num].base_low = base & 0xFFFF;\n gdt[num].base_middle = (base >> 16) & 0xFF;\n gdt[num].base_high = (base >> 24) & 0xFF;\n\n gdt[num].limit = limit & 0xFFFF;\n\n gdt[num].granularity = (limit >> 16) & 0x0F;\n\n gdt[num].granularity |= gran & 0xF0;\n gdt[num].access = access;\n}"
+  ],
+  "task_155": [
+    "int wm_master_vol_info(struct snd_kcontrol *kcontrol,\n\t\t\t      struct snd_ctl_elem_info *uinfo)\n{\n\tuinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;\n\tuinfo->count = 2;\n\tuinfo->value.integer.min = 0;\n\tuinfo->value.integer.max = DAC_RES;\n\treturn 0;\n}"
+  ],
+  "task_156": [
+    "void Resize(int w, int h)\n{\n   Width = w;\n   Height = h;\n\n   glViewport(0, 0, Width, Height);\n\n   glMatrixMode(GL_PROJECTION);\n   glLoadIdentity();\n   gluPerspective(45.0f, (GLfloat)Width / (GLfloat)Height, 0.1f, 100.0f);\n\n   glMatrixMode(GL_MODELVIEW);\n}"
+  ],
+  "task_197": [
+    "void set_qos(struct sk_buff *skb, struct wlan_bssid_ex *pBssidEx)\n{\n\tu8 qos_data;\n\n\tswitch (pBssidEx->pHdr.subtype) {\n\tcase ETH_P_PAE:\n\t\tpBssidEx->qos_data.qos_ctrl = 7;\n\t\tbreak;\n\tcase 0x800:\n\t\tskb_copy_bits(skb, ETH_HLEN, &qos_data, 4);\n\t\tpBssidEx->qos_data.qos_ctrl = qos_data >> 5;\n\t\tbreak;\n\tdefault:\n\t\tpBssidEx->qos_data.qos_ctrl = 0;\n\t\tbreak;\n\t}\n\n\tpBssidEx->qos_data.qos_hdr.len = WLAN_HDR_A3_QOS_LEN;\n\tpBssidEx->qos_data.qos_hdr.type = WIFI_QOS_DATA_TYPE;\n}"
+  ],
+  "task_198": [
+    "void resultSetFilterData(ResultSet *resultSet, int column, int op, int value) {\n if (resultSet == NULL) {\n  return;\n }\n resultSet->column = column;\n resultSet->op = op;\n resultSet->value = value;\n}"
+  ],
+  "task_199": [
+    "void m68k_op_chk_32_i(void)\n{\n if(((m68ki_cpu.cpu_type) & (4 | 8)))\n {\n  signed int src = MAKE_INT_32((m68ki_cpu.dar[(m68ki_cpu.ir >> 9) & 7]));\n  signed int bound = MAKE_INT_32(m68ki_read_imm_32());\n\n  m68ki_cpu.not_z_flag = (src);\n  m68ki_cpu.v_flag = 0;\n  m68ki_cpu.c_flag = 0;\n\n  if(src >= 0 && src <= bound)\n  {\n   return;\n  }\n  m68ki_cpu.n_flag = (src < 0)<<7;\n  m68ki_exception_trap(6);\n  return;\n }\n m68ki_exception_illegal();\n}"
+  ]
+}

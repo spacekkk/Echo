@@ -60,13 +60,7 @@ def compile_(tup):
         dist = round(edit_dist(gt_asm, pred_asm), 4)
     else:
         dist = 1
-    if gt_asm != None and pred_asm != None:
-        gt_asm_sketch = gen_asm_sketch(gt_asm)
-        pred_asm_sketch = gen_asm_sketch(pred_asm)
-        sketch_dist = edit_dist(gt_asm_sketch, pred_asm_sketch)
-    else:
-        sketch_dist = 1
-    return [pred_asm, dist, sketch_dist] 
+    return [pred_asm, dist] 
 
 def compile_codes(args, n_proc = 32, timeout=30):
     if n_proc == 1:

@@ -33,7 +33,7 @@ from pdec.configs import Config
 config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
 
 MAX_IO_TESTS = 10
-_GCC = "gcc-12"
+_GCC = "gcc"
 
 # ---------------------------------------------------------------------------
 # Signature parser
@@ -316,7 +316,8 @@ def _io_test_worker(q, pred_src, ref_src, fun_head_types, real_deps, io_pairs):
     try:
         result = run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs)
         q.put(result)
-    except Exception:
+    except Exception as ex:
+        print(ex)
         q.put(False)
 
 
