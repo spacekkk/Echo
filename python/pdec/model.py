@@ -73,19 +73,17 @@ class PDecModel:
             print("Model loaded")
 
     def gen_prompt(self, inp: str, sketch: str):
-        inp = "\n# What's the source code of the following assembly code:\n" + inp
+        prefix = "\n# What's the source code of the following assembly code:\n"
         messages = [
             {"role": "user", "content": inp},
         ]
         prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
                                                    add_generation_prompt=True)
         if sketch != None:
-            sketch_lines = sketch.split("\n")
-            sketch = "\n".join(sketch_lines[: len(sketch_lines)])
             return prompt + sketch
         return prompt
 
-    def predict(self, prompts: list, need_recover: bool = True):
+    def predict(self, prompts: list, temperature: float = 0.8):
         s = time.time()
         prompts_ = filter_prompts(self.tokenizer_path, prompts, self.max_prompt_tokens)
         if prompts_ == []:
@@ -96,11 +94,11 @@ class PDecModel:
         inps = [x[-1] for x in prompts_]
         if self.server != None:
             resp = self.client.completions.create(model=self.model_name,
-                                                  prompt=inps, temperature=0.8,
-                                                  max_tokens=self.max_new_tokens)
+                                                  prompt=inps, temperature=temperature,
+                                                  max_tokens=self.max_new_tokens,)
             results = [c.text for c in resp.choices]
         else:
-            sampling_params = SamplingParams(temperature=0.8, max_tokens=self.max_new_tokens,)
+            sampling_params = SamplingParams(temperature=temperature, max_tokens=self.max_new_tokens,)
             resp = self.client.generate(inps, sampling_params)
             results = [output.outputs[0].text for output in resp]
         

@@ -8,26 +8,31 @@ from pdec.configs import Config
 from pdec.compiler import Compiler
 from pdec.utils import *
 
+fpath = ".human_eval_pdec-1.3b-sft-it_e2e_10.json"
+
 def preprocess():
     compiler = Compiler()
     disasm = compiler.disassembler
     config = Config(compiler = "gcc-12", flags = ["-O3"], strip = False)
-    with open("pdec-1.3b-sft_200_eval.json", "r") as f:
+    with open(fpath, "r") as f:
         datas = json.load(f)
     new_datas = []
     # Generate the gt asm and pred_asm again due to difference of llvm-objdump
-    for name, info in tqdm(datas.items()):
-        best_code, best_dist = None, 1
-        for code, dist in zip(info["records"], info["dists"]):
-            if dist <= best_dist:
-                best_code = code
-                best_dist = dist
-        if best_dist == 0:
+    for name, records in tqdm(datas.items()):
+        if len(records) == 0:
             continue
-        path = "../../../benchmarks/human_eval/.binary/"
+        best_code = records[0]
+        path = "../../benchmarks/human_eval/.binary/"
         gt_asm = disasm.apply(path + name + ".o")
         pred_asm = compiler.apply(best_code, config)
-        new_datas.append([name, gt_asm, pred_asm, best_code, best_dist, config])
+        if pred_asm == None:
+            continue
+        assert pred_asm != None
+        if gt_asm == pred_asm:
+            dist = 0
+        else:
+            dist = edit_dist(gt_asm, pred_asm)
+        new_datas.append([name, gt_asm, pred_asm, best_code, dist, config])
     return new_datas
 
 def repair_tasks():

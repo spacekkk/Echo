@@ -12,6 +12,8 @@ config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
 gcc = "../../scripts/cc/gcc/12/bin/gcc"
 
 
+need_header = True
+
 def worker(row):
     cc = Compiler()
     task_name = row["task_name"]
@@ -41,12 +43,21 @@ def worker(row):
             valid = True
             return (task_name, dist, valid, match)
 
-        synth_wrapper = Wrapper(
-            c_deps=pred + "\n" + row['synth_io_pairs']['dummy_funcs'][0],
-            func_c_signature=row['func_head_types'].replace('extern', ''),
-            func_assembly=None,
-            cpp_wrapper=row['synth_exe_wrapper']
-        )
+        if need_header:
+            # This is the setting of llm4decompiler, may achieve better results with psycheC
+            synth_wrapper = Wrapper(
+                c_deps=row["synth_deps"] + "\n" + pred + "\n" + row['synth_io_pairs']['dummy_funcs'][0],
+                func_c_signature=row['func_head_types'].replace('extern', ''),
+                func_assembly=None,
+                cpp_wrapper=row['synth_exe_wrapper']
+            )
+        else:
+            synth_wrapper = Wrapper(
+                c_deps=pred + "\n" + row['synth_io_pairs']['dummy_funcs'][0],
+                func_c_signature=row['func_head_types'].replace('extern', ''),
+                func_assembly=None,
+                cpp_wrapper=row['synth_exe_wrapper']
+            )
 
         try:
             observed_output = synth_wrapper(

@@ -1,6 +1,7 @@
 import os
 import time
 import json
+import math
 import subprocess
 import tempfile
 import shutil
@@ -34,21 +35,26 @@ class Decompiler:
         self.instances = {}
         self.round = 0
         for name, bpath in zip(task_names, bin_fpaths):
-            self.instances[name] = DecompilerInstance(name, bpath, self.save_dir)
+            cpath = bpath.replace(".binary", ".c").replace(".o", ".c")
+            with open(cpath, "r") as f:
+                c = f.read()
+                c = normalize_c_code(c)
+                sketch = gen_sketch(c)
+
+            self.instances[name] = DecompilerInstance(name, bpath, self.save_dir, sketch)
+
+
         print("Num instances            :", len(self.instances))
         print("Save dir                 :", self.save_dir)
 
     def calc_metrics(self, k: int = None):
         matches = 0; dists = []
-        sk_matches = 0
         for name, instance in self.instances.items():
             _, dist = instance.find_best(k)
             if dist == 0:
                 matches += 1
-            if len(instance.cur_best_sketches) > 1:
-                sk_matches += 1
             dists.append(dist)
-        return matches / len(self.instances), sk_matches / len(self.instances), \
+        return matches / len(self.instances), \
                 sum(dists) / len(self.instances)
 
     def save(self):
@@ -60,7 +66,9 @@ class Decompiler:
             json.dump(infos, f, indent = 2)
     
     
-    def apply(self, n_repeats:int = 1, rounds = 1, nproc = 32):
+    def apply(self, n_repeats:int = 1, rounds = 1, nproc = 32,
+                    a: float = 1, b: float = 0.3, c: float = 0.2):
+        T = n_repeats * rounds
         for r in range(rounds):
             names, asms, sks = [], [], []
             s = time.time()
@@ -69,28 +77,45 @@ class Decompiler:
                     continue
                 names += [name] * n_repeats
                 asms  += [instance.asm] * n_repeats
-                sks += [random.choice(list(instance.cur_best_sketches))] * n_repeats
-               #sks += [None] * n_repeats
-          # sks = self.mask_sketches(sks)
+               #sks += instance.sample_k_sks(r/rounds, n_repeats, T)
+                sks += [None] * n_repeats
             prompts = [self.model.gen_prompt(simplify_asm(x), sk) for x, sk in zip(asms, sks)]
             codes = self.predict_codes(prompts)
        #    configs = self.synthesize_configs(results)
             configs = [Config(compiler="gcc-12", flags=["-O3"], strip=False)] * len(names)
             args = [(asm, pred, config) for asm, pred, config in zip(asms, codes, configs)]
             c_res = compile_codes(args, n_proc = nproc)
+          # self.update_sketches(codes, names, asms, c_res)
 
             for idx in range(len(names)):
-                self.instances[names[idx]].record(codes[idx], c_res[idx][1], c_res[idx][2])
+                self.instances[names[idx]].record(codes[idx], c_res[idx][1])
             e = time.time()
             
             print("=== round : %d, time %f"%(r, e - s))
             print(self.calc_metrics())
-            print(len(self.instances))
+          # for name, instance in self.instances.items():
+          #     print([name, instance.find_best()[1]])
+    
+    def update_sketches(self, codes: list, names: list,
+                              asms: list, c_res: list):
+        for code, name, asm, (pred_asm, dist) in zip(codes, names, asms, c_res):
+            instance = self.instances[name]
+            if pred_asm == None or gen_asm_sketch(asm) != gen_asm_sketch(pred_asm):
+                continue
+            sketch = gen_sketch(code)
+            if sketch not in instance.tree_nodes:
+                node = TreeNode(sketch)
+                instance.tree_nodes[sketch] = node
+            cur_node = instance.tree_nodes[sketch]
+            cur_node.rewards.append(1 - dist)
 
-       #for name, instance in self.instances.items():
-       #    print([name, instance.best_dist])
-       # #  print(instance.best_pred)
-
+        matched = 0
+        for name in self.instances:
+            instance = self.instances[name]
+            instance.dump_best_sketch()
+            if len(instance.tree_nodes) > 1:
+                matched += 1
+        print("Matched %f"%(matched / len(self.instances)))
     
     def synthesize_configs(self, results):
         task_results = {}
@@ -99,13 +124,11 @@ class Decompiler:
                 task_results[name] = []
             idx = len(task_results[name])
             task_results[name].append((idx, name, asm, pred))
-            
         for name, asm, pred in results:
             try:
                 self.instances[name].collect_configs(pred)
             except Exception as ex:
                 continue
-
         res = []
         for name, vals in task_results.items():
             for val in vals:
@@ -116,42 +139,25 @@ class Decompiler:
                     continue
         return res
     
-    def mask_sketches(self, sks):
-        res = []
-        for sk in sks:
-            if sk == None:
-                res.append(sk)
-            else:
-                actions = ["ignore", "partial", "full"]
-                action = random.choice(actions) 
-                lines = sk.split("\n")
-                if action == "ignore" or len(lines) <= 1:
-                    sk = None
-                elif action == "partial":
-                    keep_cnt = random.choice(list(range(1,len(lines))))
-                    keep_lines = lines[: keep_cnt]
-                    sk = "\n".join(keep_lines)
-                res.append(sk)
-        return res
-    
     # Extract Code and config part
     def predict_codes(self, prompts: list):
+        s = time.time()
         responses =  self.model.predict(prompts)
+        print("Predict code time : ", time.time() - s)
         preds = []
         for res in responses:
             if res == None:
                 preds.append(res)
                 continue
             lines = res.split("\n")
-            keep = []
+            code_keep, sk_keep = [], []
             for line in lines:
-                if "// Config" in line or len(keep) > 0:
-                    keep.append(line)
-            pred = "\n".join(keep)
-            preds.append(pred)
+                if "// Config" in line or len(code_keep) > 0:
+                    code_keep.append(line)
+                else:
+                    sk_keep.append(line)
+            preds.append("\n".join(code_keep))
         return preds
-            
-
     
     def get_bests(self):
         res = {}
@@ -168,9 +174,25 @@ class Decompiler:
         return res
 
 
+class TreeNode:
+    def __init__(self, key: str):
+        self.key = key
+        self.rewards = []
+        self.count = 1
+        self.score = 0
+    
+    def get_score(self, coe, N, ep = 1e-3):
+        if self.rewards != []:
+            self.score = sum(self.rewards) / len(self.rewards) + coe * (math.sqrt(math.log(N) / (1 + self.count))) + ep * random.random()
+        else:
+            assert self.key == sketch_prefix
+            self.score = coe * (math.sqrt(math.log(N) / (1 + self.count))) + ep * random.random()
+        return self.score
+
+
 
 class DecompilerInstance:
-    def __init__(self, task_name, bin_fpath, save_dir):
+    def __init__(self, task_name, bin_fpath, save_dir, sketch_prefix_):
         self.folder = save_dir + "/" + task_name
         os.makedirs(self.folder, exist_ok=True)
         bin_path = os.path.join(self.folder, "kernel.o")
@@ -187,7 +209,10 @@ class DecompilerInstance:
         self.best_asm = None
         self.best_dist = 1
         self.solved = False
-        self.cur_best_sketches = set([None])
+
+
+        self.root_node = TreeNode(sketch_prefix)
+        self.tree_nodes = {sketch_prefix: self.root_node}
 
         self.info = {
                     "task_name": task_name,
@@ -204,6 +229,44 @@ class DecompilerInstance:
         for compiler in compiler_types:
             self.flag_configs[compiler] = []
     
+    def dump_best_sketch(self):
+        best_score, best_sk = None, None
+        scores = []
+        for sk, node in self.tree_nodes.items():
+            if sk == self.root_node.key:
+                continue
+            scores.append(round(node.score, 3))
+        best_score, best_sk = None, None
+        for sk, node in self.tree_nodes.items():
+            if node.score == None:
+                continue
+            score = node.score
+            if best_score == None or score > best_score:
+                best_score = score
+                best_sk = sk
+      # print("==")
+        print(scores)
+      # print(best_sk)
+      # print(self.info["task_name"])
+
+    
+    def sample_k_sks(self, progress, k: int, N:int, coe = 0.03):
+        res = [self.root_node.key] * (k // 2)
+        for i in range(k):
+            best_score, best_sk = None, None
+            for sk, node in self.tree_nodes.items():
+                if sk == self.root_node.key:
+                    continue
+                score = node.get_score(coe, N)
+                if best_score == None or score > best_score:
+                    best_score = score
+                    best_sk = sk
+            if best_sk == None:
+                best_sk = self.root_node.key
+            self.tree_nodes[best_sk].count += 1
+            res.append(best_sk)
+        return res 
+
     def collect_configs(self, code: str):
         self.info["raw_records"].append(code)
         compiler, flags, strip = infer_cfg(code)
@@ -212,12 +275,10 @@ class DecompilerInstance:
         self.flag_configs[cc_type].append(flags)
         self.strip_configs.append(strip)
 
-    def record(self,  pred: str, dist: float, sk_dist: float):
+    def record(self,  pred: str, dist: float):
         if dist < self.best_dist:
             self.best_dist = dist
             self.best_pred = pred
-            if sk_dist == 0:
-                self.cur_best_sketches.add(gen_sketch(pred))
         self.info["records"].append((pred, dist))
         if dist == 0:
             self.solved = True
