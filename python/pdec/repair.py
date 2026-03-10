@@ -48,7 +48,11 @@ def query(prompt, client_type = "azure", model = "gpt-5-mini"):
 
 def call_llm(args):
     prompt, client_type, model = args
-    return query(prompt, client_type, model)
+    try:
+        return query(prompt, client_type, model)
+    except Exception as ex:
+        print(ex)
+    return None
 
 def gen_prompt(diff: str, pred: str):
     prompt = f"""

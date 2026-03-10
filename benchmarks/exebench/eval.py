@@ -1,6 +1,7 @@
 import os
 import json
 import subprocess
+from pathlib import Path
 from multiprocessing import Pool, cpu_count
 
 from pdec.compiler import Compiler
@@ -12,11 +13,39 @@ config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
 gcc = "../../scripts/cc/gcc/12/bin/gcc"
 
 
+psychec_gen_path = "../../../psychec/psychecgen"
+psychec_solver_path = "../../../psychec/psychecsolver-exe"
+def infer_header(c_path: str) -> str:
+    c_file = Path(c_path)
+    if c_file.suffix != ".c":
+        raise ValueError(f"Expected a .c file, got: {c_path}")
+    header_path = c_file.with_suffix(".h")
+    cstr_path = c_file.with_suffix(".cstr")
+    subprocess.run(
+        [psychec_gen_path, str(c_file), "-o", str(cstr_path)],
+        check=True,
+        timeout=3,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    subprocess.run(
+        [psychec_solver_path, "-i", str(cstr_path), "-o", str(header_path)],
+        check=True,
+        timeout=3,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return header_path.read_text(encoding="utf-8")
+
+
+
 need_header = True
 
 def worker(row):
     cc = Compiler()
     task_name = row["task_name"]
+
     decompile_dir = row.get("_decompile_dir", ".decompile")
 
     try:
@@ -32,6 +61,10 @@ def worker(row):
         with open(c_path, "r") as f:
             pred = f.read()
 
+        if need_header:
+            header = infer_header(c_path)
+            pred = header + "\n" + pred
+
         asm = cc.apply(pred, config)
         dist = edit_dist(gt_asm, asm)
 
@@ -43,21 +76,12 @@ def worker(row):
             valid = True
             return (task_name, dist, valid, match)
 
-        if need_header:
-            # This is the setting of llm4decompiler, may achieve better results with psycheC
-            synth_wrapper = Wrapper(
-                c_deps=row["synth_deps"] + "\n" + pred + "\n" + row['synth_io_pairs']['dummy_funcs'][0],
-                func_c_signature=row['func_head_types'].replace('extern', ''),
-                func_assembly=None,
-                cpp_wrapper=row['synth_exe_wrapper']
-            )
-        else:
-            synth_wrapper = Wrapper(
-                c_deps=pred + "\n" + row['synth_io_pairs']['dummy_funcs'][0],
-                func_c_signature=row['func_head_types'].replace('extern', ''),
-                func_assembly=None,
-                cpp_wrapper=row['synth_exe_wrapper']
-            )
+        synth_wrapper = Wrapper(
+            c_deps=pred + "\n" + row['synth_io_pairs']['dummy_funcs'][0],
+            func_c_signature=row['func_head_types'].replace('extern', ''),
+            func_assembly=None,
+            cpp_wrapper=row['synth_exe_wrapper']
+        )
 
         try:
             observed_output = synth_wrapper(
@@ -70,7 +94,8 @@ def worker(row):
                     row['synth_io_pairs']['output'][0]
                 )
             )
-        except Exception:
+        except Exception as ex:
+            print(ex)
             valid = False
 
         res  = (task_name, dist, valid, match)
@@ -92,6 +117,7 @@ if __name__ == "__main__":
 
     with open("data.json") as f:
         data = json.load(f)
+        data = data
 
     for row in data:
         row["_decompile_dir"] = decompile_dir
