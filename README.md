@@ -43,6 +43,6 @@ cd tests/
 python decompile.py -n pdec-1.3b-sft -r 10 -b ../../benchmarks/human_eval
 ```
 
-
-
+## Results
+![results](figs/results.png)
 
