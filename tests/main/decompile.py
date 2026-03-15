@@ -22,10 +22,9 @@ from pdec.repair import call_llm
 
 disasm = DisAssembler()
 servers = {
-    "pdec-1.3b-sft": "http://10.200.80.16:8000",
-    "pdec-1.3b-rl": "http://10.200.80.12:8000",
-    "pdec-1.3b-sft-sketch": "http://10.200.80.16:8000",
-    "pdec-1.3b-sft-it": "http://10.200.80.12:8000",
+    "pdec-1.3b-sft": "http://10.200.80.12:8000",
+    "pdec-1.3b-rl": "http://10.200.80.14:8000",
+    "sft-bak": "http://10.200.80.13:8000",
 
     "llm4dec-1.3b-v1.5": "http://10.200.80.16:8000",
     "llm4dec-1.3b-v2": "http://10.200.80.11:8000",
@@ -182,15 +181,13 @@ def dec(bench_dir, name, repeat, mode):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-  # parser.add_argument("-n", "--name", type=str, default = "gpt-4o")
-    parser.add_argument("-n", "--name", type=str, default = "DeepSeek-R1-0528")
-  # parser.add_argument("-n", "--name", type=str, default = "llm4dec-6.7b-v1.5")
-   #parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-sft-it")
+   #parser.add_argument("-n", "--name", type=str, default = "llm4dec-6.7b-v1.5")
+    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-sft")
    #parser.add_argument("-n", "--name", type=str, default = "ghidra")
     parser.add_argument("-m", "--mode", type=str, default = "e2e")
-    parser.add_argument("-r", "--repeat", type=int, default=1)
-  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
+    parser.add_argument("-r", "--repeat", type=int, default=10)
+    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
+ #  parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
   # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
     args = parser.parse_args()
     print(args)

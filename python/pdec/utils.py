@@ -19,7 +19,7 @@ def filter_code(code: str):
 def normalize_c_code(code: str, style='Google'):
     code = code.replace('\n\n', '\n')
     code = re.sub('/\\*.*?\\*/', '', code, flags=re.S)
-  # code = re.sub('//.*', '', code)
+    code = re.sub('//.*', '', code)
     code = re.sub('^\\s*#\\s*\\d+.*$', '', code, flags=re.MULTILINE)
     result = subprocess.run(['clang-format', f'--style={style}'],
                            input=code.encode('utf-8'),
@@ -43,13 +43,11 @@ STRING_RE = re.compile(
 )
 
 
-#sketch_prefix = '<Sketch Start>'
-#sketch_post = "<Sketch End>\n"
-sketch_prefix = "Sketch:"
-sketch_post = "End of sketch.\n"
+sketch_prefix = '<Sketch Start>'
+sketch_post = "<Sketch End>\n"
 def gen_sketch(code: str, unknown: bool = False) -> str:
     if unknown:
-        return sketch_prefix + "<unknown>" + sketch_post 
+        return ''
     if code == None:
         return None
     sketch_lines = []
@@ -63,28 +61,6 @@ def gen_sketch(code: str, unknown: bool = False) -> str:
         indent = ' ' * (len(line) - len(line.lstrip()))
         sketch_lines.append(f"{indent} {' '.join(keywords)}")
     return sketch_prefix + "\n" + '\n'.join(sketch_lines) + "\n" + sketch_post 
-
-def shuffle_asm(asm: str):
-    sec_tag = "\nDATA SECTION:\n"
-    text, data = asm.split(sec_tag)
-    bb2lines = {}
-    prefix = []
-    cur_bb = None
-    for line in text.split("\n"):
-        if line.startswith(".LBB_"):
-            cur_bb = line
-            bb2lines[cur_bb] = []
-        if cur_bb != None:
-            bb2lines[cur_bb].append(line)
-        if len(bb2lines) == 0:
-            prefix.append(line)
-    bb_names = list(bb2lines.keys())
-    random.shuffle(bb_names)
-    new_lines = prefix
-    for name in bb_names:
-        new_lines += bb2lines[name]
-    return "\n".join(new_lines) + sec_tag + data
-
 
 def simplify_asm(asm : str):
     sec_tag = "\nDATA SECTION:\n"
@@ -111,56 +87,6 @@ def edit_dist(ground_truth, pred):
     normalized = ed / (max(len(ground_truth), len(pred)) + 1)
     return normalized
 
-x86_br_insts = {
-    'jmp',      # unconditional jump
-    'call',     # call subroutine
-    'ret',      # return
-    'retq',      # return
-    # conditionals (equal / not equal)
-    'je', 'jz',         # jump if equal / zero
-    'jne', 'jnz',       # jump if not equal / not zero
-    # unsigned comparisons
-    'ja', 'jnbe',       # jump if above (CF=0 and ZF=0)
-    'jae', 'jnb',       # jump if above or equal (CF=0)
-    'jb', 'jnae',       # jump if below (CF=1)
-    'jbe', 'jna',       # jump if below or equal (CF=1 or ZF=1)
-    # signed comparisons
-    'jg', 'jnle',       # jump if greater (ZF=0 and SF=OF)
-    'jge', 'jnl',       # jump if greater or equal (SF=OF)
-    'jl', 'jnge',       # jump if less (SF≠OF)
-    'jle', 'jng',       # jump if less or equal (ZF=1 or SF≠OF)
-    # flags
-    'jc', 'jnc',        # carry flag
-    'jo', 'jno',        # overflow flag
-    'js', 'jns',        # sign flag
-    'jp', 'jpe',        # parity even
-    'jnp', 'jpo',       # parity odd
-    # loop and counter based
-    'loop', 'loope', 'loopz', 'loopne', 'loopnz',
-    'jcxz', 'jecxz', 'jrcxz',
-}
-
-def line_is_bblabel(line: str):
-    return line.startswith("L")
-
-def line_is_br(line: str):
-    if line.startswith("L"):
-        return False
-    if "L" in line:
-        return True
-    line = line.replace("\t","")
-    inst = line.split(" ")[0]
-    if inst in x86_br_insts:
-        return True
-    return False
-
-
-def gen_asm_sketch(code: str):
-    slines = []
-    for line in code.split('\n'):
-        if line_is_br(line) or line_is_bblabel(line):
-            slines.append(line)
-    return '\n'.join(slines)
 
 ## ---------------------------- Multi proccessing --------------------------
 import time

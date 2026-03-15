@@ -25,6 +25,7 @@ gcc_compilers = {
     "gcc-12": os.path.join(cc_path, "gcc/12/bin/gcc"),
     "gcc-13": os.path.join(cc_path, "gcc/13/bin/gcc"),
 }
+gcc_flags = ["-O1", "-O2", "-O3", "-Os"]
 
 # Clang
 clang_compilers = {
@@ -36,51 +37,36 @@ clang_compilers = {
     "clang-15": os.path.join(cc_path, "clang/15/bin/clang"),
     "clang-16": os.path.join(cc_path, "clang/16/bin/clang"),
 }
+clang_flags = ["-O1", "-O2", "-O3", "-Os", "-Oz"]
+
 
 name2compiler = gcc_compilers | clang_compilers
 
-compiler_types = {"clang", "gcc"}
+cc_info = {
+           "clang": (list(clang_compilers), clang_flags),
+           "gcc"  : (list(gcc_compilers), gcc_flags), 
+        }
 
-basic_flags = {
-    "gcc": ["-O1", "-O2", "-O3", "-Os"],
-    "clang": ["-O1", "-O2", "-O3", "-Os", "-Oz"],
-}
-
-binary_flags = {
-    "gcc": [
-        "-fno-omit-frame-pointer",
-        "-fstack-protector-strong",
-        "-fPIC",
-        "-fno-tree-vectorize",
-        "-fno-unroll-loops",
-    ],
-    "clang": [
-        "-fno-omit-frame-pointer",
-        "-fstack-protector-strong",
-        "-fPIC",
-        "-fno-tree-vectorize",
-        "-fno-unroll-loops",
-    ]
-}
+def get_cc_type(compiler: str):
+    cc_type = compiler.split("-")[0]
+    assert cc_type in cc_info
+    return cc_type
 
 class Config:
-    def __init__(self, compiler = None, flags = None, strip = False):
+    def __init__(self, compiler = None, flags = None):
         self.compiler = compiler
         self.flags = flags
-        self.strip = strip
-
         self.sep = " || "
         self.tag = "// Config: "
     
     def to_str(self):
-        return self.tag + self.compiler + self.sep + " ".join(self.flags) + self.sep + str(self.strip)
+        return self.tag + self.compiler + self.sep + " ".join(self.flags)
 
     def from_str(self, ss: str):
         assert self.tag in ss
         ss = ss.replace(self.tag, "")
-        self.compiler, flags, strip = ss.split(self.sep)
+        self.compiler, flags = ss.split(self.sep)
         self.flags = flags.split(" ")
-        self.strip = strip == "True"
     
     def get_compiler_bin(self):
         assert self.compiler != None
@@ -90,12 +76,9 @@ class Config:
         assert self.flags != None
         return self.flags
 
-    def is_stripped(self):
-        return self.strip
-    
     def from_code(self, code: str):
         lines = code.split("\n")
-        compiler, flags, strip = None, None, None
+        compiler, flags = None, None
         for line in lines:
             if self.tag in line:
                 self.from_str(line)
@@ -112,44 +95,9 @@ class Config:
         return "\n".join(all_lines)
 
     def sample(self):
-        use_gcc = random.choice([True, False])
-        if use_gcc:
-            compiler_name, compiler_bin = random.choice(list(gcc_compilers.items()))
-            flags = random.choice(gen_gcc_flags())
-        else:
-            compiler_name, compiler_bin = random.choice(list(clang_compilers.items()))
-            flags = random.choice(gen_clang_flags())
-        self.strip = random.choice([False, True])
-        self.compiler = compiler_name
-        self.flags = flags
-
-def get_cc_type(compiler: str):
-    for cc_type in compiler_types:
-        if cc_type in compiler:
-            return cc_type
-    assert 0
-    return None
-
-
-def strip_binary(bin_path):
-    subprocess.run(["strip", "--all-strip", bin_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,)
-
-def gen_gcc_flags():
-    results = []
-    for opt, mask in product(basic_flags["gcc"], product([0, 1], repeat=len(binary_flags["gcc"]))):
-        flags = [opt, "-DNDEBUG"]
-        for enabled, flag in zip(mask, binary_flags["gcc"]):
-            if enabled:
-                flags.append(flag)
-        results.append(flags)
-    return results
-
-def gen_clang_flags():
-    results = []
-    for opt, mask in product(basic_flags["clang"], product([0, 1], repeat=len(binary_flags["clang"]))):
-        flags = [opt, "-DNDEBUG"]
-        for enabled, flag in zip(mask, binary_flags["clang"]):
-            if enabled:
-                flags.append(flag)
-        results.append(flags)
-    return results
+        cc_type = random.choice(list(cc_info.keys()))
+        cc_names, flags = cc_info[cc_type]
+        cc_name = random.choice(cc_names)
+        flag = random.choice(flags)
+        self.compiler = cc_name
+        self.flags = [flag]

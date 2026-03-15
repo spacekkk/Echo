@@ -5,8 +5,13 @@ import openai
 from openai import AzureOpenAI
 from tqdm import tqdm
 from pdec.compiler import compile_codes
+from pdec.model import PDecModel
 
 def query(prompt, client_type = "azure", model = "gpt-5-mini"):
+    if model in ["Qwen3-4B"]:
+        model = PDecModel("http://10.200.80.14:8000", model, 8)
+        res = model.predict([prompt])[0]
+        return res
     if prompt == None:
         return None
     msgs = [{"role": "user", "content" : prompt}]
@@ -87,7 +92,13 @@ def repair(tups, rounds = 10,
             else:
                 prompt = None
             args.append((prompt, client_type, model))
-        codes = safe_run(len(args), call_llm, args, timeout = timeout)        
+        n_parallel = 1
+        if n_parallel == 1:
+            codes = []
+            for arg in args:
+                codes.append(call_llm(arg))
+        else:
+            codes = safe_run(len(args), call_llm, args, timeout = timeout)        
         # Compile
         args = [] 
         for tup, pred in zip(tups, codes):

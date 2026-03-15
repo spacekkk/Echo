@@ -12,7 +12,7 @@ from pdec.configs import Config
 if __name__ == "__main__":
     dataset = load_dataset('exebench', split='test_synth')
     cc = Compiler()
-    config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
+    config = Config(compiler="gcc-12", flags=["-O3"])
     datas = []
     for row in dataset:
         synth_wrapper = Wrapper(c_deps=row['synth_deps'] + '\n' + row['synth_io_pairs']['dummy_funcs'][0] + '\n' + row['func_def'],

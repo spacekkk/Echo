@@ -5,6 +5,7 @@ import subprocess
 from pdec.utils import *
 from pdec.disassembler import DisAssembler
 from pdec.configs import *
+from pdec.prior.ghidra_prior import gen_ghidra_priors
 import shutil
 
 class Compiler:
@@ -17,20 +18,12 @@ class Compiler:
     def infer_cfg(self, code: str):
         config = Config()
         config.from_code(code)
-        return config.get_compiler_bin(), config.flags, config.is_stripped()
-    
-    def strip_bin(self, bin_path: str):
-        subprocess.run(
-            ["strip", "--strip-all", bin_path],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True)
+        return config.get_compiler_bin(), config.flags
     
     # C -> binary -> assembly
-    def apply(self, code: str, config: Config):
+    def apply(self, code: str, config: Config, gen_prior:bool = False):
         compiler = config.get_compiler_bin()
         flags = config.flags
-        strip = config.strip
         if code == None:
             return None
         asm = None
@@ -42,11 +35,14 @@ class Compiler:
             compile_cmd = [compiler] + flags + ["-c", code_path, "-o", bin_path]
             res = subprocess.run(compile_cmd, capture_output=True, text=True)
             if os.path.exists(bin_path):
-                if strip:
-                    self.strip_bin(bin_path)
-                # Obtain assembly
+                if gen_prior:
+                    self.prior = gen_ghidra_priors([bin_path])
                 asm = self.disassembler.apply(bin_path)
         return asm
+    
+    def gen_prior(self, code, config):
+        self.apply(code, config, True)
+        return self.prior
 
 def compile_(tup):
     gt_asm, pred, config = tup
@@ -77,11 +73,10 @@ if __name__ == "__main__":
     argparser.add_argument("-i", type=str)
     argparser.add_argument("-c", type=str, default="gcc")
     argparser.add_argument("-f", nargs="+", type=str, default=["-O3"])
-    argparser.add_argument("-s", type=int, default=0)
     argparser.add_argument("-p", type=int, default=0)
     args = argparser.parse_args()
 
-    compiler = Compiler(compiler=args.c, flags=args.f, strip = args.s)
+    compiler = Compiler(compiler=args.c, flags=args.f)
     with open(args.i, "r") as f:
         code = f.read()
     asm = compiler.apply(code)
