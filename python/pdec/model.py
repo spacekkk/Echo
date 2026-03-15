@@ -73,13 +73,15 @@ class PDecModel:
 
     def gen_prompt(self, inp: str, sketch: str):
         prefix = "\n# What's the source code of the following assembly code:\n"
+        inp = prefix + inp
+
         messages = [
             {"role": "user", "content": inp},
         ]
         prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
                                                    add_generation_prompt=True)
         if sketch != None:
-            return prompt + sketch
+            prompt += "\n" + sketch
         return prompt
 
     def predict(self, prompts: list, temperature: float = 0.8):

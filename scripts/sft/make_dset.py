@@ -7,7 +7,6 @@ import random
 import multiprocessing as mp
 from pdec.configs import config_end_token
 from pdec.utils import filter_code, simplify_asm
-from pdec.normalize import normalize_code
 asm_inst = "\n# What's the source code of the following assembly code:\n"
 
 def process_file(args):

@@ -40,8 +40,9 @@ def repair_tasks():
     print(len(datas))
   # results = repair(datas, model="gpt-5-mini")
  #  results = repair(datas, model="gpt-4o")
-    results = repair(datas, model="DeepSeek-R1-0528")
+  # results = repair(datas, model="DeepSeek-R1-0528")
   # results = repair(datas, model="DeepSeek-V3-0324")
+    results = repair(datas, model="Qwen3-4B")
     codes = [x[1] for x in results]
     to_eval = [[x[0], x[1], x[-1].to_str(), y] for x, y in zip(datas, codes)]
     with open("to_eval.json", "w") as f:

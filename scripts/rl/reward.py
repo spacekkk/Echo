@@ -6,24 +6,23 @@ from pdec.configs import *
 
 
 def compute_score(solution_str, gt_asm, extra_info, **kwargs):
+    reward = 0
     try:
         config = Config()
         config.from_code(solution_str)
-        cc = Compiler(compiler = config.get_compiler_bin(),
-                      flags = config.get_flags(), strip = config.is_stripped())
-        asm_cfg = cc.apply(extra_info["c_code"])
-        if asm_cfg != None:
-            reward = max(0.5 - edit_dist(gt_asm, asm_cfg), 0)
-        else:
-            reward = 0
+        cc = Compiler()
+        asm_cfg = cc.apply(extra_info["c_code"], config)
+        if asm_cfg == gt_asm:
+            reward += 1
     
         gt_config = Config()
         gt_config.from_str(extra_info["config"])
-        gt_cc = Compiler(compiler = gt_config.get_compiler_bin(),
-                      flags = gt_config.get_flags(), strip = gt_config.is_stripped())
-        asm = gt_cc.apply(solution_str)
-        if asm_cfg != None:
-            reward += max(0.5 - edit_dist(gt_asm, asm), 0)
+        gt_cc = Compiler()
+        asm = gt_cc.apply(solution_str, gt_config)
+        if asm != None:
+            reward += 1
+        if asm == gt_asm:
+            reward += 1
     except Exception as ex:
         print(ex)
         reward = 0

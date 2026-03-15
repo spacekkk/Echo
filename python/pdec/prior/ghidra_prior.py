@@ -6,10 +6,11 @@ import argparse
 from tqdm import tqdm,trange
 import tempfile
 import os
+import signal
 import subprocess
 from multiprocessing import Pool
 def gen_prior_(bin_path: str, ghidra_user_home: str):
-    timeout = 60
+    timeout = 30
     script_path = os.path.abspath(__file__)
     script_dir = os.path.dirname(script_path)
 

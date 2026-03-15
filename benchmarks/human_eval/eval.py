@@ -8,11 +8,11 @@ from pdec.compiler import Compiler
 from pdec.configs import Config
 from pdec.utils import edit_dist
 
-config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
+config = Config(compiler="gcc-12", flags=["-O3"])
 gcc = "../../scripts/cc/gcc/12/bin/gcc"
 
 # Turn this on for llm4dec
-need_header = True
+need_header = False
 
 def worker(item):
     cc = Compiler()

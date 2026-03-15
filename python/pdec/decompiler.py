@@ -39,9 +39,10 @@ class Decompiler:
             with open(cpath, "r") as f:
                 c = f.read()
                 c = normalize_c_code(c)
-                sketch = gen_sketch(c)
+                sketch = gen_sketch(c, False)
 
             self.instances[name] = DecompilerInstance(name, bpath, self.save_dir, sketch)
+            self.instances[name].sketch = sketch
 
 
         print("Num instances            :", len(self.instances))
@@ -82,7 +83,7 @@ class Decompiler:
             prompts = [self.model.gen_prompt(simplify_asm(x), sk) for x, sk in zip(asms, sks)]
             codes = self.predict_codes(prompts)
        #    configs = self.synthesize_configs(results)
-            configs = [Config(compiler="gcc-12", flags=["-O3"], strip=False)] * len(names)
+            configs = [Config(compiler="gcc-12", flags=["-O3"])] * len(names)
             args = [(asm, pred, config) for asm, pred, config in zip(asms, codes, configs)]
             c_res = compile_codes(args, n_proc = nproc)
           # self.update_sketches(codes, names, asms, c_res)
@@ -224,9 +225,8 @@ class DecompilerInstance:
 
         # Configs
         self.compiler_configs = []
-        self.strip_configs = []
         self.flag_configs = {}
-        for compiler in compiler_types:
+        for compiler in cc_info:
             self.flag_configs[compiler] = []
     
     def dump_best_sketch(self):
@@ -269,11 +269,10 @@ class DecompilerInstance:
 
     def collect_configs(self, code: str):
         self.info["raw_records"].append(code)
-        compiler, flags, strip = infer_cfg(code)
+        compiler, flags = infer_cfg(code)
         self.compiler_configs.append(compiler)
         cc_type = get_cc_type(compiler)
         self.flag_configs[cc_type].append(flags)
-        self.strip_configs.append(strip)
 
     def record(self,  pred: str, dist: float):
         if dist < self.best_dist:
