@@ -101,7 +101,7 @@ class DisAssembler:
         if not os.path.exists(fpath):
             raise FileNotFoundError(fpath)
         cmd = ["llvm-objdump", "-d", "-l", "--symbolize-operands", "--no-show-raw-insn", fpath]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         asm_text = res.stdout
         lines = []
         # Remove addresses, e.g.  ,     1a6:  callq  <L9> → callq  <L9>
