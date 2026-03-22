@@ -77,7 +77,7 @@ def gen_prompt(diff: str, pred: str):
     """
     return prompt
 
-def repair(tups, rounds = 10,
+def repair(tups, rounds = 1,
           client_type = "azure", model = "gpt-4o",
           n_parallel = 32, timeout =120):
     for r in tqdm(range(rounds)): 

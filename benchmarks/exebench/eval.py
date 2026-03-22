@@ -12,7 +12,7 @@ from pdec.utils import edit_dist
 from pdec.configs import Config
 from deps import *
 
-config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
+config = Config(compiler="gcc-12", flags=["-O3"])
 gcc    = "../../scripts/cc/gcc/12/bin/gcc"
 _CLANG = "clang"
 

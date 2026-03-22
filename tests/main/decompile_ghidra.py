@@ -46,21 +46,6 @@ def llm4dec_disam(bin_path):
         asm_clean += line + "\n"
     return asm_clean
 
-def gen_prompts(name, bin_paths):
-    print("Generating Prompts ...")
-        before = "# This is the assembly code:\n"
-        after = "\n# What is the source code?\n"
-        if "v1.5" in name:
-            asms = [llm4dec_disam(p) for p in tqdm(bin_paths)]
-            prompts = [before + a.strip() + after for a in asms]
-        elif "v2" in name:
-            priors = gen_ghidra_priors(bin_paths, n_proc=32)
-            prompts = [before + p.strip() + after for p in priors]
-        else:
-            assert 0
-    return prompts
-
-
 def dec(bench_dir, name, repeat):
     bin_dir = os.path.join(bench_dir, ".binary")
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
@@ -69,10 +54,15 @@ def dec(bench_dir, name, repeat):
     bench_name = bench_dir.split("/")[-1]
 
     # Generate prompts
-    pseudo = gen_ghidra_priors(bin_paths, n_proc = 32)
+    priors = []
+    for path in bin_paths:
+        prior_path = path.replace(".binary", ".prior").replace(".o", ".c")
+        with open(prior_path, "r") as f:
+            priors.append(f.read())
+
     res = {}
-    for name, pred in zip(task_names, pseudo):
-        res[name] = [pred]
+    for name, prior in zip(task_names, priors):
+        res[name] = [prior]
 
     # Save results
     os.makedirs("records", exist_ok=True)
@@ -101,9 +91,9 @@ def dec(bench_dir, name, repeat):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
-  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
+  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
+    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
+  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
     args = parser.parse_args()
     print(args)
 

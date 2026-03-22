@@ -11,11 +11,11 @@ if __name__ == "__main__":
     os.makedirs(".binary", exist_ok=True)
     os.makedirs(".c", exist_ok=True)
     for item in tqdm(data):
-        fname = item["task_name"]
-        c_path = f".c/{fname}.c"
+        task_name = item["task_name"]
+        c_path = f".c/{task_name}.c"
         func_dep = item.get("func_dep", "")
         func = item.get("func", "")
         with open(c_path, "w") as f:
             f.write(func_dep + "\n" + func)
-        subprocess.run([gcc, "-O3", "-c", c_path, "-o", f".binary/{fname}.o"], check=True)
+        subprocess.run([gcc, "-O3", "-c", c_path, "-o", f".binary/{task_name}.o"], check=True)
 
