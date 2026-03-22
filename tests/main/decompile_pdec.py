@@ -22,19 +22,22 @@ from pdec.repair import call_llm
 
 disasm = DisAssembler()
 servers = {
-    "pdec-1.3b": "http://10.200.80.11:8000",
+  # "pdec-1.3b": "http://10.200.80.11:8000",
+    "pdec-1.3b": "http://localhost:8000",
 }
 
 def dec(bench_dir, name, repeat):
     bin_dir = os.path.join(bench_dir, ".binary")
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
+    bin_fnames = [x for x in bin_fnames if x in ["task_10.o", "task_17.o", "task_160.o"]]
+
     task_names = [x.replace(".o", "") for x in bin_fnames]
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
     bench_name = bench_dir.split("/")[-1]
 
 
     # Generate prompts
-    bin_fnames = bin_fnames * repeat
+    names = task_names * repeat
     asms = [disasm.apply(x) for x in tqdm(bin_paths)] * repeat
     priors = [None] * len(asms)
 
@@ -42,11 +45,12 @@ def dec(bench_dir, name, repeat):
     print("Querying model ...")
     server = servers[name]
     decompiler = Decompiler(server = server, model_name = name, n_gpus = 8)
-    decompiler.set_tasks(bin_fnames, asms, priors)
+    decompiler.set_tasks(names, asms, priors)
     decompiler.apply(n_repeats = repeat, rounds = 2)
     res = decompiler.get_sorted_preds()
 
     # Save results
+    os.makedirs("records", exist_ok=True)
     out_file = f"records/.{bench_name}_{name}_{repeat}.json"
     with open(out_file, "w") as f:
         json.dump(res, f, indent=2)

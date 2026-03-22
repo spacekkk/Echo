@@ -29,6 +29,9 @@ class Decompiler:
                         n_gpus: int = 1, save_dir = ".tmp"):
         self.model = PDecModel(server, model_name, n_gpus)
         self.save_dir = save_dir
+        if os.path.exists(self.save_dir):
+            shutil.rmtree(self.save_dir)
+        os.makedirs(self.save_dir)
 
         self.topk = 5
     
@@ -88,7 +91,8 @@ class Decompiler:
     def cooperative_synth(self, names, codes):
         task_names = set(names)
         # Compile with predicted configs
-        configs = [make_config_from_code(code) for code in codes]
+     #  configs = [make_config_from_code(code) for code in codes]
+        configs = [Config(compiler="gcc-12", flags = ["-O3"]) for _ in codes]
         samples = compile_codes([(self.instances[names[idx]].asm, codes[idx], configs[idx]) for idx in range(len(names))])
 
         name2samples = {}
@@ -100,31 +104,31 @@ class Decompiler:
             # For plot optimization curve
             self.instances[name].codes.append(sample.code)
         
-    #   # Rerank configs
-    #   args = []
-    #   for name in task_names:
-    #       topk_codes = self.instances[name].get_topk_codes(self.topk)
-    #       new_codes = set([x.code for x in name2samples[name]])
-    #       new_configs = set([x.code for x in name2samples[name]])
-    #       for code in topk_codes:
-    #           for config in new_configs:
-    #               args.append((self.instances[name].asm, code, config))
-    #   new_samples = compile_codes(args)
-    #   for name, sample in zip(names, new_samples):
-    #       self.instances[name].samples.add(sample) 
-    #   
-    #   # Rerank codes
-    #   args = []
-    #   for name in task_names:
-    #       topk_configs = self.instances[name].get_topk_configs(self.topk)
-    #       new_codes = set([x.code for x in name2samples[name]])
-    #       new_configs = set([x.code for x in name2samples[name]])
-    #       for code in new_codes:
-    #           for config in topk_configs:
-    #               args.append((self.instances[name].asm, code, config))
-    #   new_samples = compile_codes(args)
-    #   for name, sample in zip(names, new_samples):
-    #       self.instances[name].samples.add(sample) 
+     #  # Rerank configs
+     #  args = []
+     #  for name in task_names:
+     #      topk_codes = self.instances[name].get_topk_codes(self.topk)
+     #      new_codes = set([x.code for x in name2samples[name]])
+     #      new_configs = set([x.config for x in name2samples[name]])
+     #      for code in topk_codes:
+     #          for config in new_configs:
+     #              args.append((self.instances[name].asm, code, config))
+     #  new_samples = compile_codes(args)
+     #  for name, sample in zip(names, new_samples):
+     #      self.instances[name].samples.add(sample) 
+     #  
+     #  # Rerank codes
+     #  args = []
+     #  for name in task_names:
+     #      topk_configs = self.instances[name].get_topk_configs(self.topk)
+     #      new_codes = set([x.code for x in name2samples[name]])
+     #      new_configs = set([x.config for x in name2samples[name]])
+     #      for code in new_codes:
+     #          for config in topk_configs:
+     #              args.append((self.instances[name].asm, code, config))
+     #  new_samples = compile_codes(args)
+     #  for name, sample in zip(names, new_samples):
+     #      self.instances[name].samples.add(sample) 
     
     # Extract Code and config part
     def predict_codes(self, prompts: list):

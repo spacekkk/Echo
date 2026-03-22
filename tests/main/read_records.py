@@ -26,9 +26,7 @@ if __name__ == "__main__":
     fname = ".exebench_llm4dec-6.7b-v1.5_e2e_1.json"
     with open(fname, "r") as f:
         res = json.load(f)
-
     bench_dir = "../../benchmarks/%s"%(fname.split("_")[0].replace(".", ""))
-
     decompile_path = os.path.join(bench_dir, ".decompile")
     if os.path.exists(decompile_path):
         shutil.rmtree(decompile_path)

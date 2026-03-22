@@ -30,7 +30,7 @@ from pdec.compiler import Compiler
 from pdec.utils import edit_dist
 from pdec.configs import Config
 
-config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
+config = Config(compiler="gcc-12", flags=["-O3"])
 
 MAX_IO_TESTS = 10
 _GCC   = "gcc"
