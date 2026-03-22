@@ -12,16 +12,13 @@ class Compiler:
     def __init__(self, data_info: bool = True):
         self.disassembler = DisAssembler(data_info)
     
-    def show_flag(self):
-        return self.compiler + " " + " ".join(self.flags)
-    
     def infer_cfg(self, code: str):
         config = Config()
         config.from_code(code)
         return config.get_compiler_bin(), config.flags
     
     # C -> binary -> assembly
-    def apply(self, code: str, config: Config, gen_prior:bool = False):
+    def apply(self, code: str, config: Config):
         compiler = config.get_compiler_bin()
         flags = config.flags
         if code == None:
@@ -34,15 +31,25 @@ class Compiler:
                 f.write(code)
             compile_cmd = [compiler] + flags + ["-c", code_path, "-o", bin_path]
             res = subprocess.run(compile_cmd, capture_output=True, text=True)
+
             if os.path.exists(bin_path):
-                if gen_prior:
-                    self.prior = gen_ghidra_priors([bin_path])
                 asm = self.disassembler.apply(bin_path)
         return asm
+
+class Sample:
+    def __init__(self, code: str, config: Config, asm: str, dist: float):
+        self.code = code
+        self.config = config
+
+        self.asm = asm
+        self.dist = dist
     
-    def gen_prior(self, code, config):
-        self.apply(code, config, True)
-        return self.prior
+    def __str__(self):
+        return self.config.to_str() + config_end_token + self.code
+    
+    def __repr__(self):
+        return self.__str__()
+
 
 def compile_(tup):
     gt_asm, pred, config = tup
@@ -56,7 +63,8 @@ def compile_(tup):
         dist = round(edit_dist(gt_asm, pred_asm), 4)
     else:
         dist = 1
-    return [pred_asm, dist] 
+    sample = Sample(pred, config, pred_asm, dist)
+    return sample 
 
 def compile_codes(args, n_proc = 32, timeout=30):
     if n_proc == 1:
@@ -71,15 +79,14 @@ def compile_codes(args, n_proc = 32, timeout=30):
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser()
     argparser.add_argument("-i", type=str)
-    argparser.add_argument("-c", type=str, default="gcc")
-    argparser.add_argument("-f", nargs="+", type=str, default=["-O3"])
-    argparser.add_argument("-p", type=int, default=0)
     args = argparser.parse_args()
 
-    compiler = Compiler(compiler=args.c, flags=args.f)
+    compiler = Compiler()
+    config = Config(compiler="gcc-12", flags = ["-O3"])
     with open(args.i, "r") as f:
         code = f.read()
-    asm = compiler.apply(code)
+    asm = compiler.apply(code, config, gen_prior=True)
+    print(compiler.prior)
 
 
         

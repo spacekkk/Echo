@@ -13,6 +13,7 @@ from pdec.compiler import *
 from pdec.utils import *
 from pdec.configs import *
 from pdec.model import PDecModel
+from pdec.prior.ghidra_prior import gen_ghidra_priors
 
 import warnings
 warnings.filterwarnings("ignore", category=FutureWarning, module="torch.cuda")
@@ -28,22 +29,17 @@ class Decompiler:
                         n_gpus: int = 1, save_dir = ".tmp"):
         self.model = PDecModel(server, model_name, n_gpus)
         self.save_dir = save_dir
-        self.round = 0
+
+        self.topk = 5
     
-    def set_tasks(self, task_names: list, bin_fpaths: list):
-        assert len(task_names) == len(bin_fpaths)
+    def set_tasks(self, task_names: list,
+                        asms: list, priors: list):
+        assert len(task_names) == len(asms)
+        assert len(asms) == len(priors)
         self.instances = {}
-        self.round = 0
-        for name, bpath in zip(task_names, bin_fpaths):
-            cpath = bpath.replace(".binary", ".c").replace(".o", ".c")
-            with open(cpath, "r") as f:
-                c = f.read()
-                c = normalize_c_code(c)
-                sketch = gen_sketch(c, False)
-
-            self.instances[name] = DecompilerInstance(name, bpath, self.save_dir, sketch)
-            self.instances[name].sketch = sketch
-
+        
+        for name, asm, prior in zip(task_names, asms, priors):
+            self.instances[name] = DecompilerInstance(name, asm, prior)
 
         print("Num instances            :", len(self.instances))
         print("Save dir                 :", self.save_dir)
@@ -61,104 +57,81 @@ class Decompiler:
     def save(self):
         infos = []
         for name, instance in self.instances.items():
-            infos.append(instance.info)
+            infos.append(instance.gen_info())
         
         with open(os.path.join(self.save_dir, "records.json"), "w") as f:
             json.dump(infos, f, indent = 2)
     
     
-    def apply(self, n_repeats:int = 1, rounds = 1, nproc = 32,
-                    a: float = 1, b: float = 0.3, c: float = 0.2):
+    def apply(self, n_repeats:int = 1, rounds = 1, nproc = 32):
         T = n_repeats * rounds
         for r in range(rounds):
             names, asms, sks = [], [], []
+            priors = []
             s = time.time()
             for name, instance in self.instances.items():
                 if instance.solved:
                     continue
                 names += [name] * n_repeats
                 asms  += [instance.asm] * n_repeats
-               #sks += instance.sample_k_sks(r/rounds, n_repeats, T)
-                sks += [None] * n_repeats
-            prompts = [self.model.gen_prompt(simplify_asm(x), sk) for x, sk in zip(asms, sks)]
+            # Prediction
+            prompts = [self.model.gen_prompt(simplify_asm(x)) for x in asms]
             codes = self.predict_codes(prompts)
-       #    configs = self.synthesize_configs(results)
-            configs = [Config(compiler="gcc-12", flags=["-O3"])] * len(names)
-            args = [(asm, pred, config) for asm, pred, config in zip(asms, codes, configs)]
-            c_res = compile_codes(args, n_proc = nproc)
-          # self.update_sketches(codes, names, asms, c_res)
-
-            for idx in range(len(names)):
-                self.instances[names[idx]].record(codes[idx], c_res[idx][1])
+            # Cooperative Synth
+            self.cooperative_synth(names, codes)
             e = time.time()
             
             print("=== round : %d, time %f"%(r, e - s))
             print(self.calc_metrics())
-          # for name, instance in self.instances.items():
-          #     print([name, instance.find_best()[1]])
+        self.save()
     
-    def update_sketches(self, codes: list, names: list,
-                              asms: list, c_res: list):
-        for code, name, asm, (pred_asm, dist) in zip(codes, names, asms, c_res):
-            instance = self.instances[name]
-            if pred_asm == None or gen_asm_sketch(asm) != gen_asm_sketch(pred_asm):
-                continue
-            sketch = gen_sketch(code)
-            if sketch not in instance.tree_nodes:
-                node = TreeNode(sketch)
-                instance.tree_nodes[sketch] = node
-            cur_node = instance.tree_nodes[sketch]
-            cur_node.rewards.append(1 - dist)
+    def cooperative_synth(self, names, codes):
+        task_names = set(names)
+        # Compile with predicted configs
+        configs = [make_config_from_code(code) for code in codes]
+        samples = compile_codes([(self.instances[names[idx]].asm, codes[idx], configs[idx]) for idx in range(len(names))])
 
-        matched = 0
-        for name in self.instances:
-            instance = self.instances[name]
-            instance.dump_best_sketch()
-            if len(instance.tree_nodes) > 1:
-                matched += 1
-        print("Matched %f"%(matched / len(self.instances)))
-    
-    def synthesize_configs(self, results):
-        task_results = {}
-        for name, asm, pred in results:
-            if name not in task_results:
-                task_results[name] = []
-            idx = len(task_results[name])
-            task_results[name].append((idx, name, asm, pred))
-        for name, asm, pred in results:
-            try:
-                self.instances[name].collect_configs(pred)
-            except Exception as ex:
-                continue
-        res = []
-        for name, vals in task_results.items():
-            for val in vals:
-                idx, name, asm, pred = val 
-                try:
-                    res += [(idx, name, asm, x) for x in self.instances[name].synthesize_configs(pred)]
-                except Exception as ex:
-                    continue
-        return res
+        name2samples = {}
+        for name, sample in zip(names, samples):
+            self.instances[name].add_sample(sample) 
+            if name not in name2samples:
+                name2samples[name] = []
+            name2samples[name].append(sample)
+            # For plot optimization curve
+            self.instances[name].codes.append(sample.code)
+        
+    #   # Rerank configs
+    #   args = []
+    #   for name in task_names:
+    #       topk_codes = self.instances[name].get_topk_codes(self.topk)
+    #       new_codes = set([x.code for x in name2samples[name]])
+    #       new_configs = set([x.code for x in name2samples[name]])
+    #       for code in topk_codes:
+    #           for config in new_configs:
+    #               args.append((self.instances[name].asm, code, config))
+    #   new_samples = compile_codes(args)
+    #   for name, sample in zip(names, new_samples):
+    #       self.instances[name].samples.add(sample) 
+    #   
+    #   # Rerank codes
+    #   args = []
+    #   for name in task_names:
+    #       topk_configs = self.instances[name].get_topk_configs(self.topk)
+    #       new_codes = set([x.code for x in name2samples[name]])
+    #       new_configs = set([x.code for x in name2samples[name]])
+    #       for code in new_codes:
+    #           for config in topk_configs:
+    #               args.append((self.instances[name].asm, code, config))
+    #   new_samples = compile_codes(args)
+    #   for name, sample in zip(names, new_samples):
+    #       self.instances[name].samples.add(sample) 
     
     # Extract Code and config part
     def predict_codes(self, prompts: list):
         s = time.time()
         responses =  self.model.predict(prompts)
         print("Predict code time : ", time.time() - s)
-        preds = []
-        for res in responses:
-            if res == None:
-                preds.append(res)
-                continue
-            lines = res.split("\n")
-            code_keep, sk_keep = [], []
-            for line in lines:
-                if "// Config" in line or len(code_keep) > 0:
-                    code_keep.append(line)
-                else:
-                    sk_keep.append(line)
-            preds.append("\n".join(code_keep))
-        return preds
+        return responses
     
     def get_bests(self):
         res = {}
@@ -170,134 +143,75 @@ class Decompiler:
     def get_sorted_preds(self):
         res = {}
         for key, instance in self.instances.items():
-            records = sorted(instance.info["records"], key = lambda x : x[1])
-            res[key] = [x[0] for x in records]
+            res[key] = instance.get_topk_codes(len(instance.codes))
         return res
 
-
-class TreeNode:
-    def __init__(self, key: str):
-        self.key = key
-        self.rewards = []
-        self.count = 1
-        self.score = 0
-    
-    def get_score(self, coe, N, ep = 1e-3):
-        if self.rewards != []:
-            self.score = sum(self.rewards) / len(self.rewards) + coe * (math.sqrt(math.log(N) / (1 + self.count))) + ep * random.random()
-        else:
-            assert self.key == sketch_prefix
-            self.score = coe * (math.sqrt(math.log(N) / (1 + self.count))) + ep * random.random()
-        return self.score
-
-
-
 class DecompilerInstance:
-    def __init__(self, task_name, bin_fpath, save_dir, sketch_prefix_):
-        self.folder = save_dir + "/" + task_name
-        os.makedirs(self.folder, exist_ok=True)
-        bin_path = os.path.join(self.folder, "kernel.o")
-        shutil.copy(bin_fpath, bin_path)
+    def __init__(self, task_name, asm, prior):
         self.compiler = Compiler()
-        self.compiler.disassembler.apply(bin_path)
-        self.asm = self.compiler.disassembler.asm
-        self.compiler.gt_asm = self.asm
-
-        self.synth_count = 4
-
-        # Stats
-        self.best_pred = None
-        self.best_asm = None
-        self.best_dist = 1
+        self.asm = asm
+        self.task_name = task_name
         self.solved = False
 
+        self.samples = set()
+        self.code_score = {}
+        self.config_score = {}
 
-        self.root_node = TreeNode(sketch_prefix)
-        self.tree_nodes = {sketch_prefix: self.root_node}
-
-        self.info = {
-                    "task_name": task_name,
-                     "bin_fpath": bin_fpath,
-                     "asm"      : self.asm,
-                     "records"    : [],
-                     "raw_records": [],
-                    }
-
-        # Configs
-        self.compiler_configs = []
-        self.flag_configs = {}
-        for compiler in cc_info:
-            self.flag_configs[compiler] = []
+        # For plotting
+        self.codes = []
     
-    def dump_best_sketch(self):
-        best_score, best_sk = None, None
-        scores = []
-        for sk, node in self.tree_nodes.items():
-            if sk == self.root_node.key:
-                continue
-            scores.append(round(node.score, 3))
-        best_score, best_sk = None, None
-        for sk, node in self.tree_nodes.items():
-            if node.score == None:
-                continue
-            score = node.score
-            if best_score == None or score > best_score:
-                best_score = score
-                best_sk = sk
-      # print("==")
-        print(scores)
-      # print(best_sk)
-      # print(self.info["task_name"])
+    def dump(self):
+        print("== TOP-%d Configurations: "%self.topk)
+        print(self.configs_sorted[:self.topk])
 
+        print("== TOP-%d Codes: "%self.topk)
+        for code in self.codes_sorted[:self.topk]:
+            print(code)
+            print("--")
     
-    def sample_k_sks(self, progress, k: int, N:int, coe = 0.03):
-        res = [self.root_node.key] * (k // 2)
-        for i in range(k):
-            best_score, best_sk = None, None
-            for sk, node in self.tree_nodes.items():
-                if sk == self.root_node.key:
-                    continue
-                score = node.get_score(coe, N)
-                if best_score == None or score > best_score:
-                    best_score = score
-                    best_sk = sk
-            if best_sk == None:
-                best_sk = self.root_node.key
-            self.tree_nodes[best_sk].count += 1
-            res.append(best_sk)
-        return res 
+    def gen_info(self):
+        info = {
+            "task_name"     : self.task_name,
+            "asm"           : self.asm,
+            "solved"        : self.solved,
+            "code_score"    : self.code_score,
+        }
+        return info
+    
+    def get_topk_codes(self, k: int):
+        tups = [(code, score) for code, score in self.code_score.items()]
+        tups = sorted(tups, key = lambda x : -x[1])[:k]
+        return [x[0] for x in tups]
 
-    def collect_configs(self, code: str):
-        self.info["raw_records"].append(code)
-        compiler, flags = infer_cfg(code)
-        self.compiler_configs.append(compiler)
-        cc_type = get_cc_type(compiler)
-        self.flag_configs[cc_type].append(flags)
-
-    def record(self,  pred: str, dist: float):
-        if dist < self.best_dist:
-            self.best_dist = dist
-            self.best_pred = pred
-        self.info["records"].append((pred, dist))
-        if dist == 0:
+    def get_topk_configs(self, k: int):
+        tups = [(config, score) for config, score in self.config_score.items()]
+        tups = sorted(tups, key = lambda x : -x[1])[:k]
+        return [x[0] for x in tups]
+    
+    def add_sample(self, sample):
+        self.samples.add(sample)
+        if sample.dist == 0:
             self.solved = True
-    
-    # Get record of specific code
-    def get_record(self, code: str):
-        for tup in self.info["records"]:
-            if tup[0] == code:
-                return tup
-        return None
+
+        if sample.code not in self.code_score:
+            self.code_score[sample.code] = 1 - sample.dist
+        else:
+            self.code_score[sample.code] = max(self.code_score[sample.code], 1 - sample.dist)
+
+        if sample.config not in self.config_score:
+            self.config_score[sample.config] = 1 - sample.dist
+        else:
+            self.config_score[sample.config] = max(self.config_score[sample.config], 1 - sample.dist)
     
     def find_best(self, k: int = None):
         best_pred, best_dist = None, 1
-        for idx, (pred, dist) in enumerate(self.info["records"]):
+        for idx, pred in enumerate(self.codes):
             if k != None and idx >= k:
                 continue
+            score = self.code_score[pred]
+            dist = 1 - score
             if dist < best_dist:
                 best_pred = pred
                 best_dist = dist
         return best_pred, best_dist
-
-
     

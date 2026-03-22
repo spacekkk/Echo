@@ -52,6 +52,12 @@ def get_cc_type(compiler: str):
     assert cc_type in cc_info
     return cc_type
 
+def rm_config(code: str):
+    lines = code.split("\n")
+    lines = [x for x in lines if not x.startswith("//")]
+    return "\n".join(lines)
+
+
 class Config:
     def __init__(self, compiler = None, flags = None):
         self.compiler = compiler
@@ -61,6 +67,12 @@ class Config:
     
     def to_str(self):
         return self.tag + self.compiler + self.sep + " ".join(self.flags)
+    
+    def __str__(self):
+        return self.to_str()
+
+    def __repr__(self):
+        return self.__str__()
 
     def from_str(self, ss: str):
         assert self.tag in ss
@@ -101,3 +113,8 @@ class Config:
         flag = random.choice(flags)
         self.compiler = cc_name
         self.flags = [flag]
+
+def make_config_from_code(code: str):
+    config = Config()
+    config.from_code(code)
+    return config

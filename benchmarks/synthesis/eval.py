@@ -33,7 +33,62 @@ from pdec.configs import Config
 config = Config(compiler="gcc-12", flags=["-O3"], strip=False)
 
 MAX_IO_TESTS = 10
-_GCC = "gcc"
+_GCC   = "gcc"
+_CLANG = "clang"
+
+# ---------------------------------------------------------------------------
+# Forklift helpers — Clang-based compilation for .ll predictions
+# ---------------------------------------------------------------------------
+
+def _clang_asm_from_ll(ll_src, disassembler):
+    """Compile LLVM IR → .o with clang -O3 → disassemble. Returns asm str or None."""
+    with tempfile.TemporaryDirectory() as workdir:
+        ll_path  = os.path.join(workdir, "task.ll")
+        bin_path = os.path.join(workdir, "task.o")
+        with open(ll_path, "w") as f:
+            f.write(ll_src)
+        r = subprocess.run(
+            [_CLANG, "-O3", "-c", ll_path, "-o", bin_path],
+            capture_output=True, timeout=30,
+        )
+        if not os.path.exists(bin_path):
+            return None
+        try:
+            return disassembler.apply(bin_path)
+        except Exception:
+            return None
+
+
+def _clang_asm_from_c(c_src, disassembler):
+    """Compile C → .o with clang -O3 → disassemble (ground truth for forklift)."""
+    with tempfile.TemporaryDirectory() as workdir:
+        c_path   = os.path.join(workdir, "task.c")
+        bin_path = os.path.join(workdir, "task.o")
+        with open(c_path, "w") as f:
+            f.write(c_src)
+        r = subprocess.run(
+            [_CLANG, "-O3", "-c", c_path, "-o", bin_path],
+            capture_output=True, timeout=30,
+        )
+        if not os.path.exists(bin_path):
+            return None
+        try:
+            return disassembler.apply(bin_path)
+        except Exception:
+            return None
+
+
+def _compile_so_ll(ll_src, name, tmpdir):
+    """Compile LLVM IR as a shared library with clang. Returns path to .so or None."""
+    path_ll = os.path.join(tmpdir, f"{name}.ll")
+    path_so = os.path.join(tmpdir, f"{name}.so")
+    with open(path_ll, "w") as f:
+        f.write(ll_src)
+    r = subprocess.run(
+        [_CLANG, "-O0", "-shared", "-fPIC", "-o", path_so, path_ll, "-lm"],
+        capture_output=True, timeout=30,
+    )
+    return path_so if r.returncode == 0 else None
 
 # ---------------------------------------------------------------------------
 # Signature parser
@@ -235,12 +290,15 @@ def _outputs_match(expected, actual, params, ret_type):
 # IO test entry point
 # ---------------------------------------------------------------------------
 
-def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs):
+def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs,
+                pred_is_ll=False):
     """
     Compile reference and prediction as shared libs, then for each IO pair:
       1. call reference  → true expected outputs (correct floats)
       2. call prediction → actual outputs
       3. compare with math.isclose for floats, == for ints
+
+    pred_is_ll=True: pred_src is LLVM IR — compiled with clang instead of gcc.
 
     Returns True if every tested pair passes.
     Returns False on compile failure, runtime error, or any mismatch.
@@ -254,8 +312,11 @@ def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs):
     with tempfile.TemporaryDirectory() as tmpdir:
         prefix = (real_deps.rstrip() + "\n") if real_deps and real_deps.strip() else ""
         header = "#include <math.h>\n#include <stdbool.h>\n#include <string.h>\n"
-        ref_so  = _compile_so(prefix + header + ref_src,  "ref",  tmpdir)
-        pred_so = _compile_so(prefix + header + pred_src, "pred", tmpdir)
+        ref_so  = _compile_so(prefix + header + ref_src, "ref", tmpdir)
+        if pred_is_ll:
+            pred_so = _compile_so_ll(pred_src, "pred", tmpdir)
+        else:
+            pred_so = _compile_so(prefix + header + pred_src, "pred", tmpdir)
         if not ref_so or not pred_so:
             return False
 
@@ -312,16 +373,19 @@ def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs):
 # Subprocess-isolated wrapper (mirrors SLaDe's run_safe)
 # ---------------------------------------------------------------------------
 
-def _io_test_worker(q, pred_src, ref_src, fun_head_types, real_deps, io_pairs):
+def _io_test_worker(q, pred_src, ref_src, fun_head_types, real_deps, io_pairs,
+                    pred_is_ll=False):
     try:
-        result = run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs)
+        result = run_io_test(pred_src, ref_src, fun_head_types, real_deps,
+                             io_pairs, pred_is_ll=pred_is_ll)
         q.put(result)
     except Exception as ex:
         print(ex)
         q.put(False)
 
 
-def _run_io_test_safe(pred_src, ref_src, fun_head_types, real_deps, io_pairs, timeout=60):
+def _run_io_test_safe(pred_src, ref_src, fun_head_types, real_deps, io_pairs,
+                      timeout=60, pred_is_ll=False):
     """
     Run run_io_test in a separate process so that segfaults or timeouts from
     bad predictions or inconsistent IO data cannot crash the main eval loop.
@@ -331,6 +395,7 @@ def _run_io_test_safe(pred_src, ref_src, fun_head_types, real_deps, io_pairs, ti
     p = Process(
         target=_io_test_worker,
         args=(q, pred_src, ref_src, fun_head_types, real_deps, io_pairs),
+        kwargs={'pred_is_ll': pred_is_ll},
     )
     p.start()
     p.join(timeout)
@@ -338,6 +403,9 @@ def _run_io_test_safe(pred_src, ref_src, fun_head_types, real_deps, io_pairs, ti
         p.close()
         return q.get_nowait()
     else:
+        if p.is_alive():
+            p.terminate()
+            p.join()
         p.close()
         return False
 
@@ -364,23 +432,41 @@ if __name__ == "__main__":
     matches     = []
     dists       = []
 
+    is_forklift = args.model.startswith('forklift')
+
     for fname, entry in data.items():
-        c_path   = f"{decompile_dir}/{fname}.c"
         bin_path = f".binary/{fname}.o"
 
-        if not os.path.exists(c_path):
+        if is_forklift:
+            pred_path = f"{decompile_dir}/{fname}.ll"
+        else:
+            pred_path = f"{decompile_dir}/{fname}.c"
+
+        if not os.path.exists(pred_path):
             continue
 
-        try:
-            gt_asm = cc.disassembler.apply(bin_path)
-        except Exception as e:
-            print(f"ERR {fname} disasm: {e}")
-            continue
-
-        with open(c_path) as f:
+        with open(pred_path) as f:
             pred = f.read()
 
-        asm  = cc.apply(pred, config)
+        # --- assembly comparison ---
+        if is_forklift:
+            # Ground truth: compile ref.c with clang -O3
+            real_deps = entry.get("real_deps") or ""
+            ref_c     = entry.get("ref.c", "")
+            gt_src    = (real_deps.rstrip() + "\n" + ref_c) if real_deps.strip() else ref_c
+            gt_asm    = _clang_asm_from_c(gt_src, cc.disassembler)
+            asm       = _clang_asm_from_ll(pred, cc.disassembler)
+            if gt_asm is None or asm is None:
+                print(f"ERR {fname} clang compile failed")
+                continue
+        else:
+            try:
+                gt_asm = cc.disassembler.apply(bin_path)
+            except Exception as e:
+                print(f"ERR {fname} disasm: {e}")
+                continue
+            asm = cc.apply(pred, config)
+
         dist = edit_dist(gt_asm, asm)
         dists.append(dist)
 
@@ -390,6 +476,7 @@ if __name__ == "__main__":
             print([fname, dist, True])
             continue
 
+        # --- IO functional test ---
         valid = False
         if "real_io_pairs" in entry and "ref.c" in entry:
             valid = _run_io_test_safe(
@@ -398,6 +485,7 @@ if __name__ == "__main__":
                 fun_head_types= entry["fun_head_types"],
                 real_deps     = entry.get("real_deps", ""),
                 io_pairs      = entry["real_io_pairs"],
+                pred_is_ll    = is_forklift,
             )
 
         if valid:

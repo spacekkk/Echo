@@ -11,21 +11,22 @@ from multiprocessing import Pool, cpu_count
 import math
 import warnings
 
-
-
 def _process_chunk(args):
     tokenizer_path, chunk, offset, max_num = args
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
     out = []
     for i, text in enumerate(chunk):
-        if text == None:
+        if text is None:
             continue
-        n = tokenizer(text, return_tensors="pt")["input_ids"].numel()
-        if n < max_num:
-            out.append((offset + i, text))
+        input_ids = tokenizer(text, add_special_tokens=False)["input_ids"]
+        if len(input_ids) > max_num:
+            input_ids = input_ids[:max_num]
+            text = tokenizer.decode(input_ids, skip_special_tokens=True)
+        out.append((offset + i, text))
     return out
 
-def filter_prompts(tokenizer_path, prompts, max_num, num_workers=None):
+
+def trunc_prompts(tokenizer_path, prompts, max_num, num_workers=None):
     if num_workers is None:
         num_workers = min(32, cpu_count())
     n = len(prompts)
@@ -51,7 +52,7 @@ class PDecModel:
         self.model_name = model_name
         self.tokenizer_path = os.path.join(self.base_dir, "../../models/" + model_name)
         self.tokenizer = AutoTokenizer.from_pretrained(self.tokenizer_path)
-        self.max_new_tokens = 4096
+        self.max_new_tokens = 2048
         self.max_total_tokens = 8192
         self.max_prompt_tokens = self.max_total_tokens - self.max_new_tokens
         self.server = server
@@ -71,25 +72,29 @@ class PDecModel:
             )
             print("Model loaded")
 
-    def gen_prompt(self, inp: str, sketch: str):
+    def gen_prompt(self, inp: str, sketch:str = None, prev: str = None):
         prefix = "\n# What's the source code of the following assembly code:\n"
-        inp = prefix + inp
+        if sketch == None:
+            inp = prefix + inp
+        else:
+            inp = prefix + sketch + inp
 
         messages = [
             {"role": "user", "content": inp},
         ]
         prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
                                                    add_generation_prompt=True)
-        if sketch != None:
-            prompt += "\n" + sketch
+        if prev != None:
+           prompt += prev
+
         return prompt
 
+
     def predict(self, prompts: list, temperature: float = 0.8):
+        assert isinstance(prompts, list) and len(prompts) > 0
+
         s = time.time()
-        prompts_ = filter_prompts(self.tokenizer_path, prompts, self.max_prompt_tokens)
-        if prompts_ == []:
-            return [None] * len(prompts)
-        print("Ignore %d due to context length."%(len(prompts) - len(prompts_)))
+        prompts_ = trunc_prompts(self.tokenizer_path, prompts, self.max_prompt_tokens - 10)
         print("Time spent : ", time.time() - s)
 
         inps = [x[-1] for x in prompts_]
