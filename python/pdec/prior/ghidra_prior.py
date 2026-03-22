@@ -9,8 +9,7 @@ import os
 import signal
 import subprocess
 from multiprocessing import Pool
-def gen_prior_(bin_path: str, ghidra_user_home: str):
-    timeout = 30
+def gen_prior_(bin_path: str, ghidra_user_home: str, timeout: str):
     script_path = os.path.abspath(__file__)
     script_dir = os.path.dirname(script_path)
 
@@ -59,29 +58,29 @@ def gen_prior_(bin_path: str, ghidra_user_home: str):
             return f.read()
 
 def _worker_entry(args):
-    bin_list = args
     ghidra_user_home = tempfile.mkdtemp(prefix="ghidra_user_")
     results = []
-    for idx, bin_path in bin_list:
+    for idx, bin_path, timeout in args:
         try:
-            res = gen_prior_(bin_path, ghidra_user_home)
+            res = gen_prior_(bin_path, ghidra_user_home, timeout)
         except Exception as e:
+            print(e)
             res = None
         results.append((idx, res))
     return results
 
-def gen_priors_(bin_list, n_proc: int = 1):
+def gen_priors_(bin_list, n_proc: int = 1, timeout: int = 60):
     if n_proc == 1:
         results = []
         ghidra_user_home = tempfile.mkdtemp(prefix="ghidra_user_")
         for bin_path in bin_list:
-            res = gen_prior_(bin_path, ghidra_user_home)
+            res = gen_prior_(bin_path, ghidra_user_home, timeout)
             results.append(res)
         return results
 
     chunks = [[] for _ in range(n_proc)]
     for i, bin_path in enumerate(bin_list):
-        chunks[i % n_proc].append((i, bin_path))
+        chunks[i % n_proc].append((i, bin_path, timeout, ))
 
     with Pool(processes=n_proc) as pool:
         worker_results = pool.map(_worker_entry, chunks)
@@ -91,32 +90,18 @@ def gen_priors_(bin_list, n_proc: int = 1):
     flat_results = sorted(flat_results, key=lambda x: x[0])
     return [x[-1] for x in flat_results]
 
-def gen_ghidra_priors_with_names(bins :list, fnames: list, n_proc: int = 1):
-    priors = gen_priors_(bins, n_proc = n_proc)
+# Extract prcessEntry funcs, since we only have one function per binary
+def gen_ghidra_priors(bins :list, fnames = None,
+                      n_proc: int = 1, timeout: int = 60):
+    if fnames != None:
+        assert len(fnames) == len(bins)
+    else:
+        fnames = [None] * len(bins)
+    priors = gen_priors_(bins, n_proc = n_proc, timeout = timeout)
     res = []
     for prior, fname in zip(priors, fnames):
-        lines = prior.split("\n")
-        catch = []
-        start = False
-        for line in lines:
-            if "// Function:" in line and start:
-                break
-            if start:
-                catch.append(line)
-            if "// Function:" in line and fname in line:
-                start = True
-        code = "\n".join(catch)
-        code = code.replace("processEntry ", "")
-        res.append(code)
-    return res
-
-# Extract prcessEntry funcs, since we only have one function per binary
-def gen_ghidra_priors(bins :list, n_proc: int = 1):
-    priors = gen_priors_(bins, n_proc = n_proc)
-    res = []
-    for prior in priors:
         if prior == None:
-            res.append("")
+            res.append(None)
             continue
         lines = prior.split("\n")
         catch = []
@@ -126,10 +111,13 @@ def gen_ghidra_priors(bins :list, n_proc: int = 1):
                 break
             if start:
                 catch.append(line)
-            if "// Function:" in line:
+            if "// Function:" in line and (fname == None or "Function: %s"%fname in line):
                 start = True
-        code = "\n".join(catch)
-        res.append(code)
+        if len(catch) == 0:
+            res.append(None)
+        else:
+            code = "\n".join(catch)
+            res.append(code)
     return res
 
 if __name__ == "__main__":
@@ -138,5 +126,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
    #print(gen_prior(args.bin))
-    print(gen_ghidra_priors([args.bin]))
+    print(gen_ghidra_priors([args.bin])[0])
 
