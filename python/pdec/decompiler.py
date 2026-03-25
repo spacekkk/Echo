@@ -29,15 +29,9 @@ class Decompiler:
                         n_gpus: int = 1, save_dir = ".tmp"):
         self.model = PDecModel(server, model_name, n_gpus)
         self.save_dir = save_dir
-<<<<<<< HEAD
-        if os.path.exists(self.save_dir):
-            shutil.rmtree(self.save_dir)
-        os.makedirs(self.save_dir)
-=======
         if os.path.exists(save_dir):
             shutil.rmtree(save_dir)
         os.makedirs(save_dir, exist_ok=True)
->>>>>>> abef328 (update data)
 
         self.topk = 5
     
@@ -98,13 +92,8 @@ class Decompiler:
     def cooperative_synth(self, names, codes):
         task_names = set(names)
         # Compile with predicted configs
-<<<<<<< HEAD
      #  configs = [make_config_from_code(code) for code in codes]
         configs = [Config(compiler="gcc-12", flags = ["-O3"]) for _ in codes]
-=======
-      # configs = [make_config_from_code(code) for code in codes]
-        configs = [Config(compiler = "gcc-12", flags = ["-O3"]) for code in codes]
->>>>>>> abef328 (update data)
         samples = compile_codes([(self.instances[names[idx]].asm, codes[idx], configs[idx]) for idx in range(len(names))])
 
         name2samples = {}

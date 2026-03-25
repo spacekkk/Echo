@@ -26,14 +26,14 @@ servers = {
     "pdec-1.3b": "http://localhost:8000",
 }
 
-def dec(bench_dir, name, repeat):
+def dec(bench_name, name, repeat):
+    bench_dir = "../../benchmarks/%s"%bench_name 
     bin_dir = os.path.join(bench_dir, ".binary")
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
     bin_fnames = [x for x in bin_fnames if x in ["task_10.o", "task_17.o", "task_160.o"]]
 
     task_names = [x.replace(".o", "") for x in bin_fnames]
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
-    bench_name = bench_dir.split("/")[-1]
 
 
     # Generate prompts
@@ -51,7 +51,7 @@ def dec(bench_dir, name, repeat):
 
     # Save results
     os.makedirs("records", exist_ok=True)
-    out_file = f"records/.{bench_name}_{name}_{repeat}.json"
+    out_file = f"records/{bench_name}_{name}_{repeat}.json"
     with open(out_file, "w") as f:
         json.dump(res, f, indent=2)
     print(f"Saved to {out_file}")
@@ -78,10 +78,17 @@ def dec(bench_dir, name, repeat):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b")
+<<<<<<< HEAD
     parser.add_argument("-r", "--repeat", type=int, default=4)
     parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
   # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
    #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
+=======
+    parser.add_argument("-r", "--repeat", type=int, default=10)
+    parser.add_argument("-b", "--bench", type=str, default="human_eval")
+  # parser.add_argument("-b", "--bench", type=str, default="synthesis")
+   #parser.add_argument("-b", "--bench", type=str, default="exebench")
+>>>>>>> ed9bcb2 (Data for analysis)
     args = parser.parse_args()
     print(args)
 
