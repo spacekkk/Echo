@@ -20,13 +20,15 @@ from pdec.decompiler import Decompiler
 from pdec.prior.ghidra_prior import gen_ghidra_priors
 from pdec.repair import call_llm
 
+bench = "human_eval"
+
 if __name__ == "__main__":
-    fname = ".exebench_llm4dec-1.3b-v1.5_e2e_1.json"
-    fname = ".exebench_llm4dec-1.3b-v2_ref_1.json"
-    fname = ".exebench_llm4dec-6.7b-v1.5_e2e_1.json"
+    fname = "records/%s_pdec-1.3b_10.json"%bench
     with open(fname, "r") as f:
         res = json.load(f)
-    bench_dir = "../../benchmarks/%s"%(fname.split("_")[0].replace(".", ""))
+
+    bench_dir = "../../benchmarks/%s"%(bench)
+
     decompile_path = os.path.join(bench_dir, ".decompile")
     if os.path.exists(decompile_path):
         shutil.rmtree(decompile_path)
