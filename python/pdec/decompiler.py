@@ -29,9 +29,15 @@ class Decompiler:
                         n_gpus: int = 1, save_dir = ".tmp"):
         self.model = PDecModel(server, model_name, n_gpus)
         self.save_dir = save_dir
+<<<<<<< HEAD
         if os.path.exists(self.save_dir):
             shutil.rmtree(self.save_dir)
         os.makedirs(self.save_dir)
+=======
+        if os.path.exists(save_dir):
+            shutil.rmtree(save_dir)
+        os.makedirs(save_dir, exist_ok=True)
+>>>>>>> abef328 (update data)
 
         self.topk = 5
     
@@ -77,8 +83,9 @@ class Decompiler:
                     continue
                 names += [name] * n_repeats
                 asms  += [instance.asm] * n_repeats
+                sks += [None] * n_repeats
             # Prediction
-            prompts = [self.model.gen_prompt(simplify_asm(x)) for x in asms]
+            prompts = [self.model.gen_prompt(simplify_asm(x), sk) for x, sk in zip(asms, sks)]
             codes = self.predict_codes(prompts)
             # Cooperative Synth
             self.cooperative_synth(names, codes)
@@ -91,12 +98,19 @@ class Decompiler:
     def cooperative_synth(self, names, codes):
         task_names = set(names)
         # Compile with predicted configs
+<<<<<<< HEAD
      #  configs = [make_config_from_code(code) for code in codes]
         configs = [Config(compiler="gcc-12", flags = ["-O3"]) for _ in codes]
+=======
+      # configs = [make_config_from_code(code) for code in codes]
+        configs = [Config(compiler = "gcc-12", flags = ["-O3"]) for code in codes]
+>>>>>>> abef328 (update data)
         samples = compile_codes([(self.instances[names[idx]].asm, codes[idx], configs[idx]) for idx in range(len(names))])
 
         name2samples = {}
         for name, sample in zip(names, samples):
+            if sample == None:
+                continue
             self.instances[name].add_sample(sample) 
             if name not in name2samples:
                 name2samples[name] = []
@@ -186,6 +200,10 @@ class DecompilerInstance:
         tups = [(code, score) for code, score in self.code_score.items()]
         tups = sorted(tups, key = lambda x : -x[1])[:k]
         return [x[0] for x in tups]
+    
+    def gen_sketches(self, n):
+        codes = self.get_topk_codes(n)
+        return [gen_sketch(x) for x in codes]
 
     def get_topk_configs(self, k: int):
         tups = [(config, score) for config, score in self.config_score.items()]
