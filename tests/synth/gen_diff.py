@@ -22,9 +22,9 @@ def gen_diff(truth:str, wrong:str):
 
 
 if __name__ == "__main__":
-    working_dir = "./repair/fir"
+    working_dir = "./repair/task_197_0.039"
     truth_c_path = os.path.join(working_dir, "truth.c")
-    pred_c_path = os.path.join(working_dir, "version_1.c")
+    pred_c_path = os.path.join(working_dir, "best_pred.c")
     with open(truth_c_path, "r") as f:
         truth_c = f.read()
     with open(pred_c_path, "r") as f:

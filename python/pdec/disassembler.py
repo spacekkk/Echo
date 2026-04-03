@@ -67,6 +67,7 @@ class DisAssembler:
                 elif re.match(r"\.rodata\.cst\d+", name):
                 # ---------- constant sections (.rodata.cst*) ----------
                     info[".rodata"] += f"\n[{name}]\n"
+                    info[".rodata"] += str(list(data)) + "\n"
                     # ---------- cst4 ----------
                     if name == ".rodata.cst4":
                         n = len(data) // 4
@@ -74,9 +75,9 @@ class DisAssembler:
                             ints = list(struct.unpack(f"<{n}i", data[: n * 4]))
                             uints = list(struct.unpack(f"<{n}I", data[: n * 4]))
                             floats = list(struct.unpack(f"<{n}f", data[: n * 4]))
-                            info[".rodata"] += "[int32]\n" + str(ints) + "\n"
-                            info[".rodata"] += "[uint32]\n" + str(uints) + "\n"
-                            info[".rodata"] += "[float]\n" + str(floats) + "\n"
+                            info[".rodata"] += "    [view: int32] " + str(ints) + "\n"
+                            info[".rodata"] += "    [view: uint32] " + str(uints) + "\n"
+                            info[".rodata"] += "    [view: float] " + str(floats) + "\n"
                     # ---------- cst8 ----------
                     elif name == ".rodata.cst8":
                         n = len(data) // 8
@@ -84,12 +85,10 @@ class DisAssembler:
                             ints = list(struct.unpack(f"<{n}q", data[: n * 8]))
                             uints = list(struct.unpack(f"<{n}Q", data[: n * 8]))
                             doubles = list(struct.unpack(f"<{n}d", data[: n * 8]))
-                            info[".rodata"] += "[int64]\n" + str(ints) + "\n"
-                            info[".rodata"] += "[uint64]\n" + str(uints) + "\n"
-                            info[".rodata"] += "[double]\n" + str(doubles) + "\n"
+                            info[".rodata"] += "    [view: int64] " + str(ints) + "\n"
+                            info[".rodata"] += "    [view: uint64] " + str(uints) + "\n"
+                            info[".rodata"] += "    [view: double] " + str(doubles) + "\n"
                     # ---------- other cst (fallback) ----------
-                    else:
-                        info[".rodata"] += str(data) + "\n"
                 elif ".rodata" in name:
                     info[".rodata"] += f"\n[{name}]\n"
                     info[".rodata"] += str(data) + "\n"
