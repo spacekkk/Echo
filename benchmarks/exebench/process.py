@@ -1,6 +1,5 @@
 import json
 import re
-from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
 from datasets import load_dataset
 
 from deps import *
@@ -25,16 +24,12 @@ def rename_func_in_text(text, old_name, new_name="func0"):
     return re.sub(rf"\b{re.escape(old_name)}\s*\(", f"{new_name}(", text)
 
 
-def process_row(args):
-    idx, row, prefix = args
+def process_row(idx, row, prefix, cc, config):
     row = dict(row)
 
     io_key = f"{prefix}_io_pairs"
     deps_key = f"{prefix}_deps"
     wrapper_key = f"{prefix}_exe_wrapper"
-
-    cc = Compiler()
-    config = Config(compiler="gcc-12", flags=["-O3"])
 
     parts = [row[deps_key]]
     dummy_funcs = row[io_key].get("dummy_funcs")
@@ -66,13 +61,13 @@ def process_row(args):
         try:
             code = row[deps_key] + "\n" + row["func_def"]
             asm = cc.apply(code, config)
-            if asm is None or len(asm.split("\n")) <= 5:
+            if asm is None or len(asm.split("\n")) <= 2:
                 valid = False
         except Exception:
             valid = False
 
     print([idx, valid])
-    return idx, row, valid
+    return row, valid
 
 
 def finalize_row(row, task_idx):
@@ -90,60 +85,34 @@ def finalize_row(row, task_idx):
     return row
 
 
-def collect_valid_rows(dataset, prefix, need_count, max_workers=32, prefetch=64):
-    def row_iter():
-        for idx, row in enumerate(dataset):
-            yield idx, dict(row), prefix
-
-    it = row_iter()
+def collect_valid_rows(dataset, prefix, need_count, cc, config):
     selected = []
-    running = {}
 
-    with ProcessPoolExecutor(max_workers=max_workers) as ex:
-        for _ in range(min(prefetch, max_workers * 2)):
-            try:
-                args = next(it)
-            except StopIteration:
+    for idx, row in enumerate(dataset):
+        row, valid = process_row(idx, row, prefix, cc, config)
+        if valid:
+            selected.append(row)
+            if len(selected) >= need_count:
                 break
-            fut = ex.submit(process_row, args)
-            running[fut] = args[0]
 
-        while running and len(selected) < need_count:
-            done, _ = wait(running.keys(), return_when=FIRST_COMPLETED)
-
-            for fut in done:
-                running.pop(fut, None)
-                idx, row, valid = fut.result()
-                if valid:
-                    selected.append((idx, row))
-
-            while len(running) < min(prefetch, max_workers * 2) and len(selected) < need_count:
-                try:
-                    args = next(it)
-                except StopIteration:
-                    break
-                fut = ex.submit(process_row, args)
-                running[fut] = args[0]
-
-        for fut in running:
-            fut.cancel()
-
-    selected.sort(key=lambda x: x[0])
-    return [row for _, row in selected[:need_count]]
+    return selected
 
 
 if __name__ == "__main__":
-    dataset_real = load_dataset("exebench", split="test_real")
     dataset_synth = load_dataset("exebench", split="test_synth")
 
-    real_rows = collect_valid_rows(dataset_real, "real", need_count=100, max_workers=32, prefetch=64)
-    synth_rows = collect_valid_rows(dataset_synth, "synth", need_count=100, max_workers=32, prefetch=64)
+    cc = Compiler()
+    config = Config(compiler="gcc-12", flags=["-O3"])
+
+    synth_rows = collect_valid_rows(
+        dataset_synth,
+        "synth",
+        need_count=200,
+        cc=cc,
+        config=config,
+    )
 
     datas = []
-
-    for row in real_rows:
-        datas.append(finalize_row(row, len(datas)))
-
     for row in synth_rows:
         datas.append(finalize_row(row, len(datas)))
 
