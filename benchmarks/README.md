@@ -2,8 +2,10 @@
 
 We have three benchmarks currently, including:
 - Synthesis benchmark : 112 C programs
-- Exebench : 200 C programs from real-world projects
+- Exebench : 200 C programs from real-world projects, 100 from test_real and 100 from test_synth
 - Human Eval : 164 C programs from DecompileBench
+
+All binaries are stripped using strip --strip-all -K
 
 In each benchmark:
 - data.json : contains the ground-truth C programs and wrapper functions for generating binaries.
