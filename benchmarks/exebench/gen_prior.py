@@ -32,8 +32,8 @@ if __name__ == "__main__":
     priors = gen_ghidra_priors(
         bins=bin_paths,
         fnames=fnames,
-        n_proc=32,
-        timeout=120,
+        n_proc=16,
+        timeout=240,
     )
 
     for task_name, prior in zip(task_names, priors):
