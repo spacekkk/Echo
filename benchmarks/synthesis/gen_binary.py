@@ -1,9 +1,10 @@
 import os
 import json
 import subprocess
-import tempfile
 
 gcc = "../../scripts/cc/gcc/12/bin/gcc"
+strip_tool = "strip"
+
 if __name__ == "__main__":
     with open("data.json", "r") as f:
         data = json.load(f)
@@ -14,6 +15,10 @@ if __name__ == "__main__":
     for fname in data.keys():
         c = data[fname]["ref.c"]
         c_path = f".c/{fname}.c"
+        o_path = f".binary/{fname}.o"
+
         with open(c_path, "w") as f:
             f.write(c)
-        subprocess.run([gcc, "-O3", "-c", c_path, "-o", f".binary/{fname}.o"], check=True)
+
+        subprocess.run([gcc, "-O3", "-c", c_path, "-o", o_path], check=True)
+        subprocess.run([strip_tool, "--strip-all", "-K", "func0", o_path], check=True)
