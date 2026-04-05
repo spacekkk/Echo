@@ -78,10 +78,10 @@ def preprocess(bench_name, fpath, nproc=None, chunksize=4):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
   # parser.add_argument("-b", "--bench_name", type=str, default = "human_eval")
-  # parser.add_argument("-b", "--bench_name", type=str, default = "synthesis")
-    parser.add_argument("-b", "--bench_name", type=str, default = "exebench")
+    parser.add_argument("-b", "--bench_name", type=str, default = "synthesis")
+  # parser.add_argument("-b", "--bench_name", type=str, default = "exebench")
     args = parser.parse_args()
-    fpath = "pdec_decompiled/%s_pdec-1.3b_10.json"%args.bench_name
+    fpath = "pdec_decompiled/%s_pdec-1.3b-random_10.json"%args.bench_name
     datas = preprocess(args.bench_name, fpath)
 
     dir_ = "repair"
@@ -94,8 +94,8 @@ if __name__ == "__main__":
         name, gt_code, gt_asm, preds, best_pred, best_pred_asm, dist = tup
         if gt_asm == best_pred_asm:
             continue
-        if not check_asm_cfg_structure(gt_asm, best_pred_asm):
-            continue
+      # if not check_asm_cfg_structure(gt_asm, best_pred_asm):
+      #     continue
       # if not check_asm_ops_unordered(gt_asm, best_pred_asm):
       #     continue
       # if not check_asm_ops_ordered(gt_asm, best_pred_asm):

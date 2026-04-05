@@ -2,6 +2,7 @@ import zstandard as zstd
 from tqdm import tqdm
 import json
 import os
+import re
 import io
 import pickle
 
@@ -39,9 +40,12 @@ def collect_code(folder_path: str, args, real_deps: bool = False):
                 for i, line in enumerate(text_stream):
                     record = json.loads(line)['text']
                     if real_deps:
-                        codes.append(record['real_deps'] + "\n" + record["func_def"])
+                        code = record['real_deps'] + "\n// Deps end\n" + record["func_def"]
                     else:
-                        codes.append(record['angha_deps'] + "\n" + record["func_def"])
+                        code = record['angha_deps'] + "\n// Deps end\n" + record["func_def"]
+                    fname = record['fname']
+                    code = re.sub(rf"\b{re.escape(fname)}\s*\(", "func0(", code)
+                    codes.append(code)
     codes_grouped = []
     for idx in range(args.cpus):
         size = int(len(codes) / args.cpus)
@@ -59,7 +63,7 @@ def collect_code(folder_path: str, args, real_deps: bool = False):
 def compile_one(codes):
     res = []
     for code in tqdm(codes):
-        code = normalize_c_code(code)
+        code = format_c_code(code)
         if filter_code(code):
             continue
         config = Config()
