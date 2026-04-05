@@ -22,7 +22,7 @@ from pdec.repair import call_llm
 
 disasm = DisAssembler()
 servers = {
-  # "pdec-1.3b": "http://10.200.80.11:8000",
+    "pdec-1.3b-random": "http://10.200.80.14:8000",
     "pdec-1.3b": "http://localhost:8000",
 }
 
@@ -30,7 +30,7 @@ def dec(bench_name, name, repeat):
     bench_dir = "../../benchmarks/%s"%bench_name 
     bin_dir = os.path.join(bench_dir, ".binary")
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
-    bin_fnames = [x for x in bin_fnames if x in ["task_10.o", "task_17.o", "task_160.o"]]
+ #  bin_fnames = [x for x in bin_fnames if x in ["task_10.o", "task_17.o", "task_160.o"]]
 
     task_names = [x.replace(".o", "") for x in bin_fnames]
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
@@ -46,7 +46,7 @@ def dec(bench_name, name, repeat):
     server = servers[name]
     decompiler = Decompiler(server = server, model_name = name, n_gpus = 8)
     decompiler.set_tasks(names, asms, priors)
-    decompiler.apply(n_repeats = repeat, rounds = 2)
+    decompiler.apply(n_repeats = repeat, rounds = 20)
     res = decompiler.get_sorted_preds()
 
     # Save results
@@ -77,18 +77,11 @@ def dec(bench_name, name, repeat):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b")
-<<<<<<< HEAD
-    parser.add_argument("-r", "--repeat", type=int, default=4)
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
-  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
-   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
-=======
+    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-random")
     parser.add_argument("-r", "--repeat", type=int, default=10)
-    parser.add_argument("-b", "--bench", type=str, default="human_eval")
-  # parser.add_argument("-b", "--bench", type=str, default="synthesis")
+  # parser.add_argument("-b", "--bench", type=str, default="human_eval")
+    parser.add_argument("-b", "--bench", type=str, default="synthesis")
    #parser.add_argument("-b", "--bench", type=str, default="exebench")
->>>>>>> ed9bcb2 (Data for analysis)
     args = parser.parse_args()
     print(args)
 
