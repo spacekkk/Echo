@@ -22,8 +22,10 @@ from pdec.repair import call_llm
 
 disasm = DisAssembler()
 servers = {
-    "pdec-1.3b-random": "http://10.200.80.14:8000",
-    "pdec-1.3b": "http://localhost:8000",
+    "pdec-1.3b-rl": "http://10.200.80.108:8000",
+    "pdec-1.3b-random": "http://10.200.80.111:8000",
+    "pdec-1.3b": "http://10.200.80.111:8000",
+   #"pdec-1.3b": "http://localhost:8000",
 }
 
 def dec(bench_name, name, repeat):
@@ -77,7 +79,7 @@ def dec(bench_name, name, repeat):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b-random")
+    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b")
     parser.add_argument("-r", "--repeat", type=int, default=10)
   # parser.add_argument("-b", "--bench", type=str, default="human_eval")
     parser.add_argument("-b", "--bench", type=str, default="synthesis")
