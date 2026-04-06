@@ -78,10 +78,10 @@ def preprocess(bench_name, fpath, nproc=None, chunksize=4):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
   # parser.add_argument("-b", "--bench_name", type=str, default = "human_eval")
-    parser.add_argument("-b", "--bench_name", type=str, default = "synthesis")
-  # parser.add_argument("-b", "--bench_name", type=str, default = "exebench")
+  # parser.add_argument("-b", "--bench_name", type=str, default = "synthesis")
+    parser.add_argument("-b", "--bench_name", type=str, default = "exebench")
     args = parser.parse_args()
-    fpath = "pdec_decompiled/%s_pdec-1.3b-random_10.json"%args.bench_name
+    fpath = "pdec_decompiled/%s_pdec-1.3b_10.json"%args.bench_name
     datas = preprocess(args.bench_name, fpath)
 
     dir_ = "repair"
