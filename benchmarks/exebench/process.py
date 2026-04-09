@@ -1,10 +1,9 @@
-import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 from datasets import load_dataset
-
-from deps import *
-from pdec.compiler import Compiler
-from pdec.configs import Config
 
 
 RENAME_KEYS = [
@@ -24,52 +23,6 @@ def rename_func_in_text(text, old_name, new_name="func0"):
     return re.sub(rf"\b{re.escape(old_name)}\s*\(", f"{new_name}(", text)
 
 
-def process_row(idx, row, prefix, cc, config):
-    row = dict(row)
-
-    io_key = f"{prefix}_io_pairs"
-    deps_key = f"{prefix}_deps"
-    wrapper_key = f"{prefix}_exe_wrapper"
-
-    parts = [row[deps_key]]
-    dummy_funcs = row[io_key].get("dummy_funcs")
-    if dummy_funcs and dummy_funcs[0] is not None:
-        parts.append(dummy_funcs[0])
-    parts.append(row["func_def"])
-    c_deps_code = "\n".join(parts)
-
-    valid = False
-    try:
-        wrapper = Wrapper(
-            c_deps=c_deps_code,
-            func_c_signature=row["func_head_types"].replace("extern", ""),
-            func_assembly=None,
-            cpp_wrapper=row[wrapper_key],
-        )
-
-        observed_output = wrapper(
-            exebench_dict_to_dict(row[io_key]["input"][0])
-        )
-        valid = diff_io(
-            observed_output=observed_output,
-            expected_output=exebench_dict_to_dict(row[io_key]["output"][0]),
-        )
-    except Exception:
-        valid = False
-
-    if valid:
-        try:
-            code = row[deps_key] + "\n" + row["func_def"]
-            asm = cc.apply(code, config)
-            if asm is None or len(asm.split("\n")) <= 2:
-                valid = False
-        except Exception:
-            valid = False
-
-    print([idx, valid])
-    return row, valid
-
-
 def finalize_row(row, task_idx):
     row = dict(row)
     old_name = row.get("fname")
@@ -85,36 +38,52 @@ def finalize_row(row, task_idx):
     return row
 
 
-def collect_valid_rows(dataset, prefix, need_count, cc, config):
-    selected = []
+def gcc_compile(code, gcc="gcc", cflags=None):
+    if cflags is None:
+        cflags = ["-O3"]
 
-    for idx, row in enumerate(dataset):
-        row, valid = process_row(idx, row, prefix, cc, config)
-        if valid:
-            selected.append(row)
-            if len(selected) >= need_count:
-                break
+    tmpdir = tempfile.mkdtemp()
+    try:
+        c_path = os.path.join(tmpdir, "test.c")
+        o_path = os.path.join(tmpdir, "test.o")
 
-    return selected
+        with open(c_path, "w", encoding="utf-8") as f:
+            f.write(code)
+
+        cmd = [gcc, *cflags, "-c", c_path, "-o", o_path]
+        result = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        return result.returncode == 0, result.stderr
+    except Exception as e:
+        return False, str(e)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 if __name__ == "__main__":
     dataset_synth = load_dataset("exebench", split="test_synth")
 
-    cc = Compiler()
-    config = Config(compiler="gcc-12", flags=["-O3"])
+    os.makedirs(".code", exist_ok=True)
 
-    synth_rows = collect_valid_rows(
-        dataset_synth,
-        "synth",
-        need_count=200,
-        cc=cc,
-        config=config,
-    )
+    saved = 0
+    for idx, row in enumerate(dataset_synth):
+        row = finalize_row(row, saved)
+        code = row["synth_deps"] + row["func_def"]
 
-    datas = []
-    for row in synth_rows:
-        datas.append(finalize_row(row, len(datas)))
+        valid, err = gcc_compile(code, gcc="gcc", cflags=["-O3"])
 
-    with open("data.json", "w", encoding="utf-8") as f:
-        json.dump(datas, f, indent=2, ensure_ascii=False)
+        if valid:
+            code_path = os.path.join(".code", f"{row['task_name']}.c")
+            with open(code_path, "w", encoding="utf-8") as f:
+                f.write(code)
+            saved += 1
+            print([idx, True, saved])
+            if saved >= 5000:
+                break
+        else:
+            print([idx, False, saved])
+            print(err)

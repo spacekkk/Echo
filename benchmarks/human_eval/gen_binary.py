@@ -1,10 +1,11 @@
 import os
 import json
-import subprocess
 from tqdm import tqdm
 
-gcc = "../../scripts/cc/gcc/12/bin/gcc"
-strip_tool = "strip"
+from pdec.compiler import Compiler
+from pdec.configs import Config
+from pdec.utils import format_c_code
+from pdec.normalize import normalize_c_code
 
 if __name__ == "__main__":
     with open("data.json", "r") as f:
@@ -12,6 +13,9 @@ if __name__ == "__main__":
 
     os.makedirs(".binary", exist_ok=True)
     os.makedirs(".c", exist_ok=True)
+
+    compiler = Compiler()
+    config = Config(compiler="gcc-12", flags=["-O3"])
 
     for item in tqdm(data):
         task_name = item["task_name"]
@@ -21,11 +25,13 @@ if __name__ == "__main__":
         func_dep = item.get("func_dep", "")
         func = item.get("func", "")
 
-        with open(c_path, "w") as f:
-            if func_dep:
-                f.write(func_dep + "\n" + func)
-            else:
-                f.write(func)
+        code = (func_dep + "\n" + func) if func_dep else func
+        code = format_c_code(code) 
+        code = normalize_c_code(code) 
 
-        subprocess.run([gcc, "-O3", "-c", c_path, "-o", o_path], check=True)
-        subprocess.run([strip_tool, "--strip-all", "-K", "func0", o_path], check=True)
+        with open(c_path, "w") as f:
+            f.write(code)
+
+        asm = compiler.apply(code, config, out_path=o_path)
+        if asm is None:
+            raise RuntimeError(f"failed to build binary for {task_name}")
