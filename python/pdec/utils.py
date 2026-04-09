@@ -19,13 +19,15 @@ def filter_code(code: str):
 def format_c_code(code: str, style='Google'):
     code = code.replace('\n\n', '\n')
     code = re.sub('/\\*.*?\\*/', '', code, flags=re.S)
-    code = re.sub('//.*', '', code)
+   #code = re.sub('//.*', '', code)
     code = re.sub('^\\s*#\\s*\\d+.*$', '', code, flags=re.MULTILINE)
     result = subprocess.run(['clang-format', f'--style={style}'],
                            input=code.encode('utf-8'),
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            check=True)
-    return result.stdout.decode('utf-8')
+    code = result.stdout.decode('utf-8')
+    code = code.replace('\n\n', '\n')
+    return code
 
 
 CONTROL_WORDS = [
@@ -62,7 +64,7 @@ def gen_sketch(code: str, unknown: bool = False) -> str:
         sketch_lines.append(f"{indent} {' '.join(keywords)}")
     return sketch_prefix + "\n" + '\n'.join(sketch_lines) + "\n" + sketch_post 
 
-sec_tag = "\nDATA SECTION:\n"
+sec_tag = "CONSTANT SLICES:\n"
 def simplify_asm(asm : str):
     text, data = asm.split(sec_tag)
     asm = text.replace("\t", " ")
