@@ -5,12 +5,10 @@ from clang import cindex
 
 try:
     cindex.Config.set_library_file("/usr/lib/llvm-14/lib/libclang.so.1")
-except:
-    try:
-        cindex.Config.set_library_file("../../scripts/cc/clang/14/lib/libclang.so")
-    except Exception as ex:
-        print(ex)
-        print("Please set proper libclang.so path")
+  # cindex.Config.set_library_file("../../scripts/cc/clang/14/lib/libclang.so")
+except Exception as ex:
+    print(ex)
+    print("Please set proper libclang.so path")
 
 
 class Synthesizer:

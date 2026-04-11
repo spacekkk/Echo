@@ -110,15 +110,15 @@ class Compiler:
                     cmd, res = try_link(missing_funcs)
 
             if res.returncode != 0 or not os.path.exists(bin_path):
-                print("[Compiler] link failed")
-                print("cmd:", " ".join(cmd))
-                print("missing stubs:", missing_funcs)
-                if res.stdout:
-                    print("[stdout]")
-                    print(res.stdout)
-                if res.stderr:
-                    print("[stderr]")
-                    print(res.stderr)
+              # print("[Compiler] link failed")
+              # print("cmd:", " ".join(cmd))
+              # print("missing stubs:", missing_funcs)
+              # if res.stdout:
+              #     print("[stdout]")
+              #     print(res.stdout)
+              # if res.stderr:
+              #     print("[stderr]")
+              #     print(res.stderr)
                 return None
 
             strip_cmd = ["strip", "--strip-all"]
@@ -128,14 +128,14 @@ class Compiler:
 
             strip_res = subprocess.run(strip_cmd, capture_output=True, text=True)
             if strip_res.returncode != 0:
-                print("[Compiler] strip failed")
-                print("cmd:", " ".join(strip_cmd))
-                if strip_res.stdout:
-                    print("[stdout]")
-                    print(strip_res.stdout)
-                if strip_res.stderr:
-                    print("[stderr]")
-                    print(strip_res.stderr)
+              # print("[Compiler] strip failed")
+              # print("cmd:", " ".join(strip_cmd))
+              # if strip_res.stdout:
+              #     print("[stdout]")
+              #     print(strip_res.stdout)
+              # if strip_res.stderr:
+              #     print("[stderr]")
+              #     print(strip_res.stderr)
                 return None
 
             if out_path is not None:
@@ -147,8 +147,8 @@ class Compiler:
             try:
                 asm = self.disassembler.apply(bin_path)
             except Exception as ex:
-                print("[Compiler] disassemble failed")
-                print(ex)
+              # print("[Compiler] disassemble failed")
+              # print(ex)
                 return None
 
         return asm

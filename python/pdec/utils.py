@@ -16,17 +16,33 @@ def filter_code(code: str):
         else:
             return len(code.split(' ')) > 16384 or len(code) > 1e6
 
+def clean_attrs(code: str):
+    code = code.replace("static ", "")
+    code = code.replace("inline ", "")
+    code = code.replace("__inline__ ", "")
+    code = code.replace("__attribute__((always_inline)) ", "")
+    code = code.replace("__void ", "void ")
+    code = code.replace("__int ", "int ")
+    return code
+
+
 def format_c_code(code: str, style='Google'):
     code = code.replace('\n\n', '\n')
+    # Speciallized for exebench
+    code = re.sub(r'^\s*#\s*\d+\s+"[^"]*"\s*$\n?', '', code, flags=re.MULTILINE)
+    code = re.sub(r'^\s*#\s*\d+\s*', '', code, flags=re.MULTILINE)
     code = re.sub('/\\*.*?\\*/', '', code, flags=re.S)
    #code = re.sub('//.*', '', code)
     code = re.sub('^\\s*#\\s*\\d+.*$', '', code, flags=re.MULTILINE)
+    code = clean_attrs(code)
+
     result = subprocess.run(['clang-format', f'--style={style}'],
                            input=code.encode('utf-8'),
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            check=True)
     code = result.stdout.decode('utf-8')
     code = code.replace('\n\n', '\n')
+    code = clean_attrs(code)
     return code
 
 
