@@ -6,6 +6,15 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 
 
+CONTROL_FLOW_PREFIXES = (
+    "call", "jmp", "je", "jne", "jg", "jge", "jl", "jle",
+    "ja", "jae", "jb", "jbe", "jo", "jno", "js", "jns",
+    "jp", "jnp", "jz", "jnz", "ret", "loop"
+)
+
+BRANCH_LIKE_PREFIXES = tuple(x for x in CONTROL_FLOW_PREFIXES if x != "ret")
+
+
 def try_decode_c_string(data: bytes, max_len: int = 4096):
     end = data.find(b"\x00")
     if end == -1:
@@ -21,22 +30,21 @@ def try_decode_c_string(data: bytes, max_len: int = 4096):
     return None
 
 
-def is_branch_like_insn(text: str) -> bool:
+def insn_kind(text: str) -> str:
     text = text.strip()
-    return text.startswith((
-        "call", "jmp", "je", "jne", "jg", "jge", "jl", "jle",
-        "ja", "jae", "jb", "jbe", "jo", "jno", "js", "jns",
-        "jp", "jnp", "jz", "jnz", "loop"
-    ))
+    if text.startswith(BRANCH_LIKE_PREFIXES):
+        return "branch"
+    if text.startswith("ret"):
+        return "ret"
+    return "normal"
+
+
+def is_branch_like_insn(text: str) -> bool:
+    return insn_kind(text) == "branch"
 
 
 def is_control_flow_insn(text: str) -> bool:
-    text = text.strip()
-    return text.startswith((
-        "call", "jmp", "je", "jne", "jg", "jge", "jl", "jle",
-        "ja", "jae", "jb", "jbe", "jo", "jno", "js", "jns",
-        "jp", "jnp", "jz", "jnz", "ret", "loop"
-    ))
+    return insn_kind(text) in ("branch", "ret")
 
 
 def is_constant_section(sec_name: str) -> bool:
@@ -48,7 +56,7 @@ def is_constant_section(sec_name: str) -> bool:
     )
 
 
-def is_global_like_section(sec_name: str) -> bool:
+def is_addr_section(sec_name: str) -> bool:
     return (
         sec_name == ".data"
         or sec_name.startswith(".data.")
@@ -56,6 +64,8 @@ def is_global_like_section(sec_name: str) -> bool:
         or sec_name.startswith(".bss.")
         or sec_name == ".got"
         or sec_name.startswith(".got.")
+        or sec_name == ".data.rel"
+        or sec_name.startswith(".data.rel.")
         or sec_name == ".data.rel.local"
         or sec_name.startswith(".data.rel.local.")
     )
@@ -65,6 +75,9 @@ class DisAssembler:
     def __init__(self, data_info: bool = True, func_name: str = "func0"):
         self.data_info = data_info
         self.func_name = func_name
+        self.sections = []
+        self.section_bytes = {}
+        self.asm = ""
 
     def _load_sections(self, fpath: str):
         self.sections = []
@@ -100,9 +113,7 @@ class DisAssembler:
         if not m:
             return None
         bits = int(m.group(1))
-        if bits % 8 != 0:
-            return None
-        return bits // 8
+        return bits // 8 if bits % 8 == 0 else None
 
     def _get_const_object(self, sec_name: str, sec_addr: int, target_addr: int):
         data = self.section_bytes.get(sec_name)
@@ -146,8 +157,7 @@ class DisAssembler:
         cst_width = self._get_cst_width(sec_name)
         if cst_width is not None:
             base = (sec_off // cst_width) * cst_width
-            end = min(len(data), base + cst_width)
-            raw = data[base:end]
+            raw = data[base: min(len(data), base + cst_width)]
             return {
                 "kind": "cst",
                 "section_offset": base,
@@ -155,12 +165,7 @@ class DisAssembler:
             }
 
         remain = len(data) - sec_off
-        if remain >= 8:
-            width = 8
-        elif remain >= 4:
-            width = 4
-        else:
-            width = remain
+        width = 8 if remain >= 8 else 4 if remain >= 4 else remain
         raw = data[sec_off: sec_off + width]
         return {
             "kind": "cst",
@@ -173,46 +178,34 @@ class DisAssembler:
         out = []
 
         if obj["kind"] == "str":
-            out.append(f"[view: str] {obj['str']!r}")
-            return "\n".join(out)
+            return f"[str] {obj['str']!r}"
 
         if len(raw) >= 4:
-            u32 = struct.unpack("<I", raw[:4])[0]
-            i32 = struct.unpack("<i", raw[:4])[0]
-            f32 = struct.unpack("<f", raw[:4])[0]
-            out.append(f"[view: u32] {u32}")
-            out.append(f"[view: i32] {i32}")
-            out.append(f"[view: f32] {f32}")
+            out.append(f"[u32] {struct.unpack('<I', raw[:4])[0]}")
+            out.append(f"[i32] {struct.unpack('<i', raw[:4])[0]}")
+            out.append(f"[f32] {struct.unpack('<f', raw[:4])[0]}")
 
         if len(raw) >= 8:
-            u64 = struct.unpack("<Q", raw[:8])[0]
-            i64 = struct.unpack("<q", raw[:8])[0]
-            f64 = struct.unpack("<d", raw[:8])[0]
-            u32x2 = list(struct.unpack("<2I", raw[:8]))
-            out.append(f"[view: u64] {u64}")
-            out.append(f"[view: i64] {i64}")
-            out.append(f"[view: f64] {f64}")
-            out.append(f"[view: u32_pair] {u32x2}")
+            out.append(f"[u64] {struct.unpack('<Q', raw[:8])[0]}")
+            out.append(f"[i64] {struct.unpack('<q', raw[:8])[0]}")
+            out.append(f"[f64] {struct.unpack('<d', raw[:8])[0]}")
+            out.append(f"[u32_pair] {list(struct.unpack('<2I', raw[:8]))}")
 
         return "\n".join(out)
 
     def _objdump_pretty(self, fpath: str):
         cmd = ["llvm-objdump", "-d", "-l", "--no-show-raw-insn", fpath]
-        res = subprocess.run(cmd, capture_output=True, text=True, check=True)
-        return res.stdout
+        return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
 
     def _objdump_raw(self, fpath: str):
         cmd = ["llvm-objdump", "-d", fpath]
-        res = subprocess.run(cmd, capture_output=True, text=True, check=True)
-        return res.stdout
+        return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
 
     def _parse_comment_target(self, comment: str):
         if not comment:
             return None
         m = re.search(r"0x([0-9a-fA-F]+)", comment)
-        if not m:
-            return None
-        return int(m.group(1), 16)
+        return int(m.group(1), 16) if m else None
 
     def _extract_func_pretty(self, asm_text: str):
         header_pat = re.compile(r"^\s*([0-9a-fA-F]+)\s+<([^>]+)>:\s*$")
@@ -245,21 +238,18 @@ class DisAssembler:
             if not body.strip():
                 continue
 
-            text = body
-            comment = ""
+            text, comment = body, ""
             if "#" in body:
                 text, comment = body.split("#", 1)
                 text = text.rstrip()
                 comment = comment.strip()
 
-            target_comment = self._parse_comment_target(comment)
-
             records.append({
                 "addr": addr,
                 "text": text,
                 "comment": comment,
-                "target_comment": target_comment,
-                "size": None,
+                "target_comment": self._parse_comment_target(comment),
+                "size": 0,
             })
 
         return func_start, records
@@ -290,8 +280,7 @@ class DisAssembler:
 
             addr = int(im.group(1), 16)
             raw_hex = im.group(2).strip()
-            size = len(raw_hex.split()) if raw_hex else 0
-            sizes[addr] = size
+            sizes[addr] = len(raw_hex.split()) if raw_hex else 0
 
         return sizes
 
@@ -304,43 +293,30 @@ class DisAssembler:
         return out
 
     def _compute_rip_target(self, rec):
-        text = rec["text"]
-        m = re.search(r"([-+]?(?:0x[0-9a-fA-F]+|\d+))\((?:%?rip)\)", text)
-        if not m:
+        m = re.search(r"([-+]?(?:0x[0-9a-fA-F]+|\d+))\((?:%?rip)\)", rec["text"])
+        if not m or rec["size"] <= 0:
             return None
         disp_s = m.group(1)
-        disp = int(disp_s, 16) if disp_s.lower().startswith(("0x", "-0x")) else int(disp_s, 10)
-        size = rec.get("size", 0)
-        if size <= 0:
-            return None
-        return rec["addr"] + size + disp
+        disp = int(disp_s, 16) if "0x" in disp_s.lower() else int(disp_s, 10)
+        return rec["addr"] + rec["size"] + disp
 
     def _get_effective_target(self, rec):
-        if rec["target_comment"] is not None:
-            return rec["target_comment"]
-
-        target = self._compute_rip_target(rec)
-        if target is not None:
-            return target
-
-        return None
+        return rec["target_comment"] if rec["target_comment"] is not None else self._compute_rip_target(rec)
 
     def _build_bb_labels(self, records):
         addr_set = {r["addr"] for r in records}
-        targets = []
+        targets = set()
 
         for r in records:
             if not is_branch_like_insn(r["text"]):
                 continue
             m = re.search(r"\b0x([0-9a-fA-F]+)\b", r["text"])
-            if not m:
-                continue
-            tgt = int(m.group(1), 16)
-            if tgt in addr_set:
-                targets.append(tgt)
+            if m:
+                tgt = int(m.group(1), 16)
+                if tgt in addr_set:
+                    targets.add(tgt)
 
-        targets = sorted(set(targets))
-        return {addr: f".LBB_{i}" for i, addr in enumerate(targets)}
+        return {addr: f".LBB_{i}" for i, addr in enumerate(sorted(targets))}
 
     def _collect_constant_candidates(self, records):
         candidates = []
@@ -411,18 +387,14 @@ class DisAssembler:
                 continue
 
             key = (sec["name"], obj["section_offset"])
-            if key not in key_to_slice:
-                continue
+            if key in key_to_slice and key_to_slice[key]["use_site_addr"] is None:
+                key_to_slice[key]["use_site_addr"] = rec["addr"]
+                key_to_slice[key]["use_site_off"] = rec["addr"] - func_start
 
-            item = key_to_slice[key]
-            if item["use_site_addr"] is None:
-                item["use_site_addr"] = rec["addr"]
-                item["use_site_off"] = rec["addr"] - func_start
-
-        slices = [key_to_slice[k] for k in sorted(key_to_slice.keys(), key=lambda k: key_to_slice[k]["target_addr"])]
+        slices = sorted(key_to_slice.values(), key=lambda x: x["target_addr"])
         return slices, const_map
 
-    def _build_gv_map(self, records):
+    def _build_addr_map_and_slices(self, records):
         candidates = []
         seen = set()
 
@@ -434,10 +406,11 @@ class DisAssembler:
                 continue
 
             sec = self._addr_to_section(target)
-            if sec is None or not is_global_like_section(sec["name"]):
+            if sec is None or not is_addr_section(sec["name"]):
                 continue
 
-            key = (sec["name"], target - sec["addr"])
+            offset = target - sec["addr"]
+            key = (sec["name"], offset)
             if key in seen:
                 continue
             seen.add(key)
@@ -445,13 +418,26 @@ class DisAssembler:
             candidates.append({
                 "key": key,
                 "target_addr": target,
+                "section": sec["name"],
+                "section_offset": offset,
             })
 
-        candidates.sort(key=lambda x: x["target_addr"])
-        gv_map = {}
+        candidates.sort(key=lambda x: (x["target_addr"], x["section"], x["section_offset"]))
+
+        addr_map = {}
+        addr_slices = []
         for i, c in enumerate(candidates):
-            gv_map[c["key"]] = f"GV_{i}"
-        return gv_map
+            name = f"ADDR_{i}"
+            addr_map[c["key"]] = name
+            addr_slices.append({
+                "addr_name": name,
+                "target_addr": c["target_addr"],
+                "section": c["section"],
+                "section_offset": c["section_offset"],
+                "relative_expr": f"{c['section']} + 0x{c['section_offset']:x}",
+            })
+
+        return addr_slices, addr_map
 
     def _build_f_map(self, records, bb_label_map):
         targets = set()
@@ -463,14 +449,10 @@ class DisAssembler:
             if not m:
                 continue
             tgt = int(m.group(1), 16)
-            if tgt in bb_label_map:
-                continue
-            targets.add(tgt)
+            if tgt not in bb_label_map:
+                targets.add(tgt)
 
-        f_map = {}
-        for i, tgt in enumerate(sorted(targets)):
-            f_map[tgt] = f"F_{i}"
-        return f_map
+        return {tgt: f"F_{i}" for i, tgt in enumerate(sorted(targets))}
 
     def _lookup_const_name_by_target(self, target, const_map):
         sec = self._addr_to_section(target)
@@ -481,38 +463,35 @@ class DisAssembler:
         if obj is None:
             return None
 
-        key = (sec["name"], obj["section_offset"])
-        return const_map.get(key)
+        return const_map.get((sec["name"], obj["section_offset"]))
 
-    def _lookup_gv_name_by_target(self, target, gv_map):
+    def _lookup_addr_name_by_target(self, target, addr_map):
         sec = self._addr_to_section(target)
-        if sec is None or not is_global_like_section(sec["name"]):
+        if sec is None or not is_addr_section(sec["name"]):
             return None
-        key = (sec["name"], target - sec["addr"])
-        return gv_map.get(key)
+        return addr_map.get((sec["name"], target - sec["addr"]))
 
     def _replace_operand_with_name(self, text: str, name: str):
-        replaced = False
+        original = text
 
-        new_text = re.sub(r"[-+]?(?:0x[0-9a-fA-F]+|\d+)\((?:%?rip)\)", name, text, count=1)
-        if new_text != text:
-            text = new_text
-            replaced = True
+        text = re.sub(r"[-+]?(?:0x[0-9a-fA-F]+|\d+)\((?:%?rip)\)", name, text, count=1)
+        if text != original:
+            return text
 
-        if "$" in text:
-            newer = re.sub(r"\$0x[0-9a-fA-F]+", f"${name}", text, count=1)
-            if newer == text:
-                newer = re.sub(r"\$\d+", f"${name}", text, count=1)
+        newer = re.sub(r"\$0x[0-9a-fA-F]+", f"${name}", text, count=1)
+        if newer == text:
+            newer = re.sub(r"\$\d+", f"${name}", text, count=1)
+        if newer != text:
+            return newer
+
+        if is_branch_like_insn(text):
+            newer = re.sub(r"\b0x([0-9a-fA-F]+)\b", name, text, count=1)
             if newer != text:
-                text = newer
-                replaced = True
-
-        if is_branch_like_insn(text) and not replaced:
-            text = re.sub(r"\b0x([0-9a-fA-F]+)\b", name, text, count=1)
+                return newer
 
         return text
 
-    def _symbolize_records(self, records, const_map, gv_map, f_map):
+    def _symbolize_records(self, records, const_map, addr_map, f_map):
         out = []
 
         for rec in records:
@@ -524,9 +503,9 @@ class DisAssembler:
                 if cname is not None:
                     text = self._replace_operand_with_name(text, cname)
                 else:
-                    gvname = self._lookup_gv_name_by_target(target, gv_map)
-                    if gvname is not None:
-                        text = self._replace_operand_with_name(text, gvname)
+                    aname = self._lookup_addr_name_by_target(target, addr_map)
+                    if aname is not None:
+                        text = self._replace_operand_with_name(text, aname)
 
             if is_branch_like_insn(text):
                 m = re.search(r"\b0x([0-9a-fA-F]+)\b", text)
@@ -562,10 +541,10 @@ class DisAssembler:
         records = self._merge_sizes(records, size_map)
 
         self.bb_label_map = self._build_bb_labels(records)
-        slices, const_map = self._build_const_map_and_slices(func_start, records)
-        gv_map = self._build_gv_map(records)
+        const_slices, const_map = self._build_const_map_and_slices(func_start, records)
+        addr_slices, addr_map = self._build_addr_map_and_slices(records)
         f_map = self._build_f_map(records, self.bb_label_map)
-        records = self._symbolize_records(records, const_map, gv_map, f_map)
+        records = self._symbolize_records(records, const_map, addr_map, f_map)
 
         lines = [self.func_name, ".LBB_start"]
         for rec in records:
@@ -579,15 +558,21 @@ class DisAssembler:
         self.asm = "\n".join(lines)
 
         if self.data_info:
-            self.asm += "\nCONSTANT SLICES:\n"
-            if not slices:
-                self.asm += "[none]\n"
-            else:
-                for sl in slices:
+            self.asm += "\n\nCONSTANT VIEWS:\n"
+            if const_slices:
+                for sl in const_slices:
                     self.asm += f"{sl['const_name']}:\n"
-                    formatted = self._format_const_obj(sl["obj"])
-                    for line in formatted.splitlines():
+                    for line in self._format_const_obj(sl["obj"]).splitlines():
                         self.asm += f"    {line}\n"
+            else:
+                self.asm += "[none]\n"
+
+            self.asm += "\nADDRESS VIEWS:\n"
+            if addr_slices:
+                for sl in addr_slices:
+                    self.asm += f"{sl['addr_name']}: {sl['relative_expr']}\n"
+            else:
+                self.asm += "[none]\n"
 
         return self.asm
 
@@ -616,8 +601,7 @@ if __name__ == "__main__":
     if inp.is_dir():
         out.mkdir(parents=True, exist_ok=True)
         files = sorted(inp.glob("*.o"))
-        ok = 0
-        fail = 0
+        ok = fail = 0
         for fp in files:
             op = out / f"{fp.stem}.s"
             try:
