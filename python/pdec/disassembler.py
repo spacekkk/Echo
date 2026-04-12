@@ -4,6 +4,7 @@ import struct
 import subprocess
 from pathlib import Path
 from elftools.elf.elffile import ELFFile
+import time
 
 
 CONTROL_FLOW_PREFIXES = (

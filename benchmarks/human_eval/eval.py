@@ -14,7 +14,7 @@ gcc    = "../../scripts/cc/gcc/12/bin/gcc"
 _CLANG = "clang"
 
 # Turn this on for llm4dec / slade
-need_header = True
+need_header = False
 
 # ---------------------------------------------------------------------------
 # Forklift helpers — Clang-based compilation for .ll predictions

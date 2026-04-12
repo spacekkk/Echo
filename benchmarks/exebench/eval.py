@@ -16,6 +16,9 @@ config = Config(compiler="gcc-12", flags=["-O3"])
 gcc = "../../scripts/cc/gcc/12/bin/gcc"
 _CLANG = "clang"
 
+# Turn this on for llm4dec / slade
+need_header = False
+
 
 class _ClangLLAssembler:
     _ROOT = os.path.dirname(__file__)
@@ -127,7 +130,6 @@ def infer_header(c_path: str) -> str:
     return header_path.read_text(encoding="utf-8")
 
 
-need_header = False
 
 
 def _get_dummy_func(row, io_key):
@@ -180,7 +182,7 @@ def worker(row):
                 return None
         else:
             gt_asm = cc.disassembler.apply(bin_path)
-            if need_header and is_synth:
+            if need_header:
                 header = infer_header(pred_path)
                 pred = header + "\n" + pred
             asm = cc.apply(pred, config)

@@ -8,7 +8,6 @@ import random
 from pdec.utils import *
 from collections import Counter
 
-BB_TAG = ".LBB_"
 
 def get_asm_ops_ordered(asm : str):
     assert asm != None
