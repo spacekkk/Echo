@@ -67,7 +67,6 @@ class Decompiler:
     
     
     def apply(self, n_repeats:int = 1, rounds = 1, nproc = 32):
-        T = n_repeats * rounds
         for r in range(rounds):
             names, asms, sks = [], [], []
             priors = []
@@ -81,6 +80,7 @@ class Decompiler:
             # Prediction
             prompts = [self.model.gen_prompt(simplify_asm(x), sk) for x, sk in zip(asms, sks)]
             codes = self.predict_codes(prompts)
+            self.compile_and_record(names, codes)
             # Cooperative Synth
             self.cooperative_synth(names, codes)
             e = time.time()
@@ -88,10 +88,41 @@ class Decompiler:
             print("=== round : %d, time %f"%(r, e - s))
             print(self.calc_metrics())
         self.save()
+
+    def apply_with_config(self, names, prompts, config, rounds, nproc=32): 
+        print(len(names))
+        for r in range(rounds):
+            s = time.time()
+            to_do = []
+            for name, instance in self.instances.items():
+                if instance.solved:
+                    continue
+                to_do.append(name)
+
+            to_do_prompts = []
+            to_do_names = []
+            for name, prompt in zip(names, prompts):
+                if name not in to_do:
+                    continue
+                to_do_prompts.append(prompt)
+                to_do_names.append(name)
+
+            if len(to_do) == 0:
+                break
+
+            # Prediction
+            codes = self.predict_codes(to_do_prompts)
+            assert(codes[0] != codes[1])
+            self.compile_and_record(to_do_names, codes)
+            e = time.time()
+            
+            print("=== round : %d, time %f"%(r, e - s))
+            print(self.calc_metrics())
+        self.save()
     
-    def cooperative_synth(self, names, codes):
-        task_names = set(names)
+    def compile_and_record(self, names, codes):
         # Compile with predicted configs
+        task_names = set(names)
      #  configs = [make_config_from_code(code) for code in codes]
         configs = [Config(compiler="gcc-12", flags = ["-O3"]) for _ in codes]
         samples = compile_codes([(self.instances[names[idx]].asm, codes[idx], configs[idx]) for idx in range(len(names))])
@@ -106,7 +137,9 @@ class Decompiler:
             name2samples[name].append(sample)
             # For plot optimization curve
             self.instances[name].codes.append(sample.code)
-        
+    
+    def cooperative_synth(self, names, codes):
+        pass
      #  # Rerank configs
      #  args = []
      #  for name in task_names:

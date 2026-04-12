@@ -80,7 +80,8 @@ def gen_sketch(code: str, unknown: bool = False) -> str:
         sketch_lines.append(f"{indent} {' '.join(keywords)}")
     return sketch_prefix + "\n" + '\n'.join(sketch_lines) + "\n" + sketch_post 
 
-sec_tag = "CONSTANT SLICES:\n"
+
+sec_tag = "\nCONSTANT VIEWS:\n"
 def simplify_asm(asm : str):
     text, data = asm.split(sec_tag)
     asm = text.replace("\t", " ")
@@ -88,6 +89,22 @@ def simplify_asm(asm : str):
     asm = asm.replace(", ", ",")
     asm = asm.replace(".LBB_", "L")
     return asm + sec_tag + data
+
+BB_TAG = ".LBB_"
+def asm_sketch(asm: str):
+    assert asm != None
+    asm_text, _ = asm.split(sec_tag)
+    asm_text = asm_text.replace("\t", " ")
+    lines = asm_text.split("\n")
+    ops = []
+    for line in lines:
+        if line.startswith(BB_TAG) or BB_TAG in line:
+            ops.append(line)
+        else:
+            op = line.lstrip().split(" ")[0]
+            ops.append(op)
+    return "\n".join(ops)
+
 
 def get_asm_name(asm: str):
     name_line = asm.split("\n")[0]

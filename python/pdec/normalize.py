@@ -5,8 +5,8 @@ from clang import cindex
 
 
 try:
-    cindex.Config.set_library_file("/usr/lib/llvm-14/lib/libclang.so.1")
-  # cindex.Config.set_library_file("../../scripts/cc/clang/14/lib/libclang.so")
+  # cindex.Config.set_library_file("/usr/lib/llvm-14/lib/libclang.so.1")
+    cindex.Config.set_library_file("/nfs_global/S/bijun/work/super/PDec/scripts/cc/clang/14/lib/libclang.so")
 except Exception as ex:
     print(ex)
     print("Please set proper libclang.so path")
