@@ -6,6 +6,10 @@ import time
 import random
 from multiprocessing import get_context, current_process
 from typing import Any, Callable, Iterable, List
+from ctypes.util import find_library
+import os
+import shutil
+from clang import cindex
 
 def filter_code(code: str):
     if code == None:
@@ -80,8 +84,7 @@ def gen_sketch(code: str, unknown: bool = False) -> str:
         sketch_lines.append(f"{indent} {' '.join(keywords)}")
     return sketch_prefix + "\n" + '\n'.join(sketch_lines) + "\n" + sketch_post 
 
-
-sec_tag = "\nCONSTANT VIEWS:\n"
+sec_tag = "CONSTANT VIEWS:\n"
 def simplify_asm(asm : str):
     text, data = asm.split(sec_tag)
     asm = text.replace("\t", " ")
@@ -185,3 +188,35 @@ def safe_run(
 
     print()
     return results
+
+def auto_set_libclang():
+    env_path = os.environ.get("LIBCLANG_PATH")
+    if env_path and os.path.exists(env_path):
+        cindex.Config.set_library_file(env_path)
+        return env_path
+
+    lib = find_library("clang")
+    if lib:
+        try:
+            cindex.Config.set_library_file(lib)
+            return lib
+        except Exception:
+            pass
+
+    llvm_config = shutil.which("llvm-config")
+    if llvm_config:
+        try:
+            libdir = subprocess.check_output(
+                [llvm_config, "--libdir"], text=True
+            ).strip()
+            for name in ["libclang.so.1", "libclang.so"]:
+                path = os.path.join(libdir, name)
+                if os.path.exists(path):
+                    cindex.Config.set_library_file(path)
+                    return path
+        except Exception:
+            pass
+
+    raise RuntimeError(
+        "libclang not found. Please export LIBCLANG_PATH=/path/to/libclang.so, e.g., /usr/lib/llvm-14/lib/libclang.so.1"
+    )

@@ -171,11 +171,14 @@ class Sample:
 def compile_(tup):
     gt_asm, pred, config = tup
     compiler = Compiler()
-    try:
-        pred_asm = compiler.apply(pred, config)
-    except Exception as ex:
-        print("[compile_] exception")
-        print(ex)
+    if pred != None:
+        try:
+            pred_asm = compiler.apply(pred, config)
+        except Exception as ex:
+            print("[compile_] exception")
+            print(ex)
+            pred_asm = None
+    else:
         pred_asm = None
 
     if pred_asm is not None:

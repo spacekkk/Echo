@@ -31,6 +31,7 @@ llms = [
 def gen_prompts(name, bin_paths):
     print("Generating Prompts ...")
     asms = [disasm.apply(p) for p in tqdm(bin_paths)]
+    print(asms[0])
     inst = "What's the source code of the following assembly code:\n"
     add = """
 Please include necessary headers.
@@ -92,10 +93,10 @@ def dec(bench_dir, name, repeat):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", "--name", type=str, default = "gpt-4o")
-   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
+    parser.add_argument("-n", "--name", type=str, default = "DeepSeek-V3-0324")
+    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
   # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
+   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
     args = parser.parse_args()
     print(args)
 
