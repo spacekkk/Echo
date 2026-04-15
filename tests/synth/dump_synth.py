@@ -77,11 +77,11 @@ def preprocess(bench_name, fpath, nproc=None, chunksize=4):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-  # parser.add_argument("-b", "--bench_name", type=str, default = "human_eval")
-  # parser.add_argument("-b", "--bench_name", type=str, default = "synthesis")
-    parser.add_argument("-b", "--bench_name", type=str, default = "exebench")
+    parser.add_argument("-b", "--bench_name", type=str, default = "human_eval")
+    parser.add_argument("-m", "--model", type=str, default = "pdec-1.3b")
+   #parser.add_argument("-m", "--model", type=str, default = "pdec-norm-rand")
     args = parser.parse_args()
-    fpath = "pdec_decompiled/%s_pdec-1.3b_10.json"%args.bench_name
+    fpath = "records/%s_%s_10.json"%(args.bench_name, args.model)
     datas = preprocess(args.bench_name, fpath)
 
     dir_ = "repair"
@@ -106,10 +106,7 @@ if __name__ == "__main__":
         for idx, pred in enumerate(preds):
             if idx > 5:
                 continue
-            if idx == 0:
-                fname = "best_pred.c" 
-            else:
-                fname = "version_%d.c"%idx 
+            fname = "version_%d.c"%idx 
             with open(os.path.join(task_dir, fname), "w") as f:
                 f.write(pred)
         with open(os.path.join(task_dir, "truth.c"), "w") as f:

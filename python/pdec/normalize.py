@@ -2,14 +2,10 @@ import os
 import argparse
 from collections import OrderedDict
 from clang import cindex
+from pdec.utils import *
+auto_set_libclang()
 
 
-try:
-  # cindex.Config.set_library_file("/usr/lib/llvm-14/lib/libclang.so.1")
-    cindex.Config.set_library_file("/nfs_global/S/bijun/work/super/PDec/scripts/cc/clang/14/lib/libclang.so")
-except Exception as ex:
-    print(ex)
-    print("Please set proper libclang.so path")
 
 def is_main_file(loc, main_file):
     return loc.file is not None and loc.file.name == main_file

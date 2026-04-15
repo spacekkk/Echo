@@ -5,7 +5,7 @@ import time
 import shutil
 from collections import defaultdict
 from tqdm import tqdm
-from multiprocessing import cpu_count
+from multiprocessing import Pool, cpu_count
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from pdec.configs import Config
@@ -15,14 +15,10 @@ from pdec.synth.analyze import *
 from pdec.synth.synthesizer import Synthesizer
 
 
-def _preprocess_one(args):
-    """
-    Worker for preprocess.
-    Create local compiler/disassembler in each process to avoid shared-state issues.
-    """
+def _worker(args):
     bench_name, name, records = args
     if not records:
-        return name, None, "empty records"
+        return None
 
     best_code = records[0]
 
@@ -32,20 +28,17 @@ def _preprocess_one(args):
 
     try:
         path = f"../../benchmarks/{bench_name}/.binary/"
-        gt_asm = disasm.apply(os.path.join(path, name + ".o"))
+        gt_asm = disasm.apply(path + name + ".o")
         best_pred_asm = compiler.apply(best_code, config)
         if best_pred_asm is None:
-            return name, None, "best_pred compile failed"
-        return name, [name, gt_asm, records, best_code, best_pred_asm], None
-    except Exception as e:
-        return name, None, repr(e)
+            return None
+        return [name, gt_asm, records, best_code, best_pred_asm]
+    except Exception:
+        return None
 
 
-def preprocess(bench_name, fpath, nproc=None, chunksize=1):
-    """
-    Parallel preprocess while preserving task coverage.
-    """
-    fname = fpath.split("/")[-1]
+def preprocess(bench_name, fpath, nproc=None, chunksize=4):
+    fname = os.path.basename(fpath)
     assert bench_name in fname
 
     with open(fpath, "r") as f:
@@ -57,36 +50,29 @@ def preprocess(bench_name, fpath, nproc=None, chunksize=1):
         nproc = min(max(1, cpu_count() - 1), 8)
 
     results = []
-    errors = {}
-
-    with ProcessPoolExecutor(max_workers=nproc) as ex:
-        for name, result, err in tqdm(
-            ex.map(_preprocess_one, tasks, chunksize=chunksize),
-            total=len(tasks),
-            desc="Preprocessing",
+    with Pool(processes=nproc) as pool:
+        for r in tqdm(
+            pool.imap_unordered(_worker, tasks, chunksize=chunksize),
+            total=len(tasks)
         ):
-            if err is not None:
-                errors[name] = err
-            elif result is not None:
-                results.append(result)
+            if r is not None:
+                results.append(r)
 
-    if errors:
-        print(f"[WARN] {len(errors)} preprocess failures:")
-        for name, err in errors.items():
-            print(f"  - {name}: {err}")
-
-    return results
+    return results, datas
 
 
 def search_one_seed(args):
-    name, gt_asm, seed_code, all_records, pass_steps = args
+    name, gt_asm, seed_code, all_records, pass_steps, timeout_s = args
 
     compiler = Compiler()
     config = Config(compiler="gcc-12", flags=["-O3"])
     synthesizer = Synthesizer()
     synthesizer.analyze_donors(all_records)
 
-    s = time.time()
+    start_time = time.time()
+
+    def timed_out():
+        return (time.time() - start_time) > timeout_s
 
     seed_asm = compiler.apply(seed_code, config)
     if seed_asm is None:
@@ -95,7 +81,8 @@ def search_one_seed(args):
             "best_pred": seed_code,
             "best_pred_asm": None,
             "best_dist": float("inf"),
-            "time_spent": time.time() - s,
+            "time_spent": time.time() - start_time,
+            "timed_out": False,
         }
 
     cur_best_pred = seed_code
@@ -108,12 +95,25 @@ def search_one_seed(args):
             for _ in range(steps):
                 if cur_best_dist == 0:
                     break
+
+                if timed_out():
+                    return {
+                        "name": name,
+                        "best_pred": cur_best_pred,
+                        "best_pred_asm": cur_best_asm,
+                        "best_dist": cur_best_dist,
+                        "time_spent": time.time() - start_time,
+                        "timed_out": True,
+                    }
+
                 mutated = fpass(cur_best_pred)
                 if not mutated or mutated == cur_best_pred:
                     continue
+
                 pred_asm = compiler.apply(mutated, config)
                 if pred_asm is None:
                     continue
+
                 dist = 0 if pred_asm == gt_asm else edit_dist(gt_asm, pred_asm)
                 if dist < cur_best_dist:
                     cur_best_pred = mutated
@@ -125,11 +125,12 @@ def search_one_seed(args):
         "best_pred": cur_best_pred,
         "best_pred_asm": cur_best_asm,
         "best_dist": cur_best_dist,
-        "time_spent": time.time() - s,
+        "time_spent": time.time() - start_time,
+        "timed_out": False,
     }
 
 
-def parallel_search_seed_groups(seed_groups, records_map, pass_steps=None, jobs=None):
+def parallel_search_seed_groups(seed_groups, records_map, pass_steps=None, jobs=None, timeout_s=300):
     if pass_steps is None:
         pass_steps = {
             "if_structure_mutation": 20,
@@ -145,13 +146,13 @@ def parallel_search_seed_groups(seed_groups, records_map, pass_steps=None, jobs=
     for name, gt_asm, seed_codes in seed_groups:
         all_records = records_map[name]
         for seed_code in seed_codes:
-            jobs_list.append((name, gt_asm, seed_code, all_records, pass_steps))
+            jobs_list.append((name, gt_asm, seed_code, all_records, pass_steps, timeout_s))
 
     grouped = defaultdict(list)
 
     with ProcessPoolExecutor(max_workers=jobs) as executor:
         futures = [executor.submit(search_one_seed, job) for job in jobs_list]
-        for future in tqdm(as_completed(futures), total=len(futures), desc="Searching seeds"):
+        for future in tqdm(as_completed(futures), total=len(futures)):
             result = future.result()
             grouped[result["name"]].append(result)
 
@@ -165,32 +166,40 @@ def parallel_search_seed_groups(seed_groups, records_map, pass_steps=None, jobs=
             "best_dist": best["best_dist"],
             "time_spent": sum(x["time_spent"] for x in results),
             "num_seeds": len(results),
+            "num_timeout_seeds": sum(1 for x in results if x.get("timed_out", False)),
+            "timed_out": any(x.get("timed_out", False) for x in results),
         }
 
     return merged
 
 
-def save_final_decompile(bench_name, final_preds):
+def build_synth_json(original_datas, results):
     """
-    Save final best predictions to ../../benchmarks/{bench_name}/.decompile
+    Build a new JSON object with the same format as the input JSON.
+
+    For each task:
+    - Put the synthesized best prediction at index 0 if available.
+    - Keep the original records after it.
+    - Remove duplicate code strings while preserving order.
     """
-    bench_dir = f"../../benchmarks/{bench_name}"
-    decompile_path = os.path.join(bench_dir, ".decompile")
+    new_datas = {}
 
-    if os.path.exists(decompile_path):
-        shutil.rmtree(decompile_path)
-    os.makedirs(decompile_path, exist_ok=True)
+    for name, records in original_datas.items():
+        if name in results and results[name]["best_pred"] is not None:
+            merged_records = [results[name]["best_pred"]] + list(records)
+        else:
+            merged_records = list(records)
 
-    saved = 0
-    for task_name, pred in final_preds.items():
-        if pred is None:
-            continue
-        fpath = os.path.join(decompile_path, f"{task_name}.c")
-        with open(fpath, "w") as f:
-            f.write(pred)
-        saved += 1
+        dedup_records = []
+        seen = set()
+        for code in merged_records:
+            if code not in seen:
+                dedup_records.append(code)
+                seen.add(code)
 
-    print(f"Saved {saved} final best predictions to {decompile_path}")
+        new_datas[name] = dedup_records
+
+    return new_datas
 
 
 if __name__ == "__main__":
@@ -198,14 +207,22 @@ if __name__ == "__main__":
     parser.add_argument("-b", "--bench_name", type=str, default="human_eval")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     parser.add_argument("-k", "--topk", type=int, default=5)
+    parser.add_argument("--nproc", type=int, default=None)
+    parser.add_argument("--chunksize", type=int, default=4)
     parser.add_argument("--if_structure_steps", type=int, default=20)
     parser.add_argument("--if_condition_steps", type=int, default=40)
     parser.add_argument("--const_steps", type=int, default=80)
     parser.add_argument("--shuffle_steps", type=int, default=40)
+    parser.add_argument("--timeout", type=int, default=300, help="Per-seed timeout in seconds")
     args = parser.parse_args()
 
-    fpath = "pdec_decompiled/%s_pdec-1.3b_10.json" % args.bench_name
-    datas = preprocess(args.bench_name, fpath, nproc=args.jobs)
+    fpath = f"records/{args.bench_name}_pdec-1.3b_10.json"
+    datas, original_datas = preprocess(
+        args.bench_name,
+        fpath,
+        nproc=args.nproc,
+        chunksize=args.chunksize,
+    )
 
     pass_steps = {
         "if_structure_mutation": args.if_structure_steps,
@@ -217,21 +234,9 @@ if __name__ == "__main__":
     seed_groups = []
     records_map = {}
     ori_info = {}
-    final_preds = {}
 
     for name, gt_asm, records, best_pred, best_pred_asm in datas:
         ori_dist = 0 if gt_asm == best_pred_asm else edit_dist(gt_asm, best_pred_asm)
-
-        records_map[name] = records
-        ori_info[name] = {
-            "ori_best": best_pred,
-            "ori_best_asm": best_pred_asm,
-            "ori_dist": ori_dist,
-        }
-
-        # default final output = original best
-        final_preds[name] = best_pred
-
         if ori_dist == 0:
             continue
 
@@ -240,13 +245,20 @@ if __name__ == "__main__":
             continue
 
         seed_groups.append((name, gt_asm, seed_codes))
+        records_map[name] = records
+        ori_info[name] = {
+            "ori_best": best_pred,
+            "ori_best_asm": best_pred_asm,
+            "ori_dist": ori_dist,
+        }
 
     results = parallel_search_seed_groups(
         seed_groups=seed_groups,
         records_map=records_map,
         pass_steps=pass_steps,
         jobs=args.jobs,
-    ) if seed_groups else {}
+        timeout_s=args.timeout,
+    )
 
     solved_tasks = []
 
@@ -259,16 +271,46 @@ if __name__ == "__main__":
             print("Discovered new best")
             print(name)
             print([result["best_dist"], ori_dist])
-            final_preds[name] = result["best_pred"]
-        else:
-            final_preds[name] = ori_info[name]["ori_best"]
 
         if solved:
             solved_tasks.append(name)
 
-        print(f"{name} | Time spent: {result['time_spent']:.4f}s | Seeds: {result['num_seeds']}")
-
-    save_final_decompile(args.bench_name, final_preds)
+        print(
+            f"{name} | Time spent: {result['time_spent']:.4f}s | "
+            f"Seeds: {result['num_seeds']} | "
+            f"Timeout seeds: {result.get('num_timeout_seeds', 0)} | "
+            f"Best dist: {result['best_dist']}"
+        )
 
     print("Solved tasks:")
     print(solved_tasks)
+
+    synth_datas = build_synth_json(original_datas, results)
+
+    base, ext = os.path.splitext(fpath)
+    synth_fpath = f"{base}_synth.json"
+
+    with open(synth_fpath, "w") as f:
+        json.dump(synth_datas, f, indent=2)
+
+    print(f"Saved synthesized results to: {synth_fpath}")
+
+    # update .decompile
+    bench_dir = f"../../benchmarks/{args.bench_name}"
+    decompile_path = os.path.join(bench_dir, ".decompile")
+
+    if os.path.exists(decompile_path):
+        shutil.rmtree(decompile_path)
+    os.makedirs(decompile_path, exist_ok=True)
+
+    for task_name, preds in synth_datas.items():
+        if not preds:
+            continue
+        pred = preds[0]
+        if pred is None:
+            continue
+        fpath = os.path.join(decompile_path, f"{task_name}.c")
+        with open(fpath, "w") as f:
+            f.write(pred)
+
+    print(f"Updated decompiled outputs in: {decompile_path}")

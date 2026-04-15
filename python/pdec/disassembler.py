@@ -591,7 +591,6 @@ if __name__ == "__main__":
     def run_one(in_path: Path, out_path: Path):
         disasm = DisAssembler(data_info=True, func_name=args.func)
         asm = disasm.apply(str(in_path))
-        asm = simplify_asm(asm)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         with open(out_path, "w") as f:
             f.write(asm)

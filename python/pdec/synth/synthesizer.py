@@ -2,13 +2,8 @@ import random
 import re
 from collections import defaultdict
 from clang import cindex
-
-try:
-  # cindex.Config.set_library_file("/usr/lib/llvm-14/lib/libclang.so.1")
-    cindex.Config.set_library_file("/nfs_global/S/bijun/work/super/PDec/scripts/cc/clang/14/lib/libclang.so")
-except Exception as ex:
-    print(ex)
-    print("Please set proper libclang.so path")
+from pdec.utils import *
+auto_set_libclang()
 
 
 class Synthesizer:
@@ -839,10 +834,6 @@ class Synthesizer:
             return None
 
         return self._try_candidates(code, candidates, apply, max_tries)
-
-    def swap_if_else(self, code, max_tries=20):
-        # Backward-compatible alias
-        return self.if_structure_mutation(code, max_tries=max_tries)
 
     def if_condition_mutation(self, code, max_tries=30, allow_non_equivalent=True):
         tu = self.parse(code)
