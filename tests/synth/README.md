@@ -12,11 +12,11 @@ python dump_synth.py -b exebench -m pdec-1.3b
 ```
 - Comparing the effects of editing.
 ```bash
-# First see the initial differences.
-python gen_diff.py --tid 101 --vid 1
+# First see the initial differences of task 101 version k.
+python gen_diff.py --tid 101 --vid k
 # Study the predicted codes under repair and then edit the kth predicted code
 # Then see the difference.
-python gen_diff.py --tid 101 --vid 1
+python gen_diff.py --tid 101 --vid k
 ```
 - Testing the mutator, rules are implemented in python/pdec/synth/synthesizer.py
 ```bash
