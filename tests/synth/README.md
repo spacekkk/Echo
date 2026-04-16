@@ -2,7 +2,7 @@
 - First unzip ../main/results.tar.gz 
 ```bash
 cd ../main
-tar -zxvf results.tar.gz
+tar -zxvf records.tar.gz
 cd -
 ```
 
