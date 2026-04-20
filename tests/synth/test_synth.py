@@ -209,14 +209,14 @@ if __name__ == "__main__":
     parser.add_argument("-k", "--topk", type=int, default=5)
     parser.add_argument("--nproc", type=int, default=None)
     parser.add_argument("--chunksize", type=int, default=4)
-    parser.add_argument("--if_structure_steps", type=int, default=20)
-    parser.add_argument("--if_condition_steps", type=int, default=40)
-    parser.add_argument("--const_steps", type=int, default=80)
-    parser.add_argument("--shuffle_steps", type=int, default=40)
+    parser.add_argument("--if_structure_steps", type=int, default=50)
+    parser.add_argument("--if_condition_steps", type=int, default=50)
+    parser.add_argument("--const_steps", type=int, default=200)
+    parser.add_argument("--shuffle_steps", type=int, default=100)
     parser.add_argument("--timeout", type=int, default=300, help="Per-seed timeout in seconds")
     args = parser.parse_args()
 
-    fpath = f"records/{args.bench_name}_pdec-1.3b_10.json"
+    fpath = f"records/{args.bench_name}_pdec-norm-rep_10.json"
     datas, original_datas = preprocess(
         args.bench_name,
         fpath,
