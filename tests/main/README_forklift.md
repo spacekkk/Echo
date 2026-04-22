@@ -10,42 +10,45 @@ benchmarks and reports metrics.
 ### Model 1: clang O3 → LLVM IR Oz (`clang_opt3_ir_optz-ir_optz`)
 
 Public HuggingFace model · Device: CUDA · Outputs: `.decompile_forklift/`
-**beam=5, nbest=5** (best-of-5 hypothesis selected per task)
+**beam=5, nbest=5** (top-5 hypotheses evaluated per task)
 
 | Benchmark  | Total | Generated | Skipped | exe ratio | match ratio | avg dist |
 |------------|------:|----------:|--------:|----------:|------------:|---------:|
-| synthesis  |   112 |       100 |      12 |     40.2% |        8.9% |    0.154 |
-| exebench   |   200 |       198 |       2 |     37.5% |       37.5% |    0.022 |
-| human_eval |   164 |       146 |      18 |      6.7% |        4.3% |    0.353 |
+| synthesis  |   112 |       100 |      12 |     45.5% |        8.9% |    0.137 |
+| exebench   |   200 |       198 |       2 |     38.5% |       38.5% |    0.016 |
+| human_eval |   164 |       146 |      18 |      7.9% |        4.9% |    0.271 |
 
 ### Model 2: clang O3 → LLVM IR O3 (`clang_opt3_ir_opt3-ir_opt3`)
 
 Local model checkpoint · Device: CUDA · Outputs: `.decompile_forklift_clang_o3/`
-**beam=5, nbest=5** (best-of-5 hypothesis selected per task)
+**beam=5, nbest=5** (top-5 hypotheses evaluated per task)
 
 | Benchmark  | Total | Generated | Skipped | exe ratio | match ratio | avg dist |
 |------------|------:|----------:|--------:|----------:|------------:|---------:|
-| synthesis  |   112 |       100 |      12 |      7.1% |        4.5% |    0.192 |
-| exebench   |   200 |       198 |       2 |     42.5% |       42.5% |    0.039 |
-| human_eval |   164 |       146 |      18 |      3.7% |        3.7% |    0.292 |
+| synthesis  |   112 |       100 |      12 |     10.7% |        7.1% |    0.134 |
+| exebench   |   200 |       198 |       2 |     42.5% |       42.5% |    0.038 |
+| human_eval |   164 |       146 |      18 |      3.7% |        3.7% |    0.210 |
 
 - **exe ratio** — fraction of *all* tasks passing the IO functional test (skips count as failures)
 - **match ratio** — fraction of *all* tasks with exact assembly match against ground truth
-- **avg dist** — mean normalised edit distance over successfully compiled tasks only
+- **avg dist** — mean normalised edit distance over successfully compiled tasks only,
+  using the minimum distance across the top-5 hypotheses for each task
 - All generation skips are token overflow (`model_fail`); `asm_fail = 0` across all benchmarks
 - **exe ratio == match ratio** for exebench in both models: tasks that compile to exact assembly
-  match are short-circuited as both a match and IO pass without running the test harness
+  match are short-circuited as both a match and IO pass; non-matching compiled hypotheses
+  are checked against all available ExeBench IO pairs
 
 ### IR compile rates and failure analysis
 
 Predictions were compiled with `clang -O3` to verify IR validity and produce assembly.
+The table counts tasks with at least one successfully compiled hypothesis in the top-5.
 The assembly output for successfully compiled predictions is syntactically correct x86-64.
 
 | Benchmark | O3→Oz compiled | O3→O3 compiled | Top failure cause |
 |-----------|:--------------:|:--------------:|:------------------|
-| synthesis | 56 / 100 | 11 / 100 | forward reference, type mismatch |
-| exebench | 78 / 198 | 97 / 198 | `expected token` (`@PLT` identifiers) |
-| human_eval | 27 / 146 | 23 / 146 | forward reference, `expected token` |
+| synthesis | 70 / 100 | 16 / 100 | forward reference, type mismatch |
+| exebench | 85 / 198 | 100 / 198 | `expected token` (`@PLT` identifiers) |
+| human_eval | 38 / 146 | 26 / 146 | forward reference, `expected token` |
 
 **Three distinct IR error types:**
 
@@ -121,7 +124,8 @@ For each benchmark:
 │       Output: LLVM IR (typed-pointer style, compatible with LLVM ≤14)
 │
 └─ 4. Save to benchmarks/<name>/.decompile_{suffix}/<task_name>.ll
-       Run eval.py --model <suffix>
+       plus <task_name>.hyp1.ll ... <task_name>.hyp4.ll when present.
+       Run eval.py --model <suffix>; eval.py performs top-5 scoring.
 ```
 
 | Compiler flag | Output suffix | eval model name |

@@ -19,6 +19,7 @@ Binaries are in '.binary/' per gen_binary.py convention.
 
 import os
 import re
+import glob
 import json
 import ctypes
 import math
@@ -35,6 +36,15 @@ config = Config(compiler="gcc-12", flags=["-O3"])
 MAX_IO_TESTS = 10
 _GCC   = "gcc"
 _CLANG = "clang"
+
+
+def _prediction_paths(decompile_dir, fname, ext):
+    primary = os.path.join(decompile_dir, f"{fname}.{ext}")
+    paths = []
+    if os.path.exists(primary):
+        paths.append(primary)
+    paths.extend(sorted(glob.glob(os.path.join(decompile_dir, f"{fname}.hyp*.{ext}"))))
+    return paths
 
 # ---------------------------------------------------------------------------
 # Forklift helpers — Clang-based compilation for .ll predictions
@@ -437,26 +447,17 @@ if __name__ == "__main__":
     for fname, entry in data.items():
         bin_path = f".binary/{fname}.o"
 
-        if is_forklift:
-            pred_path = f"{decompile_dir}/{fname}.ll"
-        else:
-            pred_path = f"{decompile_dir}/{fname}.c"
-
-        if not os.path.exists(pred_path):
+        pred_paths = _prediction_paths(decompile_dir, fname, "ll" if is_forklift else "c")
+        if not pred_paths:
             continue
 
-        with open(pred_path) as f:
-            pred = f.read()
-
-        # --- assembly comparison ---
         if is_forklift:
             # Ground truth: compile ref.c with clang -O3
             real_deps = entry.get("real_deps") or ""
             ref_c     = entry.get("ref.c", "")
             gt_src    = (real_deps.rstrip() + "\n" + ref_c) if real_deps.strip() else ref_c
             gt_asm    = _clang_asm_from_c(gt_src, cc.disassembler)
-            asm       = _clang_asm_from_ll(pred, cc.disassembler)
-            if gt_asm is None or asm is None:
+            if gt_asm is None:
                 print(f"ERR {fname} clang compile failed")
                 continue
         else:
@@ -465,33 +466,57 @@ if __name__ == "__main__":
             except Exception as e:
                 print(f"ERR {fname} disasm: {e}")
                 continue
-            asm = cc.apply(pred, config)
 
-        dist = edit_dist(gt_asm, asm)
-        dists.append(dist)
+        best_dist = None
+        best_valid = False
+        best_match = False
 
-        if dist == 0:
-            matches.append(fname)
-            valid_tasks.append(fname)
-            print([fname, dist, True])
+        for pred_path in pred_paths:
+            with open(pred_path) as f:
+                pred = f.read()
+
+            if is_forklift:
+                asm = _clang_asm_from_ll(pred, cc.disassembler)
+                if asm is None:
+                    continue
+            else:
+                asm = cc.apply(pred, config)
+                if asm is None:
+                    continue
+
+            dist = edit_dist(gt_asm, asm)
+            best_dist = dist if best_dist is None else min(best_dist, dist)
+
+            if dist == 0:
+                best_match = True
+                best_valid = True
+                break
+
+            # --- IO functional test ---
+            if "real_io_pairs" in entry and "ref.c" in entry:
+                valid = _run_io_test_safe(
+                    pred_src      = pred,
+                    ref_src       = entry["ref.c"],
+                    fun_head_types= entry["fun_head_types"],
+                    real_deps     = entry.get("real_deps", ""),
+                    io_pairs      = entry["real_io_pairs"],
+                    pred_is_ll    = is_forklift,
+                )
+                if valid:
+                    best_valid = True
+                    break
+
+        if best_dist is None:
+            print(f"ERR {fname} clang compile failed")
             continue
 
-        # --- IO functional test ---
-        valid = False
-        if "real_io_pairs" in entry and "ref.c" in entry:
-            valid = _run_io_test_safe(
-                pred_src      = pred,
-                ref_src       = entry["ref.c"],
-                fun_head_types= entry["fun_head_types"],
-                real_deps     = entry.get("real_deps", ""),
-                io_pairs      = entry["real_io_pairs"],
-                pred_is_ll    = is_forklift,
-            )
-
-        if valid:
+        dists.append(best_dist)
+        if best_match:
+            matches.append(fname)
+        if best_valid:
             valid_tasks.append(fname)
 
-        print([fname, dist, valid])
+        print([fname, best_dist, best_valid])
 
     total  = len(data)
     n_eval = len(dists)
