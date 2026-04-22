@@ -15,7 +15,7 @@ Public HuggingFace model · Device: CUDA · Outputs: `.decompile_forklift/`
 | Benchmark  | Total | Generated | Skipped | exe ratio | match ratio | avg dist |
 |------------|------:|----------:|--------:|----------:|------------:|---------:|
 | synthesis  |   112 |       100 |      12 |     45.5% |        8.9% |    0.137 |
-| exebench   |   200 |       198 |       2 |     38.5% |       38.5% |    0.016 |
+| exebench   |   200 |       190 |      10 |     68.0% |       63.0% |    0.028 |
 | human_eval |   164 |       146 |      18 |      7.9% |        4.9% |    0.271 |
 
 ### Model 2: clang O3 → LLVM IR O3 (`clang_opt3_ir_opt3-ir_opt3`)
@@ -26,7 +26,7 @@ Local model checkpoint · Device: CUDA · Outputs: `.decompile_forklift_clang_o3
 | Benchmark  | Total | Generated | Skipped | exe ratio | match ratio | avg dist |
 |------------|------:|----------:|--------:|----------:|------------:|---------:|
 | synthesis  |   112 |       100 |      12 |     10.7% |        7.1% |    0.134 |
-| exebench   |   200 |       198 |       2 |     42.5% |       42.5% |    0.038 |
+| exebench   |   200 |       190 |      10 |     68.5% |       63.5% |    0.040 |
 | human_eval |   164 |       146 |      18 |      3.7% |        3.7% |    0.210 |
 
 - **exe ratio** — fraction of *all* tasks passing the IO functional test (skips count as failures)
@@ -34,9 +34,9 @@ Local model checkpoint · Device: CUDA · Outputs: `.decompile_forklift_clang_o3
 - **avg dist** — mean normalised edit distance over successfully compiled tasks only,
   using the minimum distance across the top-5 hypotheses for each task
 - All generation skips are token overflow (`model_fail`); `asm_fail = 0` across all benchmarks
-- **exe ratio == match ratio** for exebench in both models: tasks that compile to exact assembly
-  match are short-circuited as both a match and IO pass; non-matching compiled hypotheses
-  are checked against all available ExeBench IO pairs
+- On exebench, almost all valid tasks are exact assembly matches. Non-matching compiled
+  hypotheses are checked against all available ExeBench synthetic IO pairs after linking
+  the LLVM object with both `synth_deps` and the per-test dummy functions.
 
 ### IR compile rates and failure analysis
 
@@ -47,7 +47,7 @@ The assembly output for successfully compiled predictions is syntactically corre
 | Benchmark | O3→Oz compiled | O3→O3 compiled | Top failure cause |
 |-----------|:--------------:|:--------------:|:------------------|
 | synthesis | 70 / 100 | 16 / 100 | forward reference, type mismatch |
-| exebench | 85 / 198 | 100 / 198 | `expected token` (`@PLT` identifiers) |
+| exebench | 158 / 190 | 164 / 190 | `expected token` (`@PLT` identifiers) |
 | human_eval | 38 / 146 | 26 / 146 | forward reference, `expected token` |
 
 **Three distinct IR error types:**
@@ -76,26 +76,40 @@ Two failure modes dominate:
 The three error categories (PLT identifiers, forward references, type mismatches)
 account for nearly all compile failures across both models.
 
-**O3 vs Oz:** The O3→O3 model outperforms O3→Oz on exebench (+7.5pp exe ratio) because
-the eval recompiles predictions with `clang -O3`, matching the target optimisation level.
-On synthesis and human_eval the O3→Oz model is better — O3 IR uses heavier vectorization
-which the model reproduces with more type errors, collapsing the compile rate.
+**3. ExeBench harness/input differences from the paper:** The paper evaluates Forklift
+on the first 512 ExeBench test functions using the stored `angha_clang_x86_O3`
+assembly and ExeBench IO tests. The ExeBench runner now uses those stored HF rows
+instead of recompiling PDec's C/deps locally. Before this fix, only 67/200 regenerated
+x86 inputs were byte-normalized matches for the stored Forklift assembly. The IO harness
+also needs the synthetic context (`synth_deps`) plus dummy functions when linking LLVM IR
+predictions; without `synth_deps`, even stored reference IR fails to link in our harness.
+
+**O3 vs Oz:** With stored ExeBench assembly input, O3→O3 and O3→Oz are close on
+ExeBench (68.5% vs 68.0% IO). On synthesis and human_eval the O3→Oz model is better —
+O3 IR uses heavier vectorization which the model reproduces with more type errors,
+collapsing the compile rate.
 
 ### Skipped functions
-
-Identical across both models (same input assembly, same 2048-token limit).
 
 **synthesis (12 skipped):**
 `fact`, `fact_fact`, `matadd`, `matmul_sca`, `matsub`, `mem_move`,
 `min_so_far_subtracted`, `multiply_min_diff`, `n_m_prod`,
 `sum_of_lists_multiplied_after_dividing_by_three`, `triangle_prod`, `vmul`
 
-**exebench (2 skipped):**
+**exebench, both stored-HF-input runs (10 skipped):**
 
-| Task     | Function         |
-|----------|------------------|
-| task_55  | `stb__sha1`      |
-| task_161 | `usdhi6_clk_set` |
+| Task      | Function                           |
+|-----------|------------------------------------|
+| task_18   | `CopyFullFullStructuralElement`    |
+| task_55   | `stb__sha1`                        |
+| task_88   | `mp_input_set_mouse_pos_artificial`|
+| task_121  | `mneRRA`                           |
+| task_147  | `saa7164_api_configure_port_vbi`   |
+| task_150  | `viqe_set_modes`                   |
+| task_161  | `usdhi6_clk_set`                   |
+| task_166  | `mlx4_cq_fill_pfns`                |
+| task_187  | `Display`                          |
+| task_194  | `c2c_add_stats`                    |
 
 **human_eval (18 skipped):**
 `task_10`, `task_19`, `task_27`, `task_32`, `task_37`, `task_44`, `task_50`,
@@ -111,7 +125,7 @@ For each benchmark:
 │
 ├─ 1. Load data.json
 │       synthesis  → compile ref.c + real_deps with clang -O3 → x86 asm
-│       exebench   → compile func_def + synth_deps with clang -O3 → x86 asm
+│       exebench   → reuse stored HF angha_clang_x86_O3 assembly
 │       human_eval → compile func_dep + func with clang -O3 → x86 asm
 │
 ├─ 2. Tokenise via InferenceDataset (forklift.utils)
