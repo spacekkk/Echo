@@ -151,6 +151,7 @@ need_header = True
 
 def _run_all_io_pairs(row, pred, is_forklift):
     io_pairs = row.get('synth_io_pairs') or {}
+    synth_deps = row.get('synth_deps') or ''
     dummy_funcs = io_pairs.get('dummy_funcs') or []
     inputs = io_pairs.get('input') or []
     outputs = io_pairs.get('output') or []
@@ -163,7 +164,7 @@ def _run_all_io_pairs(row, pred, is_forklift):
             if dummy_funcs_src not in wrappers:
                 if is_forklift:
                     wrappers[dummy_funcs_src] = Wrapper(
-                        c_deps=dummy_funcs_src,
+                        c_deps=synth_deps + "\n" + dummy_funcs_src,
                         func_c_signature=row['func_head_types'].replace('extern', ''),
                         func_assembly=pred,
                         cpp_wrapper=row['synth_exe_wrapper'],
