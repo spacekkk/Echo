@@ -157,28 +157,22 @@ def decompile_benchmark(bench_name, bench_dir, evaluator, direction,
             n_model_fail += 1
             continue
 
-        # 3. Pick first hypothesis that compiles; fall back to beam-1
-        import subprocess, tempfile
-        pred = hyps[0]
-        for hyp in hyps:
+        # 3. Save every returned hypothesis.  eval.py performs the paper-style
+        #    top-k selection using compilation and IO tests.
+        n_written = 0
+        for hyp_idx, hyp in enumerate(hyps):
             if not hyp.strip():
                 continue
-            with tempfile.NamedTemporaryFile(suffix='.ll', mode='w', delete=False) as tf:
-                tf.write(hyp)
-                tf_path = tf.name
-            r = subprocess.run(
-                ['clang', '-O3', '-c', tf_path, '-o', '/dev/null'],
-                capture_output=True, timeout=15,
-            )
-            os.unlink(tf_path)
-            if r.returncode == 0:
-                pred = hyp
-                break
+            suffix = '' if hyp_idx == 0 else f'.hyp{hyp_idx}'
+            ll_path = os.path.join(decompile_dir, f'{task_name}{suffix}.ll')
+            with open(ll_path, 'w') as f:
+                f.write(hyp)
+            n_written += 1
 
-        # 4. Save LLVM IR
-        ll_path = os.path.join(decompile_dir, f'{task_name}.ll')
-        with open(ll_path, 'w') as f:
-            f.write(pred)
+        if n_written == 0:
+            n_model_fail += 1
+            continue
+
         n_ok += 1
 
     total = len(items)

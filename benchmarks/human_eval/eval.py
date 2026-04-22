@@ -1,5 +1,6 @@
 import os
 import json
+import glob
 import tempfile
 import subprocess
 from multiprocessing import Pool, cpu_count
@@ -15,6 +16,15 @@ _CLANG = "clang"
 
 # Turn this on for llm4dec / slade
 need_header = True
+
+
+def _prediction_paths(decompile_dir, task_name, ext):
+    primary = os.path.join(decompile_dir, f"{task_name}.{ext}")
+    paths = []
+    if os.path.exists(primary):
+        paths.append(primary)
+    paths.extend(sorted(glob.glob(os.path.join(decompile_dir, f"{task_name}.hyp*.{ext}"))))
+    return paths
 
 # ---------------------------------------------------------------------------
 # Forklift helpers — Clang-based compilation for .ll predictions
@@ -65,14 +75,9 @@ def worker(item):
     is_forklift   = item.get("_is_forklift", False)
 
     bin_path  = f".binary/{task_name}.o"
-    pred_path = (f"{decompile_dir}/{task_name}.ll" if is_forklift
-                 else f"{decompile_dir}/{task_name}.c")
-
-    if not os.path.exists(pred_path):
+    pred_paths = _prediction_paths(decompile_dir, task_name, "ll" if is_forklift else "c")
+    if not pred_paths:
         return None
-
-    with open(pred_path, "r") as f:
-        pred = f.read()
 
     # --- assembly comparison ---
     if is_forklift:
@@ -80,65 +85,85 @@ def worker(item):
         func     = item.get("func", "")
         gt_src   = (func_dep.rstrip() + "\n" + func) if func_dep.strip() else func
         gt_asm   = _clang_asm_from_c(gt_src, cc.disassembler)
-        asm      = _clang_asm_from_ll(pred, cc.disassembler)
-        if gt_asm is None or asm is None:
+        if gt_asm is None:
             return None
     else:
         gt_asm = cc.disassembler.apply(bin_path)
-        if need_header:
-            pred = item["func_dep"] + "\n" + pred
-        asm = cc.apply(pred, config)
 
-    dist  = edit_dist(gt_asm, asm)
-    match = (dist == 0)
-    if match:
-        return (task_name, 0, True, True)
+    best_dist = None
+    best_match = False
+    best_valid = False
 
-    # --- IO functional test ---
-    valid    = False
     exe_path = f".eval/{task_name}"
 
-    if is_forklift:
-        # clang can compile .c (test harness) + .ll (prediction) together
-        test_c_path = f".eval/{task_name}_test.c"
-        with open(test_c_path, "w") as f:
-            f.write(test)
-        try:
-            subprocess.run(
-                [_CLANG, "-O0", test_c_path, pred_path, "-o", exe_path, "-lm"],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=30,
-            )
-            subprocess.run(
-                [exe_path], check=True,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
-            )
-            valid = True
-        except Exception:
-            valid = False
-    else:
-        test_c_path = f".eval/{task_name}.c"
-        with open(test_c_path, "w") as f:
-            f.write(pred + "\n" + test)
-        try:
-            subprocess.run(
-                [gcc, "-O0", test_c_path, "-o", exe_path, "-lm"],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            subprocess.run(
-                [exe_path], check=True,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
-            )
-            valid = True
-        except Exception:
-            valid = False
+    for hyp_idx, pred_path in enumerate(pred_paths):
+        with open(pred_path, "r") as f:
+            pred = f.read()
 
-    res = (task_name, dist, match, valid)
-    return res
+        if is_forklift:
+            asm = _clang_asm_from_ll(pred, cc.disassembler)
+            if asm is None:
+                continue
+        else:
+            pred_for_compile = item["func_dep"] + "\n" + pred if need_header else pred
+            asm = cc.apply(pred_for_compile, config)
+            if asm is None:
+                continue
+
+        dist = edit_dist(gt_asm, asm)
+        best_dist = dist if best_dist is None else min(best_dist, dist)
+        if dist == 0:
+            best_match = True
+            best_valid = True
+            break
+
+        # --- IO functional test ---
+        if is_forklift:
+            # clang can compile .c (test harness) + .ll (prediction) together
+            test_c_path = f".eval/{task_name}_test_{hyp_idx}.c"
+            hyp_exe_path = f"{exe_path}_{hyp_idx}"
+            with open(test_c_path, "w") as f:
+                f.write(test)
+            try:
+                subprocess.run(
+                    [_CLANG, "-O0", test_c_path, pred_path, "-o", hyp_exe_path, "-lm"],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                )
+                subprocess.run(
+                    [hyp_exe_path], check=True,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                )
+                best_valid = True
+                break
+            except Exception:
+                pass
+        else:
+            test_c_path = f".eval/{task_name}_{hyp_idx}.c"
+            hyp_exe_path = f"{exe_path}_{hyp_idx}"
+            with open(test_c_path, "w") as f:
+                f.write(pred_for_compile + "\n" + test)
+            try:
+                subprocess.run(
+                    [gcc, "-O0", test_c_path, "-o", hyp_exe_path, "-lm"],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                subprocess.run(
+                    [hyp_exe_path], check=True,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                )
+                best_valid = True
+                break
+            except Exception:
+                pass
+
+    if best_dist is None:
+        return None
+    return (task_name, best_dist, best_match, best_valid)
 
 
 if __name__ == "__main__":
