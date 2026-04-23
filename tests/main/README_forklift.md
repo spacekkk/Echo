@@ -33,7 +33,8 @@ Local model checkpoint · Device: CUDA · Outputs: `.decompile_forklift_clang_o3
 - **match ratio** — fraction of *all* tasks with exact assembly match against ground truth
 - **avg dist** — mean normalised edit distance over successfully compiled tasks only,
   using the minimum distance across the top-5 hypotheses for each task
-- All generation skips are token overflow (`model_fail`); `asm_fail = 0` across all benchmarks
+- All generation skips are model-side skips, usually token overflow (`asm_fail = 0`
+  across all benchmarks)
 - On exebench, almost all valid tasks are exact assembly matches. Non-matching compiled
   hypotheses are checked against all available ExeBench synthetic IO pairs after linking
   the LLVM object with both `synth_deps` and the per-test dummy functions.
@@ -65,24 +66,28 @@ The assembly output for successfully compiled predictions is syntactically corre
    making this harder to get right; explains why O3→O3 compiles far fewer synthesis
    predictions (11 vs 56 for O3→Oz).
 
-### Why are results low?
+### Remaining Gaps
 
-Two failure modes dominate:
+The ExeBench numbers are now in the same range as the paper, but still not identical.
+The remaining differences are mostly benchmark/evaluator details:
 
-**1. Model_fail (generation skipped):** Functions whose x86 assembly exceeds the BART
-2048-token input limit are silently dropped. 32 functions total (12 + 2 + 18).
+**1. Different ExeBench slice:** The paper reports x86 ExeBench on the first 512 test
+functions. This runner evaluates PDec's 200 ExeBench tasks, all of which are within that
+first-512 set, but it is still a smaller filtered subset.
 
-**2. Malformed IR (eval compilation failure):** See IR compile rate table above.
+**2. Model-side skips:** Functions whose tokenized input or expected target exceeds the
+BART limit are skipped by Forklift's evaluator. With stored HF ExeBench input, both
+ExeBench runs skip 10/200 tasks.
+
+**3. Malformed IR (eval compilation failure):** See IR compile rate table above.
 The three error categories (PLT identifiers, forward references, type mismatches)
 account for nearly all compile failures across both models.
 
-**3. ExeBench harness/input differences from the paper:** The paper evaluates Forklift
-on the first 512 ExeBench test functions using the stored `angha_clang_x86_O3`
-assembly and ExeBench IO tests. The ExeBench runner now uses those stored HF rows
-instead of recompiling PDec's C/deps locally. Before this fix, only 67/200 regenerated
-x86 inputs were byte-normalized matches for the stored Forklift assembly. The IO harness
-also needs the synthetic context (`synth_deps`) plus dummy functions when linking LLVM IR
-predictions; without `synth_deps`, even stored reference IR fails to link in our harness.
+**4. LLVM module-context linking:** ExeBench IO requires the synthetic context
+(`synth_deps`) plus per-test dummy functions when linking LLVM IR predictions. The
+Forklift IO path now includes both. A few stored reference IR functions still expose
+module-scope constants such as `switch.table.*` that can fail when only function-level IR
+is linked, so this harness can still undercount some non-exact hypotheses.
 
 **O3 vs Oz:** With stored ExeBench assembly input, O3→O3 and O3→Oz are close on
 ExeBench (68.5% vs 68.0% IO). On synthesis and human_eval the O3→Oz model is better —
@@ -128,10 +133,12 @@ For each benchmark:
 │       exebench   → reuse stored HF angha_clang_x86_O3 assembly
 │       human_eval → compile func_dep + func with clang -O3 → x86 asm
 │
-├─ 2. Tokenise via InferenceDataset (forklift.utils)
+├─ 2. Tokenise via Forklift's evaluator/data processor
 │       Model 1 direction: clang_opt3_ir_optz-ir_optz  (O3 asm → IR Oz)
 │       Model 2 direction: clang_opt3_ir_opt3-ir_opt3  (O3 asm → IR O3)
 │       Skip if token count > 2048 (BART hard limit)
+│       ExeBench HF rows rename angha_* asm keys to real_* because Evaluator
+│       defaults to asm_key="real"
 │
 ├─ 3. BART inference
 │       BartForConditionalGeneration.generate(max_new_tokens=2048)
@@ -166,6 +173,7 @@ conda create -n forklift python=3.9
 conda activate forklift
 pip install torch==2.1.0 --extra-index-url https://download.pytorch.org/whl/cu118
 pip install "numpy<2" "transformers==4.35.2" tokenizers huggingface_hub tqdm
+pip install "datasets==2.15.0" zstandard
 pip install lm_dataformat
 pip install -e ../forklift
 ```
@@ -187,7 +195,7 @@ conda run -n forklift python3 tests/main/decompile_forklift.py \
 conda run -n forklift python3 tests/main/decompile_forklift.py \
     --benchmarks synthesis exebench human_eval \
     --compiler clang_o3 \
-    --model-path forklift/models/export-clang_opt3_ir_opt3-ir_opt3_new_new_train-2023-12-01-1039-6cc4-6d5a-checkpoint_best \
+    --model-path ../forklift/models/export-clang_opt3_ir_opt3-ir_opt3_new_new_train-2023-12-01-1039-6cc4-6d5a-checkpoint_best \
     --device cuda
 ```
 

@@ -1,6 +1,7 @@
 import os
 import json
 import glob
+import shutil
 import tempfile
 import subprocess
 from multiprocessing import Pool, cpu_count
@@ -11,7 +12,8 @@ from pdec.configs import Config
 from pdec.utils import edit_dist
 
 config = Config(compiler="gcc-12", flags=["-O3"])
-gcc    = "../../scripts/cc/gcc/12/bin/gcc"
+_GCC_REPO = "../../scripts/cc/gcc/12/bin/gcc"
+gcc    = _GCC_REPO if os.path.exists(_GCC_REPO) else (shutil.which("gcc-12") or "gcc")
 _CLANG = "clang"
 
 # Turn this on for llm4dec / slade
