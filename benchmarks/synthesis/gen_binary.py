@@ -1,9 +1,12 @@
 import os
 import json
-import subprocess
-import tempfile
+from tqdm import tqdm
 
-gcc = "../../scripts/cc/gcc/12/bin/gcc"
+from pdec.compiler import Compiler
+from pdec.configs import Config
+from pdec.utils import format_c_code
+from pdec.normalize import normalize_c_code
+
 if __name__ == "__main__":
     with open("data.json", "r") as f:
         data = json.load(f)
@@ -11,9 +14,20 @@ if __name__ == "__main__":
     os.makedirs(".binary", exist_ok=True)
     os.makedirs(".c", exist_ok=True)
 
-    for fname in data.keys():
+    compiler = Compiler()
+    config = Config(compiler="gcc-12", flags=["-O3"])
+
+    for fname in tqdm(data.keys()):
         c = data[fname]["ref.c"]
         c_path = f".c/{fname}.c"
+        o_path = f".binary/{fname}.o"
+
+        code = format_c_code(c)
+        code = normalize_c_code(code)
+
         with open(c_path, "w") as f:
-            f.write(c)
-        subprocess.run([gcc, "-O3", "-c", c_path, "-o", f".binary/{fname}.o"], check=True)
+            f.write(code)
+
+        asm = compiler.apply(code, config, out_path=o_path)
+        if asm is None:
+            raise RuntimeError(f"failed to build binary for {fname}")

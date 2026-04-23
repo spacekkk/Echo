@@ -77,7 +77,7 @@ def gen_prompt(diff: str, pred: str):
     """
     return prompt
 
-def repair(tups, rounds = 1,
+def repair(tups, rounds = 10,
           client_type = "azure", model = "gpt-4o",
           n_parallel = 32, timeout =120):
     for r in tqdm(range(rounds)): 
@@ -92,7 +92,6 @@ def repair(tups, rounds = 1,
             else:
                 prompt = None
             args.append((prompt, client_type, model))
-        n_parallel = 1
         if n_parallel == 1:
             codes = []
             for arg in args:
@@ -108,14 +107,16 @@ def repair(tups, rounds = 1,
         # Update
         new_tups, res = [], []
         for idx, pred in enumerate(codes):
-            pred_asm, dist = compile_res[idx]
+            sample = compile_res[idx]
+            pred_asm, dist = sample.asm, sample.dist
             name, gt_asm, old_asm, old, old_dist, config = tups[idx]
             if dist >= old_dist:
                 dist = old_dist
                 pred = old
                 pred_asm = old_asm
+            else:
+                print([name, dist, dist - old_dist])
             new_tups.append([name, gt_asm, pred_asm, pred, dist, config])
             res.append((name, pred, pred_asm, dist))
-            print([name, dist, dist - old_dist])
         tups = new_tups
     return res 
