@@ -17,6 +17,7 @@ Binaries are in '.binary/' per gen_binary.py convention.
 
 import os
 import re
+import glob
 import json
 import ctypes
 import math
@@ -38,6 +39,13 @@ _GCC = "gcc"
 _CLANG = "clang"
 
 
+def _prediction_paths(decompile_dir, fname, ext):
+    primary = os.path.join(decompile_dir, f"{fname}.{ext}")
+    paths = []
+    if os.path.exists(primary):
+        paths.append(primary)
+    paths.extend(sorted(glob.glob(os.path.join(decompile_dir, f"{fname}.hyp*.{ext}"))))
+    return paths
 # ---------------------------------------------------------------------------
 # Forklift helpers — Clang-based compilation for .ll predictions
 # ---------------------------------------------------------------------------
@@ -388,13 +396,8 @@ def _eval_one(args):
 
     cc = Compiler()
     bin_path = f".binary/{fname}.o"
-    pred_path = (
-        f"{decompile_dir}/{fname}.ll"
-        if is_forklift else
-        f"{decompile_dir}/{fname}.c"
-    )
-
-    if not os.path.exists(pred_path):
+    pred_paths = _prediction_paths(decompile_dir, fname, "ll" if is_forklift else "c")
+    if not pred_paths:
         return {
             "fname": fname,
             "status": "missing",
@@ -405,46 +408,22 @@ def _eval_one(args):
         }
 
     try:
-        with open(pred_path) as f:
-            pred = f.read()
-    except Exception as e:
-        return {
-            "fname": fname,
-            "status": "read_error",
-            "dist": None,
-            "match": False,
-            "valid": False,
-            "msg": f"read pred failed: {e}",
-        }
-
-    try:
         if is_forklift:
             real_deps = entry.get("real_deps") or ""
             ref_c = entry.get("ref.c", "")
             gt_src = (real_deps.rstrip() + "\n" + ref_c) if real_deps.strip() else ref_c
             gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
-            asm = _clang_asm_from_ll(pred, cc.disassembler)
-            if gt_asm is None or asm is None:
+            if gt_asm is None:
                 return {
                     "fname": fname,
                     "status": "compile_error",
                     "dist": None,
                     "match": False,
                     "valid": False,
-                    "msg": "clang compile failed",
+                    "msg": "ground truth clang compile failed",
                 }
         else:
             gt_asm = cc.disassembler.apply(bin_path)
-            asm = cc.apply(pred, config)
-            if asm is None:
-                return {
-                    "fname": fname,
-                    "status": "compile_error",
-                    "dist": None,
-                    "match": False,
-                    "valid": False,
-                    "msg": "prediction compile failed",
-                }
     except Exception as e:
         return {
             "fname": fname,
@@ -455,48 +434,86 @@ def _eval_one(args):
             "msg": str(e),
         }
 
-    try:
-        dist = edit_dist(gt_asm, asm)
-    except Exception as e:
+    best_dist = None
+    best_valid = False
+    best_match = False
+
+    for pred_path in pred_paths:
+        try:
+            with open(pred_path) as f:
+                pred = f.read()
+        except Exception as e:
+            return {
+                "fname": fname,
+                "status": "read_error",
+                "dist": None,
+                "match": False,
+                "valid": False,
+                "msg": f"read pred failed: {e}",
+            }
+
+        try:
+            if is_forklift:
+                asm = _clang_asm_from_ll(pred, cc.disassembler)
+            else:
+                asm = cc.apply(pred, config)
+        except Exception:
+            asm = None
+
+        if asm is None:
+            continue
+
+        try:
+            dist = edit_dist(gt_asm, asm)
+        except Exception as e:
+            return {
+                "fname": fname,
+                "status": "dist_error",
+                "dist": None,
+                "match": False,
+                "valid": False,
+                "msg": str(e),
+            }
+
+        best_dist = dist if best_dist is None else min(best_dist, dist)
+
+        if dist == 0:
+            best_match = True
+            best_valid = True
+            break
+
+        if "real_io_pairs" in entry and "ref.c" in entry:
+            try:
+                valid = _run_io_test_safe(
+                    pred_src=pred,
+                    ref_src=entry["ref.c"],
+                    fun_head_types=entry["fun_head_types"],
+                    real_deps=entry.get("real_deps", ""),
+                    io_pairs=entry["real_io_pairs"],
+                    pred_is_ll=is_forklift,
+                )
+            except Exception:
+                valid = False
+            if valid:
+                best_valid = True
+                break
+
+    if best_dist is None:
         return {
             "fname": fname,
-            "status": "dist_error",
+            "status": "compile_error",
             "dist": None,
             "match": False,
             "valid": False,
-            "msg": str(e),
+            "msg": "prediction compile failed",
         }
-
-    if dist == 0:
-        return {
-            "fname": fname,
-            "status": "ok",
-            "dist": dist,
-            "match": True,
-            "valid": True,
-            "msg": "",
-        }
-
-    valid = False
-    if "real_io_pairs" in entry and "ref.c" in entry:
-        try:
-            valid = _run_io_test_safe(
-                pred_src=pred,
-                ref_src=entry["ref.c"],
-                fun_head_types=entry["fun_head_types"],
-                real_deps=entry.get("real_deps", ""),
-                io_pairs=entry["real_io_pairs"],
-                pred_is_ll=is_forklift,
-            )
-        except Exception:
-            valid = False
 
     return {
         "fname": fname,
         "status": "ok",
-        "dist": dist,
-        "match": False,
-        "valid": valid,
+        "dist": best_dist,
+        "match": best_match,
+        "valid": best_valid,
         "msg": "",
     }
 

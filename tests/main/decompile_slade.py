@@ -7,8 +7,9 @@ For each benchmark function:
        - exebench: reuse stored angha_gcc_x86_O3 assembly from data.json
          (falls back to compiling synth_deps+func_def if not present)
   2. Tokenise as  <c> <mask:0> </c> <intel> <opt3> {asm} </opt> </intel>
-  3. Run BartForConditionalGeneration.generate  (beam=5, nbest=1)
+  3. Run BartForConditionalGeneration.generate  (beam=5, nbest=5)
   4. Detokenise and save to  {bench_dir}/.decompile/{task_name}.c
+     plus {task_name}.hypN.c alternates
 
 After each benchmark, run its eval.py and print the metrics.
 
@@ -31,6 +32,7 @@ import json
 import shutil
 import subprocess
 import argparse
+from typing import List
 from tqdm import tqdm
 
 import torch
@@ -215,23 +217,23 @@ class SladeModel:
         detok = re.sub(r'# (/\w+)*', '', detok)
         return detok
 
-    def predict(self, asm_text: str, num_beams: int = 5) -> str:
-        """Return the top-1 predicted C string for *asm_text*."""
+    def predict(self, asm_text: str, num_beams: int = 5) -> List[str]:
+        """Return up to *num_beams* predicted C strings for *asm_text*."""
         token_ids = self._tokenize(asm_text)
         if len(token_ids) > self.max_pos:
-            return ''
+            return []
         batch = torch.tensor(token_ids).unsqueeze(0).to(self.device)
         with torch.no_grad():
             output = self.model.generate(
                 batch,
                 max_new_tokens=512,
                 num_beams=num_beams,
-                num_return_sequences=1,
+                num_return_sequences=num_beams,
                 early_stopping=True,
                 length_penalty=1.0,
                 min_length=1,
             )
-        return self._detokenize(output[0].cpu().tolist())
+        return [self._detokenize(row.cpu().tolist()) for row in output]
 
 
 # ---------------------------------------------------------------------------
@@ -330,18 +332,20 @@ def decompile_benchmark(
                 continue
 
         # 2. Predict
-        pred = model.predict(asm, num_beams=num_beams)
-        if not pred.strip():
+        preds = [p for p in model.predict(asm, num_beams=num_beams) if p.strip()]
+        if not preds:
             n_model_fail += 1
             continue
 
         # 3. PsycheC type inference — infer missing typedef declarations
-        pred = _try_infer_types(pred)
+        preds = [_try_infer_types(pred) for pred in preds]
 
         # 4. Save
-        fpath = os.path.join(decompile_dir, f'{task_name}.c')
-        with open(fpath, 'w') as f:
-            f.write(pred)
+        for idx, pred in enumerate(preds):
+            suffix = '' if idx == 0 else f'.hyp{idx}'
+            fpath = os.path.join(decompile_dir, f'{task_name}{suffix}.c')
+            with open(fpath, 'w') as f:
+                f.write(pred)
         n_ok += 1
 
     total = len(items)

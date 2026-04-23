@@ -7,18 +7,36 @@ benchmarks and reports metrics.
 
 ## Results
 
-Compiler: gcc-12 -O3 · Device: CUDA · Beam width: 5 · PsycheC: enabled
+Compiler: gcc-12 -O3 · Device: CUDA (RTX A6000) · Beam width: 5 ·
+Return sequences: 5 · PsycheC: enabled
 
-| Benchmark  | Total | Generated | Skipped | exe ratio | match ratio | avg dist |
-|------------|------:|----------:|--------:|----------:|------------:|---------:|
-| synthesis  |   112 |        89 |      23 |     38.4% |       30.4% |    0.276 |
-| exebench   |   200 |       186 |      14 |     53.0% |       51.5% |    0.174 |
-| human_eval |   164 |        98 |      66 |     10.4% |        0.0% |    0.497 |
+| Benchmark  | Total | Generated | Hypotheses | Eval compiled | Model skips | exe ratio | match ratio | avg dist |
+|------------|------:|----------:|-----------:|--------------:|------------:|----------:|------------:|---------:|
+| synthesis  |   112 |        89 |        445 |            87 |          23 |     42.9% |       34.8% |    0.147 |
+| exebench   |   200 |       186 |        930 |           176 |          14 |     58.5% |       57.5% |    0.071 |
+| human_eval |   164 |        98 |        490 |            54 |          66 |      8.5% |        5.5% |    0.317 |
 
 - **exe ratio** — fraction of *all* tasks passing the IO functional test (skips count as failures)
 - **match ratio** — fraction of *all* tasks with exact assembly match against ground truth
 - **avg dist** — mean normalised edit distance over evaluated (non-skipped) tasks only
-- All skips are token overflow (`model_fail`); `asm_fail = 0` across all benchmarks
+- **Generated** counts benchmark functions with at least one non-empty SLaDe hypothesis
+- **Hypotheses** counts saved top-5 files (`.c` plus `.hyp1.c` ... `.hyp4.c`)
+- **Eval compiled** counts functions where at least one hypothesis compiled far enough for the eval script to score it
+- All model skips are token overflow (`model_fail`); `asm_fail = 0` across all benchmarks
+
+### Paper/artifact alignment
+
+This runner now matches the key SLaDe artifact choices for x86 O3:
+
+- BART decoding uses beam width 5 and saves all 5 returned hypotheses.
+- Eval scripts try all saved hypotheses and accept the first exact assembly match or IO-correct hypothesis.
+- ExeBench Slade IO uses the first 10 synthetic IO tests, matching the artifact's `n_tests = 10`.
+- ExeBench Slade predictions are compiled with the original `synth_deps` context, as in the artifact.
+
+The ExeBench number is now directionally consistent with the paper's x86 O3
+result. It is not a direct paper reproduction because this repo evaluates the
+local 200-function PDec ExeBench subset, while the paper/artifact reports over
+4,000 ExeBench functions.
 
 ### Skipped functions
 
@@ -79,14 +97,16 @@ For each benchmark:
 │       Skip if token count > 1024 (BART hard limit)
 │
 ├─ 3. BART inference
-│       BartForConditionalGeneration.generate(beam=5, max_new_tokens=512)
+│       BartForConditionalGeneration.generate(beam=5, num_return_sequences=5,
+│                                             max_new_tokens=512)
 │       Detokenise: <eol>→\n, <tab>→\t, strip special tokens
 │
 ├─ 4. PsycheC type inference
 │       Infers missing typedef/macro declarations for undefined types
-│       Prepends them to the prediction; falls back silently on failure
+│       Prepends them to each hypothesis; falls back silently on failure
 │
 └─ 5. Save to benchmarks/<name>/.decompile_slade/<task_name>.c
+       and .hyp1.c ... .hyp4.c
        Run eval.py --model slade
 ```
 
