@@ -16,25 +16,49 @@ from pdec.synth.synthesizer import Synthesizer
 
 
 def _worker(args):
-    bench_name, name, records = args
-    if not records:
+    bench_name, name, item = args
+    if not item:
         return None
 
-    best_code = records[0]
+    preds = item.get("preds", [])
+    dists = item.get("dists", [])
+    gt_asm = item.get("gt_asm", None)
+
+    if gt_asm is None:
+        return None
+
+    if len(preds) == 0 or len(preds) != len(dists):
+        return None
+
+    pred_infos = list(zip(preds, dists))
+    pred_infos.sort(key=lambda x: x[1])
+
+    sorted_preds = [x[0] for x in pred_infos]
+    sorted_dists = [x[1] for x in pred_infos]
+
+    best_code = sorted_preds[0]
 
     compiler = Compiler()
-    disasm = compiler.disassembler
     config = Config(compiler="gcc-12", flags=["-O3"])
 
     try:
-        path = f"../../benchmarks/{bench_name}/.binary/"
-        gt_asm = disasm.apply(path + name + ".o")
         best_pred_asm = compiler.apply(best_code, config)
         if best_pred_asm is None:
             return None
-        return [name, gt_asm, records, best_code, best_pred_asm]
     except Exception:
         return None
+
+    best_dist = 0 if best_pred_asm == gt_asm else edit_dist(gt_asm, best_pred_asm)
+
+    return [
+        name,
+        gt_asm,
+        sorted_preds,
+        sorted_dists,
+        best_code,
+        best_pred_asm,
+        best_dist,
+    ]
 
 
 def preprocess(bench_name, fpath, nproc=None, chunksize=4):
@@ -44,7 +68,7 @@ def preprocess(bench_name, fpath, nproc=None, chunksize=4):
     with open(fpath, "r") as f:
         datas = json.load(f)
 
-    tasks = [(bench_name, name, records) for name, records in datas.items()]
+    tasks = [(bench_name, name, item) for name, item in datas.items()]
 
     if nproc is None:
         nproc = min(max(1, cpu_count() - 1), 8)
@@ -175,29 +199,48 @@ def parallel_search_seed_groups(seed_groups, records_map, pass_steps=None, jobs=
 
 def build_synth_json(original_datas, results):
     """
-    Build a new JSON object with the same format as the input JSON.
-
-    For each task:
-    - Put the synthesized best prediction at index 0 if available.
-    - Keep the original records after it.
-    - Remove duplicate code strings while preserving order.
+    Build a new JSON object without recompiling all preds.
     """
     new_datas = {}
 
-    for name, records in original_datas.items():
-        if name in results and results[name]["best_pred"] is not None:
-            merged_records = [results[name]["best_pred"]] + list(records)
-        else:
-            merged_records = list(records)
+    for name, item in original_datas.items():
+        gt_asm = item.get("gt_asm")
+        preds = item.get("preds", [])
+        dists = item.get("dists", [])
 
-        dedup_records = []
+        if len(preds) != len(dists):
+            preds, dists = [], []
+
+        pred_infos = list(zip(preds, dists))
+        pred_infos.sort(key=lambda x: x[1])
+
+        sorted_preds = [x[0] for x in pred_infos]
+        sorted_dists = [x[1] for x in pred_infos]
+
+        merged_preds = []
+        merged_dists = []
         seen = set()
-        for code in merged_records:
-            if code not in seen:
-                dedup_records.append(code)
-                seen.add(code)
 
-        new_datas[name] = dedup_records
+        if name in results and results[name]["best_pred"] is not None:
+            best_pred = results[name]["best_pred"]
+            best_dist = results[name]["best_dist"]
+            if best_pred not in seen:
+                merged_preds.append(best_pred)
+                merged_dists.append(best_dist)
+                seen.add(best_pred)
+
+        for pred, dist in zip(sorted_preds, sorted_dists):
+            if pred in seen:
+                continue
+            merged_preds.append(pred)
+            merged_dists.append(dist)
+            seen.add(pred)
+
+        new_datas[name] = {
+            "gt_asm": gt_asm,
+            "preds": merged_preds,
+            "dists": merged_dists,
+        }
 
     return new_datas
 
@@ -214,9 +257,14 @@ if __name__ == "__main__":
     parser.add_argument("--const_steps", type=int, default=200)
     parser.add_argument("--shuffle_steps", type=int, default=100)
     parser.add_argument("--timeout", type=int, default=300, help="Per-seed timeout in seconds")
+    parser.add_argument("--fpath", type=str, default=None)
     args = parser.parse_args()
 
-    fpath = f"records/{args.bench_name}_pdec-norm-rep_10.json"
+    if args.fpath is None:
+        fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_15_repair.json"
+    else:
+        fpath = args.fpath
+
     datas, original_datas = preprocess(
         args.bench_name,
         fpath,
@@ -235,8 +283,8 @@ if __name__ == "__main__":
     records_map = {}
     ori_info = {}
 
-    for name, gt_asm, records, best_pred, best_pred_asm in datas:
-        ori_dist = 0 if gt_asm == best_pred_asm else edit_dist(gt_asm, best_pred_asm)
+    for name, gt_asm, records, record_dists, best_pred, best_pred_asm, best_dist in datas:
+        ori_dist = best_dist
         if ori_dist == 0:
             continue
 
@@ -295,7 +343,6 @@ if __name__ == "__main__":
 
     print(f"Saved synthesized results to: {synth_fpath}")
 
-    # update .decompile
     bench_dir = f"../../benchmarks/{args.bench_name}"
     decompile_path = os.path.join(bench_dir, ".decompile")
 
@@ -303,14 +350,15 @@ if __name__ == "__main__":
         shutil.rmtree(decompile_path)
     os.makedirs(decompile_path, exist_ok=True)
 
-    for task_name, preds in synth_datas.items():
+    for task_name, item in synth_datas.items():
+        preds = item.get("preds", [])
         if not preds:
             continue
         pred = preds[0]
         if pred is None:
             continue
-        fpath = os.path.join(decompile_path, f"{task_name}.c")
-        with open(fpath, "w") as f:
+        out_path = os.path.join(decompile_path, f"{task_name}.c")
+        with open(out_path, "w") as f:
             f.write(pred)
 
     print(f"Updated decompiled outputs in: {decompile_path}")

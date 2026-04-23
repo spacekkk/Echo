@@ -8,7 +8,7 @@ cd -
 
 - Then run dump_synth.py to dump the codes to repair. The edit distance is marked on the directory names. Versions are ranked based on the edit-distance. So verion_0 is the best prediction.
 ```bash
-python dump_synth.py -b exebench -m pdec-1.3b
+python dump_synth.py -b exebench
 ```
 - Comparing the effects of editing.
 ```bash

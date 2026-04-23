@@ -89,6 +89,18 @@ class PDecModel:
 
         return prompt
 
+    def gen_repair_prompt(self, pred: str, diff:str = None):
+        prefix = "# Refine the following code based on assembly difference:\n"
+        inp = prefix + pred
+        inp += "\n# Assembly difference: \n" + diff
+
+        messages = [
+            {"role": "user", "content": inp},
+        ]
+        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
+                                                   add_generation_prompt=True)
+        return prompt
+
 
     def predict(self, prompts: list, temperature: float = 0.8):
         assert isinstance(prompts, list) and len(prompts) > 0
