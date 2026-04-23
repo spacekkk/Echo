@@ -155,6 +155,11 @@ def _run_all_io_pairs(row, pred, is_forklift):
     dummy_funcs = io_pairs.get('dummy_funcs') or []
     inputs = io_pairs.get('input') or []
     outputs = io_pairs.get('output') or []
+    io_limit = row.get('_io_limit')
+    if io_limit is not None:
+        dummy_funcs = dummy_funcs[:io_limit]
+        inputs = inputs[:io_limit]
+        outputs = outputs[:io_limit]
     if not dummy_funcs or not inputs or not outputs:
         return False
 
@@ -171,8 +176,11 @@ def _run_all_io_pairs(row, pred, is_forklift):
                         assembler_backend=_ClangLLAssembler(),
                     )
                 else:
+                    pred_deps = pred
+                    if row.get('_include_synth_deps_for_c', False):
+                        pred_deps = synth_deps + "\n" + pred_deps
                     wrappers[dummy_funcs_src] = Wrapper(
-                        c_deps=pred + "\n" + dummy_funcs_src,
+                        c_deps=pred_deps + "\n" + dummy_funcs_src,
                         func_c_signature=row['func_head_types'].replace('extern', ''),
                         func_assembly=None,
                         cpp_wrapper=row['synth_exe_wrapper'],
@@ -195,6 +203,7 @@ def worker(row):
     task_name     = row["task_name"]
     decompile_dir = row.get("_decompile_dir", ".decompile")
     is_forklift   = row.get("_is_forklift", False)
+    needs_header  = row.get("_needs_header", need_header)
 
     try:
         bin_path  = f".binary/{task_name}.o"
@@ -225,7 +234,7 @@ def worker(row):
                 if asm is None:
                     continue
             else:
-                if need_header:
+                if needs_header:
                     header = infer_header(pred_path)
                     pred = header + "\n" + pred
                 asm = cc.apply(pred, config)
@@ -271,9 +280,13 @@ if __name__ == "__main__":
         data = data
 
     is_forklift = args.model.startswith('forklift')
+    is_slade = args.model == 'slade'
     for row in data:
         row["_decompile_dir"] = decompile_dir
         row["_is_forklift"]   = is_forklift
+        row["_needs_header"]  = need_header and not is_slade
+        row["_include_synth_deps_for_c"] = is_slade
+        row["_io_limit"] = 10 if is_slade else None
 
     with Pool(cpu_count()) as p:
         results = list(p.map(worker, data))
