@@ -17,7 +17,7 @@ from pdec.configs import Config
 from pdec.compiler import *
 from pdec.decompiler import Decompiler
 from pdec.prior.ghidra_prior import gen_ghidra_priors
-from pdec.repair import call_llm
+from pdec.llm_query import call_llm
 
 
 disasm = DisAssembler()
