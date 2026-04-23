@@ -91,7 +91,7 @@ def gen_priors_(bin_list, n_proc: int = 1, timeout: int = 60):
     return [x[-1] for x in flat_results]
 
 # Extract prcessEntry funcs, since we only have one function per binary
-def gen_ghidra_priors(bins :list, fnames = None,
+def gen_ghidra_priors(bins :list, fnames = ["func0"],
                       n_proc: int = 1, timeout: int = 60):
     if fnames != None:
         assert len(fnames) == len(bins)

@@ -19,77 +19,82 @@ from pdec.decompiler import Decompiler
 from pdec.repair import call_llm
 
 servers = {
-    "llm4dec-1.3b-v2": "http://10.200.80.11:8000",
+    "llm4dec-1.3b-v2": "http://10.200.80.13:8000",
+    "llm4dec-1.3b-v1.5": "http://10.200.80.17:8000",
+    "llm4dec-6.7b-v2": "http://10.200.80.13:8000",
+    "llm4dec-6.7b-v1.5": "http://10.200.80.17:8000",
 }
 
-def llm4dec_disam(bin_path):
+def llm4dec_disam(bin_path, func_name="func0"):
     output_file = ".tmp"
     cmd = f'objdump -d {bin_path} > {output_file}.s'
     subprocess.run(cmd, shell=True, check=True)
-    with open(output_file + ".s") as f:
+    input_asm = ''
+    with open(output_file + '.s') as f:  # asm file
         asm = f.read()
-        line = [x for x in asm.split("\n") if ">:" in x][0]
-        m = re.search(r'<([^>]+)>:', line)
-        func_name = m.group(1)
-        tag = f"<{func_name}>:"
+        tag = '<' + func_name + '>:'
         if tag not in asm:
             raise ValueError(f"Function {func_name} not found")
-        asm = tag + asm.split(tag)[-1].split("\n\n")[0]
-    asm_clean = ""
-    for line in asm.split("\n"):
-        if len(line.split("\t")) < 3 and "00" in line:
-            continue
-        idx = min(len(line.split("\t")) - 1, 2)
-        line = "\t".join(line.split("\t")[idx:])
-        line = line.split("#")[0].strip()
-        asm_clean += line + "\n"
-    return asm_clean
+        asm = tag + asm.split(tag, 1)[1].split('\n\n', 1)[0]
+        asm_clean = ""
+        asm_sp = asm.split("\n")
+        for tmp in asm_sp:
+            if len(tmp.split("\t")) < 3 and '00' in tmp:
+                continue
+            idx = min(len(tmp.split("\t")) - 1, 2)
+            tmp_asm = "\t".join(tmp.split("\t")[idx:])   # remove the binary code
+            tmp_asm = tmp_asm.split("#")[0].strip()      # remove the comments
+            if tmp_asm:
+                asm_clean += tmp_asm + "\n"
+        input_asm = asm_clean
+    return input_asm
 
-def gen_prompts(name, bin_paths):
-    print("Generating Prompts ...")
-    before = "# This is the assembly code:\n"
-    after = "\n# What is the source code?\n"
-    if "v1.5" in name:
-        asms = [llm4dec_disam(p) for p in tqdm(bin_paths)]
-        prompts = [before + a.strip() + after for a in asms]
-    elif "v2" in name:
-        priors = []
-        for path in bin_paths:
-            prior_path = path.replace(".binary", ".prior").replace(".o", ".c")
-            with open(prior_path, "r") as f:
-                priors.append(f.read())
-        prompts = [before + p.strip() + after for p in priors]
-    else:
-        assert 0
-    return prompts
+def get_asm_and_prior(bin_paths):
+    return asms, priors
 
 
-def dec(bench_dir, name, repeat):
-    assert repeat == 1
+def dec(bench_dir, name, repeat, rounds):
     bin_dir = os.path.join(bench_dir, ".binary")
+  # bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o") and x in ["task_85.o"]]
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
     task_names = [x.replace(".o", "") for x in bin_fnames]
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
     bench_name = bench_dir.split("/")[-1]
 
     # Generate prompts
-    bin_fnames = bin_fnames
-    prompts = gen_prompts(name, bin_paths)
+    # When repeat > 1, we assume the configuration is known
+
+    before = "# This is the assembly code:\n"
+    after = "\n# What is the source code?\n"
+    if "v1.5" in name:
+        asms = [llm4dec_disam(p) for p in tqdm(bin_paths)]
+        priors = [None] * len(asms)
+        prompts = [before + a.strip() + after for a in asms] * repeat
+    else:
+        priors = []
+        for path in bin_paths:
+            prior_path = path.replace(".binary", ".prior").replace(".o", ".c")
+            with open(prior_path, "r") as f:
+                priors.append(f.read())
+        prompts = [before + a.strip() + after for a in priors] * repeat
+    names = task_names * repeat
+
+    disasm = DisAssembler()
+    pdec_asms = [disasm.apply(x) for x in tqdm(bin_paths)]
 
     # Call Model
     print("Querying model ...")
+    config = Config(compiler = "gcc-12", flags = ["-O3"])
     server = servers[name]
-    model = PDecModel(server, name, 8)
-    results = model.predict(prompts, temperature = 0)
-
-    res = {}
-    for idx, out in enumerate(results):
-        task = bin_fnames[idx].replace(".o", "")
-        res[task] = [out]
+    decompiler = Decompiler(server = server, model_name = name, n_gpus = 8)
+    decompiler.set_tasks(task_names, pdec_asms, priors)
+    decompiler.apply_with_config(names, prompts, config, rounds)
+    res = decompiler.get_sorted_preds()
+   #print(res[task_names[0]][0])
 
     # Save results
     os.makedirs("records", exist_ok=True)
-    out_file = f"records/.{bench_name}_{name}_{repeat}.json"
+    out_file = f"records/.{bench_name}_{name}_{repeat}_{rounds}.json"
     with open(out_file, "w") as f:
         json.dump(res, f, indent=2)
     print(f"Saved to {out_file}")
@@ -114,11 +119,13 @@ def dec(bench_dir, name, repeat):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", "--name", type=str, default = "llm4dec-1.3b-v2")
-   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
-  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
+    parser.add_argument("-n", "--name", type=str, default = "llm4dec-6.7b-v2")
+  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
+    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
+  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
+    parser.add_argument("-rt", "--repeat", type=int, default=1)
+    parser.add_argument("-rd", "--round", type=int, default=1)
     args = parser.parse_args()
     print(args)
 
-    dec(args.bench, args.name, 1)
+    dec(args.bench, args.name, args.repeat, args.round)

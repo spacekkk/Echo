@@ -1,88 +1,171 @@
 import os
-import logging
-logging.disable(logging.INFO)
-import warnings
-warnings.simplefilter(action='ignore', category=FutureWarning)
-import json
-import time
-import argparse
-import subprocess
-from tqdm import tqdm
 import shutil
+import logging
+import warnings
+import argparse
+from tqdm import tqdm
+from concurrent.futures import ProcessPoolExecutor
+
+logging.disable(logging.INFO)
+warnings.simplefilter(action="ignore", category=FutureWarning)
 
 from pdec.disassembler import DisAssembler
-from pdec.utils import *
-from pdec.model import PDecModel
-from pdec.configs import Config
-from pdec.compiler import *
 from pdec.decompiler import Decompiler
-from pdec.prior.ghidra_prior import gen_ghidra_priors
-from pdec.repair import call_llm
+from pdec.configs import Config
 
 
-disasm = DisAssembler()
-servers = {
-  # "pdec-1.3b": "http://10.200.80.11:8000",
-    "pdec-1.3b": "http://localhost:8000",
-}
+# Decompile
+ND_SERVER = "http://10.200.198.55:8000"
+ND_MODEL_NAME = "pdec-nd"
 
-def dec(bench_dir, name, repeat):
+# Repair
+NR_SERVER = "http://10.200.80.14:8000"
+NR_MODEL_NAME = "pdec-nr"
+
+
+def _disasm_one(bin_path: str):
+    disasm = DisAssembler()
+    try:
+        asm = disasm.apply(bin_path)
+        return bin_path, asm, None
+    except Exception as e:
+        return bin_path, None, repr(e)
+
+
+def parallel_disassemble(bin_paths, num_workers=None, chunksize=1):
+    results = {}
+    errors = {}
+
+    with ProcessPoolExecutor(max_workers=num_workers) as ex:
+        for bin_path, asm, err in tqdm(
+            ex.map(_disasm_one, bin_paths, chunksize=chunksize),
+            total=len(bin_paths),
+            desc="Disassembling",
+        ):
+            if err is not None:
+                errors[bin_path] = err
+            results[bin_path] = asm
+
+    asms = [results[p] for p in bin_paths]
+
+    if errors:
+        print(f"[WARN] {len(errors)} disassembly failures:")
+        for path, err in errors.items():
+            print(f"  - {path}: {err}")
+
+    return asms
+
+
+def collect_tasks(bench_name, num_workers=None, disasm_chunksize=1):
+    bench_dir = f"../../benchmarks/{bench_name}"
     bin_dir = os.path.join(bench_dir, ".binary")
+
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
-    bin_fnames = [x for x in bin_fnames if x in ["task_10.o", "task_17.o", "task_160.o"]]
+    bin_fnames.sort()
 
     task_names = [x.replace(".o", "") for x in bin_fnames]
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
-    bench_name = bench_dir.split("/")[-1]
+
+    print("Disassembling binaries ...")
+    asms = parallel_disassemble(
+        bin_paths,
+        num_workers=num_workers,
+        chunksize=disasm_chunksize,
+    )
+
+    return bench_dir, task_names, asms
 
 
-    # Generate prompts
-    names = task_names * repeat
-    asms = [disasm.apply(x) for x in tqdm(bin_paths)] * repeat
-    priors = [None] * len(asms)
-
-    # Call Model
-    print("Querying model ...")
-    server = servers[name]
-    decompiler = Decompiler(server = server, model_name = name, n_gpus = 8)
-    decompiler.set_tasks(names, asms, priors)
-    decompiler.apply(n_repeats = repeat, rounds = 2)
-    res = decompiler.get_sorted_preds()
-
-    # Save results
+def build_paths(
+    bench,
+    init_repeat,
+    init_rounds,
+    repair_repeat,
+    repair_rounds,
+):
     os.makedirs("records", exist_ok=True)
-    out_file = f"records/.{bench_name}_{name}_{repeat}.json"
-    with open(out_file, "w") as f:
-        json.dump(res, f, indent=2)
-    print(f"Saved to {out_file}")
+
+    nd_json = (
+        f"records/{bench}_{ND_MODEL_NAME}_{init_repeat}_{init_rounds}_nd.json"
+    )
+    repair_json = (
+        f"records/{bench}_{ND_MODEL_NAME}_{init_repeat}_{init_rounds}"
+        f"_{NR_MODEL_NAME}_{repair_repeat}_{repair_rounds}_repair.json"
+    )
+
+    return nd_json, repair_json
 
 
-    decompile_path = os.path.join(bench_dir, ".decompile")
-    if os.path.exists(decompile_path):
-        shutil.rmtree(decompile_path)
-    os.makedirs(decompile_path, exist_ok=True)
-    
-    for name, preds in res.items():
-        fpath = os.path.join(decompile_path, f"{name}.c")
-        pred = preds[0]
-        if pred == None:
-            continue
-        with open(fpath, "w") as f:
-            f.write(pred)
-    print(f"Saved to {decompile_path}, run python eval.py under {bench_dir} for evaluation.")
-
-
-# -------------------------
-# main
-# -------------------------
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", "--name", type=str, default = "pdec-1.3b")
-    parser.add_argument("-r", "--repeat", type=int, default=4)
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
-  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
-   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
+    parser.add_argument("-b", "--bench", type=str, default="human_eval")
+    parser.add_argument("--init-repeat", type=int, default=10)
+    parser.add_argument("--init-rounds", type=int, default=10)
+    parser.add_argument("--repair-repeat", type=int, default=2)
+    parser.add_argument("--repair-rounds", type=int, default=15)
+    parser.add_argument("-k", "--topk", type=int, default=5)
+    parser.add_argument("-j", "--jobs", type=int, default=None)
+    parser.add_argument("--disasm-chunksize", type=int, default=1)
+    parser.add_argument("--n-gpus", type=int, default=8)
     args = parser.parse_args()
     print(args)
 
-    dec(args.bench, args.name, args.repeat)
+    bench_dir, task_names, asms = collect_tasks(
+        args.bench,
+        num_workers=args.jobs,
+        disasm_chunksize=args.disasm_chunksize,
+    )
+    decompile_path = os.path.join(bench_dir, ".decompile")
+    nd_json, repair_json = build_paths(
+        bench=args.bench,
+        init_repeat=args.init_repeat,
+        init_rounds=args.init_rounds,
+        repair_repeat=args.repair_repeat,
+        repair_rounds=args.repair_rounds,
+    )
+    config = Config(compiler="gcc-12", flags=["-O3"])
+
+    ## Phase 1: neural decompilation
+    nd_decompiler = Decompiler(
+        server=ND_SERVER,
+        model_name=ND_MODEL_NAME,
+        n_gpus=args.n_gpus,
+    )
+    nd_decompiler.set_tasks(task_names, asms, config=config)
+    nd_decompiler.apply_neural_decompile(
+        n_repeats=args.init_repeat,
+        rounds=args.init_rounds,
+    )
+    nd_decompiler.export_records_json(nd_json)
+    if os.path.exists(decompile_path):
+        shutil.rmtree(decompile_path)
+    os.makedirs(decompile_path, exist_ok=True)
+    nd_decompiler.dump_best_to_decompile(decompile_path)
+
+    ## Phase 2: neural repair
+    repair_decompiler = Decompiler(
+        server=NR_SERVER,
+        model_name=NR_MODEL_NAME,
+        n_gpus=args.n_gpus,
+    )
+    repair_decompiler.set_tasks(task_names, asms, config=config)
+    repair_decompiler.load_records_json(nd_json)
+    repair_decompiler.apply_neural_repair(
+        topk=args.topk,
+        n_repeats=args.repair_repeat,
+        rounds=args.repair_rounds,
+    )
+    repair_decompiler.export_records_json(repair_json)
+    if os.path.exists(decompile_path):
+        shutil.rmtree(decompile_path)
+    os.makedirs(decompile_path, exist_ok=True)
+    repair_decompiler.dump_best_to_decompile(decompile_path)
+
+    print(
+        f"Saved to {decompile_path}, "
+        f"run python eval.py under {bench_dir} for evaluation."
+    )
+
+
+if __name__ == "__main__":
+    main()

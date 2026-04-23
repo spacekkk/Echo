@@ -17,7 +17,7 @@ gcc    = _GCC_REPO if os.path.exists(_GCC_REPO) else (shutil.which("gcc-12") or 
 _CLANG = "clang"
 
 # Turn this on for llm4dec / slade
-need_header = True
+need_header = False
 
 
 def _prediction_paths(decompile_dir, task_name, ext):

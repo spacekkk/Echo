@@ -1,3 +1,12 @@
-python3 decompile.py -n DeepSeek-V3-0324 -b ../../benchmarks/human_eval
-python3 decompile.py -n DeepSeek-V3-0324 -b ../../benchmarks/synthesis
-python3 decompile.py -n DeepSeek-V3-0324 -b ../../benchmarks/exebench
+python3 decompile_pdec.py -b human_eval
+cd ../../benchmarks/human_eval
+python eval.py
+cd -
+python3 decompile_pdec.py -b synthesis
+cd ../../benchmarks/synthesis
+python eval.py
+cd -
+python3 decompile_pdec.py -b exebench
+cd ../../benchmarks/exebench
+python eval.py
+cd -
