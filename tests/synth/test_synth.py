@@ -1,92 +1,157 @@
 import argparse
-import os
 import json
-import time
+import os
+import random
 import shutil
+import logging
+import time
+import warnings
 from collections import defaultdict
-from tqdm import tqdm
-from multiprocessing import Pool, cpu_count
 from concurrent.futures import ProcessPoolExecutor, as_completed
+
+from tqdm import tqdm
+
+logging.disable(logging.INFO)
+warnings.simplefilter(action="ignore", category=FutureWarning)
 
 from pdec.configs import Config
 from pdec.compiler import Compiler
-from pdec.utils import *
-from pdec.synth.analyze import *
+from pdec.disassembler import DisAssembler
 from pdec.synth.synthesizer import Synthesizer
+from pdec.utils import edit_dist
 
 
-def _worker(args):
-    bench_name, name, item = args
-    if not item:
-        return None
+def normalize_probs(prob_dict):
+    prob_dict = {k: float(v) for k, v in prob_dict.items() if float(v) > 0}
+    total = sum(prob_dict.values())
+    if total <= 0:
+        raise ValueError("All mutation probabilities are zero.")
+    return {k: v / total for k, v in prob_dict.items()}
 
-    preds = item.get("preds", [])
-    dists = item.get("dists", [])
-    gt_asm = item.get("gt_asm", None)
 
-    if gt_asm is None:
-        return None
+def weighted_choice(prob_dict, rng):
+    names = list(prob_dict.keys())
+    weights = list(prob_dict.values())
+    return rng.choices(names, weights=weights, k=1)[0]
 
-    if len(preds) == 0 or len(preds) != len(dists):
-        return None
 
-    pred_infos = list(zip(preds, dists))
-    pred_infos.sort(key=lambda x: x[1])
+def load_records(fpath):
+    with open(fpath, "r") as f:
+        return json.load(f)
 
-    sorted_preds = [x[0] for x in pred_infos]
-    sorted_dists = [x[1] for x in pred_infos]
 
-    best_code = sorted_preds[0]
-
-    compiler = Compiler()
-    config = Config(compiler="gcc-12", flags=["-O3"])
-
+def compile_and_dist(code, gt_asm, compiler, config):
     try:
-        best_pred_asm = compiler.apply(best_code, config)
-        if best_pred_asm is None:
-            return None
+        pred_asm = compiler.apply(code, config)
     except Exception:
-        return None
+        return None, float("inf")
 
-    best_dist = 0 if best_pred_asm == gt_asm else edit_dist(gt_asm, best_pred_asm)
+    if pred_asm is None:
+        return None, float("inf")
 
-    return [
-        name,
-        gt_asm,
-        sorted_preds,
-        sorted_dists,
-        best_code,
-        best_pred_asm,
-        best_dist,
+    dist = 0 if pred_asm == gt_asm else edit_dist(gt_asm, pred_asm)
+    return pred_asm, dist
+
+
+def _disasm_one(args):
+    bench_name, task_name, fallback_gt_asm = args
+
+    bin_path = os.path.join("../../benchmarks", bench_name, f".binary/{task_name}.o")
+    if not os.path.exists(bin_path):
+        return task_name, fallback_gt_asm, f"binary not found for {task_name}: {bin_path}"
+
+    disasm = DisAssembler()
+    try:
+        asm = disasm.apply(bin_path)
+        return task_name, asm, None
+    except Exception as e:
+        return task_name, fallback_gt_asm, repr(e)
+
+
+def refresh_gt_asms(original_datas, bench_name, num_workers=None, chunksize=1):
+    tasks = [
+        (bench_name, task_name, item.get("gt_asm"))
+        for task_name, item in original_datas.items()
     ]
 
+    refreshed = {}
+    errors = {}
 
-def preprocess(bench_name, fpath, nproc=None, chunksize=4):
-    fname = os.path.basename(fpath)
-    assert bench_name in fname
-
-    with open(fpath, "r") as f:
-        datas = json.load(f)
-
-    tasks = [(bench_name, name, item) for name, item in datas.items()]
-
-    if nproc is None:
-        nproc = min(max(1, cpu_count() - 1), 8)
-
-    results = []
-    with Pool(processes=nproc) as pool:
-        for r in tqdm(
-            pool.imap_unordered(_worker, tasks, chunksize=chunksize),
-            total=len(tasks)
+    with ProcessPoolExecutor(max_workers=num_workers) as ex:
+        for task_name, asm, err in tqdm(
+            ex.map(_disasm_one, tasks, chunksize=chunksize),
+            total=len(tasks),
+            desc="Refreshing gt_asm",
         ):
-            if r is not None:
-                results.append(r)
+            refreshed[task_name] = asm
+            if err is not None:
+                errors[task_name] = err
 
-    return results, datas
+    if errors:
+        print(f"[WARN] {len(errors)} gt disassembly failures:")
+        for task_name, err in errors.items():
+            print(f"  - {task_name}: {err}")
+
+    return refreshed
 
 
-def search_one_seed(args):
-    name, gt_asm, seed_code, all_records, pass_steps, timeout_s = args
+def build_seed_jobs(original_datas, refreshed_gt_asms, topk, pass_probs, max_steps, timeout_s, rng_seed):
+    jobs = []
+    ori_info = {}
+
+    for name, item in original_datas.items():
+        gt_asm = refreshed_gt_asms.get(name)
+        preds = item.get("preds", [])
+        dists = item.get("dists", [])
+
+        if gt_asm is None:
+            continue
+        if not preds or len(preds) != len(dists):
+            continue
+
+        pred_infos = sorted(zip(preds, dists), key=lambda x: x[1])
+        sorted_preds = [x[0] for x in pred_infos]
+        sorted_dists = [x[1] for x in pred_infos]
+
+        ori_best_pred = sorted_preds[0]
+        ori_dist = sorted_dists[0]
+
+        ori_info[name] = {
+            "ori_best": ori_best_pred,
+            "ori_dist": ori_dist,
+        }
+
+        if ori_dist == 0:
+            continue
+
+        seed_codes = sorted_preds[:topk]
+        for i, seed_code in enumerate(seed_codes):
+            seed_rng = None if rng_seed is None else (rng_seed + abs(hash((name, i))) % 10**9)
+            jobs.append({
+                "name": name,
+                "gt_asm": gt_asm,
+                "seed_code": seed_code,
+                "all_records": sorted_preds,
+                "pass_probs": pass_probs,
+                "max_steps": max_steps,
+                "timeout_s": timeout_s,
+                "rng_seed": seed_rng,
+            })
+
+    return jobs, ori_info
+
+
+def search_one_seed(job):
+    name = job["name"]
+    gt_asm = job["gt_asm"]
+    seed_code = job["seed_code"]
+    all_records = job["all_records"]
+    pass_probs = job["pass_probs"]
+    max_steps = job["max_steps"]
+    timeout_s = job["timeout_s"]
+    rng_seed = job["rng_seed"]
+
+    rng = random.Random(rng_seed)
 
     compiler = Compiler()
     config = Config(compiler="gcc-12", flags=["-O3"])
@@ -98,7 +163,7 @@ def search_one_seed(args):
     def timed_out():
         return (time.time() - start_time) > timeout_s
 
-    seed_asm = compiler.apply(seed_code, config)
+    seed_asm, seed_dist = compile_and_dist(seed_code, gt_asm, compiler, config)
     if seed_asm is None:
         return {
             "name": name,
@@ -107,42 +172,52 @@ def search_one_seed(args):
             "best_dist": float("inf"),
             "time_spent": time.time() - start_time,
             "timed_out": False,
+            "steps_done": 0,
         }
 
     cur_best_pred = seed_code
     cur_best_asm = seed_asm
-    cur_best_dist = 0 if seed_asm == gt_asm else edit_dist(gt_asm, seed_asm)
+    cur_best_dist = seed_dist
+    steps_done = 0
 
-    if cur_best_dist != 0:
-        for pass_name, steps in pass_steps.items():
-            fpass = getattr(synthesizer, pass_name)
-            for _ in range(steps):
-                if cur_best_dist == 0:
-                    break
+    for _ in range(max_steps):
+        if cur_best_dist == 0:
+            break
 
-                if timed_out():
-                    return {
-                        "name": name,
-                        "best_pred": cur_best_pred,
-                        "best_pred_asm": cur_best_asm,
-                        "best_dist": cur_best_dist,
-                        "time_spent": time.time() - start_time,
-                        "timed_out": True,
-                    }
+        if timed_out():
+            return {
+                "name": name,
+                "best_pred": cur_best_pred,
+                "best_pred_asm": cur_best_asm,
+                "best_dist": cur_best_dist,
+                "time_spent": time.time() - start_time,
+                "timed_out": True,
+                "steps_done": steps_done,
+            }
 
-                mutated = fpass(cur_best_pred)
-                if not mutated or mutated == cur_best_pred:
-                    continue
+        pass_name = weighted_choice(pass_probs, rng)
+        fpass = getattr(synthesizer, pass_name, None)
+        if fpass is None:
+            continue
 
-                pred_asm = compiler.apply(mutated, config)
-                if pred_asm is None:
-                    continue
+        try:
+            mutated = fpass(cur_best_pred)
+        except Exception:
+            continue
 
-                dist = 0 if pred_asm == gt_asm else edit_dist(gt_asm, pred_asm)
-                if dist < cur_best_dist:
-                    cur_best_pred = mutated
-                    cur_best_asm = pred_asm
-                    cur_best_dist = dist
+        steps_done += 1
+
+        if not mutated or mutated == cur_best_pred:
+            continue
+
+        pred_asm, dist = compile_and_dist(mutated, gt_asm, compiler, config)
+        if pred_asm is None:
+            continue
+
+        if dist < cur_best_dist:
+            cur_best_pred = mutated
+            cur_best_asm = pred_asm
+            cur_best_dist = dist
 
     return {
         "name": name,
@@ -151,32 +226,17 @@ def search_one_seed(args):
         "best_dist": cur_best_dist,
         "time_spent": time.time() - start_time,
         "timed_out": False,
+        "steps_done": steps_done,
     }
 
 
-def parallel_search_seed_groups(seed_groups, records_map, pass_steps=None, jobs=None, timeout_s=300):
-    if pass_steps is None:
-        pass_steps = {
-            "if_structure_mutation": 20,
-            "if_condition_mutation": 30,
-            "mutate_constant": 80,
-            "shuffle_inblock": 80,
-        }
-
-    if jobs is None:
-        jobs = os.cpu_count()
-
-    jobs_list = []
-    for name, gt_asm, seed_codes in seed_groups:
-        all_records = records_map[name]
-        for seed_code in seed_codes:
-            jobs_list.append((name, gt_asm, seed_code, all_records, pass_steps, timeout_s))
-
+def parallel_search(jobs, num_workers):
     grouped = defaultdict(list)
 
-    with ProcessPoolExecutor(max_workers=jobs) as executor:
-        futures = [executor.submit(search_one_seed, job) for job in jobs_list]
-        for future in tqdm(as_completed(futures), total=len(futures)):
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
+        futures = [executor.submit(search_one_seed, job) for job in jobs]
+
+        for future in tqdm(as_completed(futures), total=len(futures), desc="Search"):
             result = future.result()
             grouped[result["name"]].append(result)
 
@@ -189,6 +249,7 @@ def parallel_search_seed_groups(seed_groups, records_map, pass_steps=None, jobs=
             "best_pred_asm": best["best_pred_asm"],
             "best_dist": best["best_dist"],
             "time_spent": sum(x["time_spent"] for x in results),
+            "steps_done": sum(x["steps_done"] for x in results),
             "num_seeds": len(results),
             "num_timeout_seeds": sum(1 for x in results if x.get("timed_out", False)),
             "timed_out": any(x.get("timed_out", False) for x in results),
@@ -197,31 +258,29 @@ def parallel_search_seed_groups(seed_groups, records_map, pass_steps=None, jobs=
     return merged
 
 
-def build_synth_json(original_datas, results):
-    """
-    Build a new JSON object without recompiling all preds.
-    """
+def build_synth_json(original_datas, refreshed_gt_asms, results):
     new_datas = {}
 
     for name, item in original_datas.items():
-        gt_asm = item.get("gt_asm")
+        gt_asm = refreshed_gt_asms.get(name, item.get("gt_asm"))
         preds = item.get("preds", [])
         dists = item.get("dists", [])
 
         if len(preds) != len(dists):
             preds, dists = [], []
 
-        pred_infos = list(zip(preds, dists))
-        pred_infos.sort(key=lambda x: x[1])
-
-        sorted_preds = [x[0] for x in pred_infos]
-        sorted_dists = [x[1] for x in pred_infos]
+        pred_infos = sorted(zip(preds, dists), key=lambda x: x[1])
 
         merged_preds = []
         merged_dists = []
         seen = set()
 
-        if name in results and results[name]["best_pred"] is not None:
+        # 只应用完全解出(dist == 0)的结果
+        if (
+            name in results
+            and results[name]["best_pred"] is not None
+            and results[name]["best_dist"] == 0
+        ):
             best_pred = results[name]["best_pred"]
             best_dist = results[name]["best_dist"]
             if best_pred not in seen:
@@ -229,7 +288,7 @@ def build_synth_json(original_datas, results):
                 merged_dists.append(best_dist)
                 seen.add(best_pred)
 
-        for pred, dist in zip(sorted_preds, sorted_dists):
+        for pred, dist in pred_infos:
             if pred in seen:
                 continue
             merged_preds.append(pred)
@@ -245,68 +304,85 @@ def build_synth_json(original_datas, results):
     return new_datas
 
 
-if __name__ == "__main__":
+def write_decompile_outputs(bench_name, synth_datas):
+    bench_dir = f"../../benchmarks/{bench_name}"
+    decompile_path = os.path.join(bench_dir, ".decompile")
+
+    if os.path.exists(decompile_path):
+        shutil.rmtree(decompile_path)
+    os.makedirs(decompile_path, exist_ok=True)
+
+    for task_name, item in synth_datas.items():
+        preds = item.get("preds", [])
+        if not preds:
+            continue
+
+        pred = preds[0]
+        if pred is None:
+            continue
+
+        out_path = os.path.join(decompile_path, f"{task_name}.c")
+        with open(out_path, "w") as f:
+            f.write(pred)
+
+    print(f"Updated decompiled outputs in: {decompile_path}")
+
+
+def parse_args():
     parser = argparse.ArgumentParser()
+
     parser.add_argument("-b", "--bench_name", type=str, default="human_eval")
+    parser.add_argument("--fpath", type=str, default=None)
+
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     parser.add_argument("-k", "--topk", type=int, default=5)
-    parser.add_argument("--nproc", type=int, default=None)
-    parser.add_argument("--chunksize", type=int, default=4)
-    parser.add_argument("--if_structure_steps", type=int, default=50)
-    parser.add_argument("--if_condition_steps", type=int, default=50)
-    parser.add_argument("--const_steps", type=int, default=200)
-    parser.add_argument("--shuffle_steps", type=int, default=100)
+
+    parser.add_argument("--max_steps", type=int, default=200)
     parser.add_argument("--timeout", type=int, default=300, help="Per-seed timeout in seconds")
-    parser.add_argument("--fpath", type=str, default=None)
-    args = parser.parse_args()
+    parser.add_argument("--rng_seed", type=int, default=1234)
+
+    parser.add_argument("--p_if_structure", type=float, default=0.1)
+    parser.add_argument("--p_if_condition", type=float, default=0.1)
+    parser.add_argument("--p_const", type=float, default=0.4)
+    parser.add_argument("--p_shuffle", type=float, default=0.4)
+
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
 
     if args.fpath is None:
         fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_15_repair.json"
     else:
         fpath = args.fpath
 
-    datas, original_datas = preprocess(
-        args.bench_name,
-        fpath,
-        nproc=args.nproc,
-        chunksize=args.chunksize,
+    original_datas = load_records(fpath)
+
+    pass_probs = normalize_probs({
+        "if_structure_mutation": args.p_if_structure,
+        "if_condition_mutation": args.p_if_condition,
+        "mutate_constant": args.p_const,
+        "shuffle_inblock": args.p_shuffle,
+    })
+
+    refreshed_gt_asms = refresh_gt_asms(
+        original_datas=original_datas,
+        bench_name=args.bench_name,
+        num_workers=args.jobs,
     )
 
-    pass_steps = {
-        "if_structure_mutation": args.if_structure_steps,
-        "if_condition_mutation": args.if_condition_steps,
-        "mutate_constant": args.const_steps,
-        "shuffle_inblock": args.shuffle_steps,
-    }
-
-    seed_groups = []
-    records_map = {}
-    ori_info = {}
-
-    for name, gt_asm, records, record_dists, best_pred, best_pred_asm, best_dist in datas:
-        ori_dist = best_dist
-        if ori_dist == 0:
-            continue
-
-        seed_codes = records[:args.topk]
-        if not seed_codes:
-            continue
-
-        seed_groups.append((name, gt_asm, seed_codes))
-        records_map[name] = records
-        ori_info[name] = {
-            "ori_best": best_pred,
-            "ori_best_asm": best_pred_asm,
-            "ori_dist": ori_dist,
-        }
-
-    results = parallel_search_seed_groups(
-        seed_groups=seed_groups,
-        records_map=records_map,
-        pass_steps=pass_steps,
-        jobs=args.jobs,
+    jobs, ori_info = build_seed_jobs(
+        original_datas=original_datas,
+        refreshed_gt_asms=refreshed_gt_asms,
+        topk=args.topk,
+        pass_probs=pass_probs,
+        max_steps=args.max_steps,
         timeout_s=args.timeout,
+        rng_seed=args.rng_seed,
     )
+
+    results = parallel_search(jobs, num_workers=args.jobs) if jobs else {}
 
     solved_tasks = []
 
@@ -326,14 +402,19 @@ if __name__ == "__main__":
         print(
             f"{name} | Time spent: {result['time_spent']:.4f}s | "
             f"Seeds: {result['num_seeds']} | "
-            f"Timeout seeds: {result.get('num_timeout_seeds', 0)} | "
+            f"Timeout seeds: {result['num_timeout_seeds']} | "
+            f"Steps: {result['steps_done']} | "
             f"Best dist: {result['best_dist']}"
         )
 
     print("Solved tasks:")
     print(solved_tasks)
 
-    synth_datas = build_synth_json(original_datas, results)
+    synth_datas = build_synth_json(
+        original_datas=original_datas,
+        refreshed_gt_asms=refreshed_gt_asms,
+        results=results,
+    )
 
     base, ext = os.path.splitext(fpath)
     synth_fpath = f"{base}_synth.json"
@@ -343,22 +424,8 @@ if __name__ == "__main__":
 
     print(f"Saved synthesized results to: {synth_fpath}")
 
-    bench_dir = f"../../benchmarks/{args.bench_name}"
-    decompile_path = os.path.join(bench_dir, ".decompile")
+    write_decompile_outputs(args.bench_name, synth_datas)
 
-    if os.path.exists(decompile_path):
-        shutil.rmtree(decompile_path)
-    os.makedirs(decompile_path, exist_ok=True)
 
-    for task_name, item in synth_datas.items():
-        preds = item.get("preds", [])
-        if not preds:
-            continue
-        pred = preds[0]
-        if pred is None:
-            continue
-        out_path = os.path.join(decompile_path, f"{task_name}.c")
-        with open(out_path, "w") as f:
-            f.write(pred)
-
-    print(f"Updated decompiled outputs in: {decompile_path}")
+if __name__ == "__main__":
+    main()

@@ -94,10 +94,10 @@ def dec(bench_dir, name, repeat):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-n", "--name", type=str, default = "DeepSeek-V3-0324")
-    parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/human_eval")
-  # parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/synthesis")
-   #parser.add_argument("-b", "--bench", type=str, default="../../benchmarks/exebench")
+    parser.add_argument("-b", "--bench", type=str, default="human_eval")
+  # parser.add_argument("-b", "--bench", type=str, default="synthesis")
+   #parser.add_argument("-b", "--bench", type=str, default="exebench")
     args = parser.parse_args()
     print(args)
 
-    dec(args.bench, args.name, 1)
+    dec("../../benchmarks/%s"%args.bench, args.name, 1)
