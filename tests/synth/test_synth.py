@@ -103,6 +103,8 @@ def build_seed_jobs(original_datas, refreshed_gt_asms, topk, pass_probs, max_ste
         gt_asm = refreshed_gt_asms.get(name)
         preds = item.get("preds", [])
         dists = item.get("dists", [])
+      # if name != "task_145":
+      #     continue
 
         if gt_asm is None:
             continue
@@ -254,6 +256,7 @@ def parallel_search(jobs, num_workers):
             "num_timeout_seeds": sum(1 for x in results if x.get("timed_out", False)),
             "timed_out": any(x.get("timed_out", False) for x in results),
         }
+      # print(best["best_pred"])
 
     return merged
 
@@ -275,7 +278,6 @@ def build_synth_json(original_datas, refreshed_gt_asms, results):
         merged_dists = []
         seen = set()
 
-        # 只应用完全解出(dist == 0)的结果
         if (
             name in results
             and results[name]["best_pred"] is not None
@@ -337,14 +339,14 @@ def parse_args():
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     parser.add_argument("-k", "--topk", type=int, default=5)
 
-    parser.add_argument("--max_steps", type=int, default=200)
+    parser.add_argument("--max_steps", type=int, default=800)
     parser.add_argument("--timeout", type=int, default=300, help="Per-seed timeout in seconds")
     parser.add_argument("--rng_seed", type=int, default=1234)
 
-    parser.add_argument("--p_if_structure", type=float, default=0.1)
-    parser.add_argument("--p_if_condition", type=float, default=0.1)
+    parser.add_argument("--p_branch_structure", type=float, default=0.1)
+    parser.add_argument("--p_branch_condition", type=float, default=0.4)
     parser.add_argument("--p_const", type=float, default=0.4)
-    parser.add_argument("--p_shuffle", type=float, default=0.4)
+    parser.add_argument("--p_shuffle", type=float, default=0.1)
 
     return parser.parse_args()
 
@@ -353,15 +355,15 @@ def main():
     args = parse_args()
 
     if args.fpath is None:
-        fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_15_repair.json"
+        fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_15_repair_synth.json"
     else:
         fpath = args.fpath
 
     original_datas = load_records(fpath)
 
     pass_probs = normalize_probs({
-        "if_structure_mutation": args.p_if_structure,
-        "if_condition_mutation": args.p_if_condition,
+        "branch_structure_mutation": args.p_branch_structure,
+        "branch_condition_mutation": args.p_branch_condition,
         "mutate_constant": args.p_const,
         "shuffle_inblock": args.p_shuffle,
     })
