@@ -21,6 +21,8 @@ import glob
 import json
 import ctypes
 import math
+import shlex
+import shutil
 import subprocess
 import tempfile
 from multiprocessing import Process, Queue, cpu_count
@@ -32,11 +34,29 @@ from pdec.compiler import Compiler
 from pdec.utils import edit_dist
 from pdec.configs import Config
 
-config = Config(compiler="gcc-12", flags=["-O3"])
+
+# ---------------------------------------------------------------------------
+# Environment-based compiler config
+# ---------------------------------------------------------------------------
+
+DEFAULT_CC = os.environ.get("DEFAULT_CC", "gcc-12")
+DEFAULT_CC_FLAG = os.environ.get("DEFAULT_CC_FLAG", "-O3")
+DEFAULT_CC_FLAGS = shlex.split(DEFAULT_CC_FLAG)
+
+config = Config(
+    compiler=DEFAULT_CC,
+    flags=DEFAULT_CC_FLAGS,
+)
+
+_GCC = (
+    DEFAULT_CC
+    if os.path.exists(DEFAULT_CC)
+    else shutil.which(DEFAULT_CC) or shutil.which("gcc-12") or shutil.which("gcc") or "gcc"
+)
+
+_CLANG = os.environ.get("DEFAULT_CLANG", "clang")
 
 MAX_IO_TESTS = 10
-_GCC = "gcc"
-_CLANG = "clang"
 
 
 def _prediction_paths(decompile_dir, fname, ext):
@@ -46,23 +66,29 @@ def _prediction_paths(decompile_dir, fname, ext):
         paths.append(primary)
     paths.extend(sorted(glob.glob(os.path.join(decompile_dir, f"{fname}.hyp*.{ext}"))))
     return paths
+
+
 # ---------------------------------------------------------------------------
 # Forklift helpers — Clang-based compilation for .ll predictions
 # ---------------------------------------------------------------------------
 
 def _clang_asm_from_ll(ll_src, disassembler):
-    """Compile LLVM IR → .o with clang -O3 → disassemble. Returns asm str or None."""
+    """Compile LLVM IR → .o with clang DEFAULT_CC_FLAG → disassemble. Returns asm str or None."""
     with tempfile.TemporaryDirectory() as workdir:
         ll_path = os.path.join(workdir, "task.ll")
         bin_path = os.path.join(workdir, "task.o")
         with open(ll_path, "w") as f:
             f.write(ll_src)
+
         subprocess.run(
-            [_CLANG, "-O3", "-c", ll_path, "-o", bin_path],
-            capture_output=True, timeout=30,
+            [_CLANG, *DEFAULT_CC_FLAGS, "-c", ll_path, "-o", bin_path],
+            capture_output=True,
+            timeout=30,
         )
+
         if not os.path.exists(bin_path):
             return None
+
         try:
             return disassembler.apply(bin_path)
         except Exception:
@@ -70,18 +96,22 @@ def _clang_asm_from_ll(ll_src, disassembler):
 
 
 def _clang_asm_from_c(c_src, disassembler):
-    """Compile C → .o with clang -O3 → disassemble (ground truth for forklift)."""
+    """Compile C → .o with clang DEFAULT_CC_FLAG → disassemble."""
     with tempfile.TemporaryDirectory() as workdir:
         c_path = os.path.join(workdir, "task.c")
         bin_path = os.path.join(workdir, "task.o")
         with open(c_path, "w") as f:
             f.write(c_src)
+
         subprocess.run(
-            [_CLANG, "-O3", "-c", c_path, "-o", bin_path],
-            capture_output=True, timeout=30,
+            [_CLANG, *DEFAULT_CC_FLAGS, "-c", c_path, "-o", bin_path],
+            capture_output=True,
+            timeout=30,
         )
+
         if not os.path.exists(bin_path):
             return None
+
         try:
             return disassembler.apply(bin_path)
         except Exception:
@@ -92,12 +122,16 @@ def _compile_so_ll(ll_src, name, tmpdir):
     """Compile LLVM IR as a shared library with clang. Returns path to .so or None."""
     path_ll = os.path.join(tmpdir, f"{name}.ll")
     path_so = os.path.join(tmpdir, f"{name}.so")
+
     with open(path_ll, "w") as f:
         f.write(ll_src)
+
     r = subprocess.run(
         [_CLANG, "-O0", "-shared", "-fPIC", "-o", path_so, path_ll, "-lm"],
-        capture_output=True, timeout=30,
+        capture_output=True,
+        timeout=30,
     )
+
     return path_so if r.returncode == 0 else None
 
 
@@ -171,12 +205,16 @@ def _compile_so(src, name, tmpdir):
     """Compile src as a shared library. Returns path to .so or None on error."""
     path_c = os.path.join(tmpdir, f"{name}.c")
     path_so = os.path.join(tmpdir, f"{name}.so")
+
     with open(path_c, "w") as f:
         f.write(src)
+
     r = subprocess.run(
         [_GCC, "-O0", "-shared", "-fPIC", "-o", path_so, path_c, "-lm"],
-        capture_output=True, timeout=30,
+        capture_output=True,
+        timeout=30,
     )
+
     return path_so if r.returncode == 0 else None
 
 
@@ -190,11 +228,13 @@ def _infer_scalars(params, inputs):
         if _is_pointer(atype) and aname in result and isinstance(result[aname], list)
     ]
     arr_idx = 0
+
     for ptype, pname in params:
         if pname not in result and not _is_pointer(ptype):
             if arr_idx < len(available):
                 result[pname] = len(result[available[arr_idx]])
                 arr_idx += 1
+
     return result
 
 
@@ -217,6 +257,7 @@ def _call_fn(lib, fname, ret_type, params, inputs, out_hints):
 
     for ptype, pname in params:
         ct = _to_ctype(ptype)
+
         if ct is None:
             return None, None
 
@@ -225,18 +266,24 @@ def _call_fn(lib, fname, ret_type, params, inputs, out_hints):
                 val = all_inputs[pname]
                 buf_size = max(len(val), out_hints.get(pname, len(val)))
                 arr = (ct * buf_size)()
+
                 for i, v in enumerate(val):
                     arr[i] = ct(v).value
+
                 args.append(arr)
+
                 if pname in out_hints:
                     tracked[pname] = (arr, buf_size)
+
             elif pname in out_hints:
                 size = out_hints[pname]
                 arr = (ct * size)()
                 args.append(arr)
                 tracked[pname] = (arr, size)
+
             else:
                 return None, None
+
         else:
             val = all_inputs.get(pname, 0)
             args.append(ct(val))
@@ -248,6 +295,7 @@ def _call_fn(lib, fname, ret_type, params, inputs, out_hints):
         return None, None
 
     result_outputs = {pname: list(arr[:size]) for pname, (arr, size) in tracked.items()}
+
     if ct_ret is not None:
         result_outputs["returnv"] = ret
 
@@ -257,29 +305,38 @@ def _call_fn(lib, fname, ret_type, params, inputs, out_hints):
 def _values_close(a, b, is_float):
     if is_float:
         fa, fb = float(a), float(b)
+
         if math.isnan(fa) and math.isnan(fb):
             return True
+
         return math.isclose(fa, fb, rel_tol=1e-4, abs_tol=1e-4)
+
     return a == b
 
 
 def _outputs_match(expected, actual, params, ret_type):
     for key, exp_val in expected.items():
         act_val = actual.get(key)
+
         if act_val is None:
             return False
+
         is_float = _is_float_type(
             ret_type if key == "returnv"
             else next((pt for pt, pn in params if pn == key), "int")
         )
+
         if isinstance(exp_val, list):
             if len(exp_val) != len(act_val):
                 return False
+
             if not all(_values_close(e, a, is_float) for e, a in zip(exp_val, act_val)):
                 return False
+
         else:
             if not _values_close(exp_val, act_val, is_float):
                 return False
+
     return True
 
 
@@ -301,7 +358,9 @@ def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs, pred_is_
     with tempfile.TemporaryDirectory() as tmpdir:
         prefix = (real_deps.rstrip() + "\n") if real_deps and real_deps.strip() else ""
         header = "#include <math.h>\n#include <stdbool.h>\n#include <string.h>\n"
+
         ref_so = _compile_so(prefix + header + ref_src, "ref", tmpdir)
+
         if pred_is_ll:
             pred_so = _compile_so_ll(pred_src, "pred", tmpdir)
         else:
@@ -314,14 +373,17 @@ def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs, pred_is_
         pred_lib = ctypes.CDLL(pred_so)
 
         any_test = False
+
         for pair in io_pairs[:MAX_IO_TESTS]:
             inputs = pair.get("inputs", {})
             json_out = pair.get("outputs", {})
 
             out_hints = {}
+
             for ptype, pname in params:
                 if not _is_pointer(ptype):
                     continue
+
                 if pname in inputs and isinstance(inputs[pname], list):
                     if pname in json_out:
                         out_size = (
@@ -330,8 +392,10 @@ def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs, pred_is_
                             else len(inputs[pname])
                         )
                         out_hints[pname] = max(len(inputs[pname]), out_size)
+
                 elif pname in json_out and isinstance(json_out[pname], list):
                     out_hints[pname] = len(json_out[pname])
+
                 elif pname in inputs and not isinstance(inputs[pname], list):
                     if pname in json_out and isinstance(json_out[pname], list):
                         out_hints[pname] = len(json_out[pname])
@@ -359,15 +423,27 @@ def run_io_test(pred_src, ref_src, fun_head_types, real_deps, io_pairs, pred_is_
 def _io_test_worker(q, pred_src, ref_src, fun_head_types, real_deps, io_pairs, pred_is_ll=False):
     try:
         result = run_io_test(
-            pred_src, ref_src, fun_head_types, real_deps, io_pairs, pred_is_ll=pred_is_ll
+            pred_src,
+            ref_src,
+            fun_head_types,
+            real_deps,
+            io_pairs,
+            pred_is_ll=pred_is_ll,
         )
         q.put(result)
     except Exception:
         q.put(False)
 
 
-def _run_io_test_safe(pred_src, ref_src, fun_head_types, real_deps, io_pairs,
-                      timeout=60, pred_is_ll=False):
+def _run_io_test_safe(
+    pred_src,
+    ref_src,
+    fun_head_types,
+    real_deps,
+    io_pairs,
+    timeout=60,
+    pred_is_ll=False,
+):
     q = Queue()
     p = Process(
         target=_io_test_worker,
@@ -376,15 +452,17 @@ def _run_io_test_safe(pred_src, ref_src, fun_head_types, real_deps, io_pairs,
     )
     p.start()
     p.join(timeout)
+
     if p.exitcode == 0:
         p.close()
         return q.get_nowait()
-    else:
-        if p.is_alive():
-            p.terminate()
-            p.join()
-        p.close()
-        return False
+
+    if p.is_alive():
+        p.terminate()
+        p.join()
+
+    p.close()
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -397,6 +475,7 @@ def _eval_one(args):
     cc = Compiler()
     bin_path = f".binary/{fname}.o"
     pred_paths = _prediction_paths(decompile_dir, fname, "ll" if is_forklift else "c")
+
     if not pred_paths:
         return {
             "fname": fname,
@@ -413,6 +492,7 @@ def _eval_one(args):
             ref_c = entry.get("ref.c", "")
             gt_src = (real_deps.rstrip() + "\n" + ref_c) if real_deps.strip() else ref_c
             gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
+
             if gt_asm is None:
                 return {
                     "fname": fname,
@@ -422,8 +502,10 @@ def _eval_one(args):
                     "valid": False,
                     "msg": "ground truth clang compile failed",
                 }
+
         else:
             gt_asm = cc.disassembler.apply(bin_path)
+
     except Exception as e:
         return {
             "fname": fname,
@@ -494,6 +576,7 @@ def _eval_one(args):
                 )
             except Exception:
                 valid = False
+
             if valid:
                 best_valid = True
                 break
@@ -527,12 +610,17 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "-m", "--model", default="pdec",
-        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc."
+        "-m",
+        "--model",
+        default="pdec",
+        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.",
     )
     parser.add_argument(
-        "-j", "--jobs", type=int, default=max(1, cpu_count() - 1),
-        help="Number of parallel workers"
+        "-j",
+        "--jobs",
+        type=int,
+        default=max(1, cpu_count() - 1),
+        help="Number of parallel workers",
     )
     args = parser.parse_args()
 
@@ -548,6 +636,12 @@ if __name__ == "__main__":
     dists = []
 
     is_forklift = args.model.startswith("forklift")
+
+    print(f"[config] DEFAULT_CC      = {DEFAULT_CC}")
+    print(f"[config] resolved gcc    = {_GCC}")
+    print(f"[config] DEFAULT_CC_FLAG = {DEFAULT_CC_FLAG}")
+    print(f"[config] parsed flags    = {DEFAULT_CC_FLAGS}")
+    print(f"[config] DEFAULT_CLANG   = {_CLANG}")
 
     jobs = []
     for fname, entry in data.items():
@@ -581,8 +675,10 @@ if __name__ == "__main__":
     total = len(data)
     n_eval = len(dists)
 
-    print(f"\n[synthesis/{args.model}] Evaluated {n_eval}/{total} tasks "
-          f"({total - n_eval} missing from {decompile_dir}/)")
+    print(
+        f"\n[synthesis/{args.model}] Evaluated {n_eval}/{total} tasks "
+        f"({total - n_eval} missing from {decompile_dir}/)"
+    )
     print("exe ratio    : %.4f" % (len(valid_tasks) / total))
     print("match ratio  : %.4f" % (len(matches) / total))
     print("avg dist     : %.4f" % (sum(dists) / n_eval if n_eval else float("nan")))

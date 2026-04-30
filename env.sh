@@ -1,8 +1,5 @@
-export PATH=$PWD/build:$PATH
-
 export PYTHONPATH=$PWD/python:$PYTHONPATH
-export PYTHONPATH=$PWD/build/:$PYTHONPATH
-
-
-export LIBCLANG_PATH=/nfs_global/S/bijun/work/super/PDec/scripts/cc/clang/14/lib/libclang.so
+export LIBCLANG_PATH=$PWD/scripts/cc/clang/14/lib/libclang.so
+export DEFAULT_CC="gcc-12"
+export DEFAULT_CC_FLAG="-O1"
 

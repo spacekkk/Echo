@@ -103,7 +103,7 @@ def build_seed_jobs(original_datas, refreshed_gt_asms, topk, pass_probs, max_ste
         gt_asm = refreshed_gt_asms.get(name)
         preds = item.get("preds", [])
         dists = item.get("dists", [])
-      # if name != "task_145":
+      # if name != "task_131":
       #     continue
 
         if gt_asm is None:
@@ -347,6 +347,9 @@ def parse_args():
     parser.add_argument("--p_branch_condition", type=float, default=0.4)
     parser.add_argument("--p_const", type=float, default=0.4)
     parser.add_argument("--p_shuffle", type=float, default=0.1)
+    parser.add_argument("--p_loop", type=float, default=0.1)
+    parser.add_argument("--p_var_assign", type=float, default=0.2)
+    parser.add_argument("--p_peephole", type=float, default=0.1)
 
     return parser.parse_args()
 
@@ -355,7 +358,7 @@ def main():
     args = parse_args()
 
     if args.fpath is None:
-        fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_15_repair_synth.json"
+        fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_15_repair.json"
     else:
         fpath = args.fpath
 
@@ -364,6 +367,9 @@ def main():
     pass_probs = normalize_probs({
         "branch_structure_mutation": args.p_branch_structure,
         "branch_condition_mutation": args.p_branch_condition,
+        "loop_mutation": args.p_loop,
+        "peephole_mutation": args.p_peephole,
+        "variable_assignment_mutation": args.p_var_assign,
         "mutate_constant": args.p_const,
         "shuffle_inblock": args.p_shuffle,
     })

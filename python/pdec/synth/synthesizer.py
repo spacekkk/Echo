@@ -8,6 +8,9 @@ from pdec.synth.mutators.shuffle_inblock import ShuffleInBlockMutator
 from pdec.synth.mutators.branch_structure_mutation import BranchStructureMutation
 from pdec.synth.mutators.branch_condition_mutation import BranchConditionMutation
 from pdec.synth.mutators.constant_mutation import ConstantMutation
+from pdec.synth.mutators.loop_mutation import LoopMutation
+from pdec.synth.mutators.variable_assignment_mutation import VariableAssignmentMutation
+from pdec.synth.mutators.peephole_mutation import PeepholeMutation
 
 auto_set_libclang()
 
@@ -38,6 +41,9 @@ class Synthesizer:
         self._branch_structure_mutation = BranchStructureMutation(self)
         self._branch_condition_mutation = BranchConditionMutation(self)
         self._constant_mutation = ConstantMutation(self)
+        self._loop_mutation = LoopMutation(self)
+        self._variable_assignment_mutation = VariableAssignmentMutation(self)
+        self._peephole_mutation = PeepholeMutation(self)
 
         # Public mutation registry
         self.mutators = {
@@ -45,6 +51,9 @@ class Synthesizer:
             "branch_structure_mutation": self.branch_structure_mutation,
             "branch_condition_mutation": self.branch_condition_mutation,
             "mutate_constant": self.mutate_constant,
+            "loop_mutation": self.loop_mutation,
+            "variable_assignment_mutation": self.variable_assignment_mutation,
+            "peephole_mutation": self.peephole_mutation,
         }
 
     def reset_tried(self):
@@ -121,12 +130,21 @@ class Synthesizer:
     def branch_structure_mutation(self, code, max_tries=20):
         return self._branch_structure_mutation.apply(code, max_tries=max_tries)
 
-    def branch_condition_mutation(self, code, max_tries=30, allow_non_equivalent=True):
+    def branch_condition_mutation(self, code, max_tries=30):
         return self._branch_condition_mutation.apply(
             code,
             max_tries=max_tries,
-            allow_non_equivalent=allow_non_equivalent,
         )
 
     def mutate_constant(self, code, max_tries=20):
         return self._constant_mutation.apply(code, max_tries=max_tries)
+    
+
+    def loop_mutation(self, code, max_tries=30):
+        return self._loop_mutation.apply(code, max_tries=max_tries)
+    
+    def variable_assignment_mutation(self, code, max_tries=30):
+        return self._variable_assignment_mutation.apply(code, max_tries=max_tries)
+
+    def peephole_mutation(self, code, max_tries=30):
+        return self._peephole_mutation.apply(code, max_tries=max_tries)

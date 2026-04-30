@@ -3,6 +3,7 @@ import shutil
 import logging
 import warnings
 import argparse
+import shlex
 from tqdm import tqdm
 from concurrent.futures import ProcessPoolExecutor
 
@@ -21,6 +22,19 @@ ND_MODEL_NAME = "pdec-nd"
 # Repair
 NR_SERVER = "http://10.200.80.14:8000"
 NR_MODEL_NAME = "pdec-nr"
+
+
+def get_default_config():
+    default_cc = os.environ.get("DEFAULT_CC", "gcc-12")
+    default_cc_flag = os.environ.get("DEFAULT_CC_FLAG", "-O3")
+    default_cc_flags = shlex.split(default_cc_flag)
+
+    config = Config(
+        compiler=default_cc,
+        flags=default_cc_flags,
+    )
+
+    return config, default_cc, default_cc_flag, default_cc_flags
 
 
 def _disasm_one(bin_path: str):
@@ -115,7 +129,9 @@ def main():
         num_workers=args.jobs,
         disasm_chunksize=args.disasm_chunksize,
     )
+
     decompile_path = os.path.join(bench_dir, ".decompile")
+
     nd_json, repair_json = build_paths(
         bench=args.bench,
         init_repeat=args.init_repeat,
@@ -123,7 +139,12 @@ def main():
         repair_repeat=args.repair_repeat,
         repair_rounds=args.repair_rounds,
     )
-    config = Config(compiler="gcc-12", flags=["-O3"])
+
+    config, default_cc, default_cc_flag, default_cc_flags = get_default_config()
+
+    print(f"[config] DEFAULT_CC      = {default_cc}")
+    print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")
+    print(f"[config] parsed flags    = {default_cc_flags}")
 
     ## Phase 1: neural decompilation
     nd_decompiler = Decompiler(
@@ -137,6 +158,7 @@ def main():
         rounds=args.init_rounds,
     )
     nd_decompiler.export_records_json(nd_json)
+
     if os.path.exists(decompile_path):
         shutil.rmtree(decompile_path)
     os.makedirs(decompile_path, exist_ok=True)
@@ -156,6 +178,7 @@ def main():
         rounds=args.repair_rounds,
     )
     repair_decompiler.export_records_json(repair_json)
+
     if os.path.exists(decompile_path):
         shutil.rmtree(decompile_path)
     os.makedirs(decompile_path, exist_ok=True)

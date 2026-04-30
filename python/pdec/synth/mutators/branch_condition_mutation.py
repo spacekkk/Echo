@@ -102,7 +102,8 @@ class BranchConditionMutation:
 
     def _register_if_cond_rules(self):
         # Register rewrite rules for branch conditions.
-        # Some are equivalent and some are intentionally non-equivalent.
+        # These rules are used as compiler-targeted mutations; apply() does not
+        # filter them by source-level equivalence.
 
         cmp_swap = {
             "==": "==",
@@ -122,6 +123,15 @@ class BranchConditionMutation:
             "<=": [">", ">=", "<", "==", "!="],
             "==": ["!=", ">", "<", ">=", "<="],
             "!=": ["==", ">", "<", ">=", "<="],
+        }
+
+        diff_form_ops = {
+            ">": ("lhs_minus_rhs", ">"),
+            ">=": ("lhs_minus_rhs", ">="),
+            "<": ("rhs_minus_lhs", ">"),
+            "<=": ("rhs_minus_lhs", ">="),
+            "==": ("lhs_minus_rhs", "=="),
+            "!=": ("lhs_minus_rhs", "!="),
         }
 
         def match_swap_operands(src, node):
@@ -158,7 +168,7 @@ class BranchConditionMutation:
             return self._rebuild_chain(parts, op)
 
         def match_cmp_operator_mutation(src, node):
-            # Match comparison operators for non-equivalent mutation
+            # Match comparison operators for mutation
             info = self._binary_info(src, node)
             return info is not None and info["op"] in cmp_mutations
 
@@ -167,6 +177,54 @@ class BranchConditionMutation:
             info = self._binary_info(src, node)
             new_op = random.choice(cmp_mutations[info["op"]])
             return f"({info['lhs_text']}) {new_op} ({info['rhs_text']})"
+
+        def match_difference_form(src, node):
+            # Match comparison expressions that can be rewritten into
+            # subtraction-against-zero form.
+            info = self._binary_info(src, node)
+            if info is None:
+                return False
+
+            op = info["op"]
+            if op not in diff_form_ops:
+                return False
+
+            lhs_text = info["lhs_text"]
+            rhs_text = info["rhs_text"]
+
+            # Avoid repeatedly rewriting expressions that already compare
+            # a subtraction against zero.
+            zero_literals = {"0", "0L", "0U", "0UL", "0LL", "0ULL"}
+
+            if rhs_text in zero_literals and "-" in lhs_text:
+                return False
+
+            if lhs_text in zero_literals and "-" in rhs_text:
+                return False
+
+            return True
+
+        def apply_difference_form(src, node):
+            info = self._binary_info(src, node)
+            if info is None:
+                return None
+
+            op = info["op"]
+            if op not in diff_form_ops:
+                return None
+
+            direction, new_op = diff_form_ops[op]
+            lhs = info["lhs_text"]
+            rhs = info["rhs_text"]
+
+            if direction == "lhs_minus_rhs":
+                diff = f"({lhs}) - ({rhs})"
+            elif direction == "rhs_minus_lhs":
+                diff = f"({rhs}) - ({lhs})"
+            else:
+                return None
+
+            return f"({diff}) {new_op} 0"
 
         self.if_cond_rules.append({
             "name": "swap_operands",
@@ -181,13 +239,19 @@ class BranchConditionMutation:
             "apply": apply_swap_chain,
         })
         self.if_cond_rules.append({
+            "name": "difference_form",
+            "equivalent": False,
+            "match": match_difference_form,
+            "apply": apply_difference_form,
+        })
+        self.if_cond_rules.append({
             "name": "mutate_comparison_operator",
             "equivalent": False,
             "match": match_cmp_operator_mutation,
             "apply": apply_cmp_operator_mutation,
         })
 
-    def apply(self, code, max_tries=30, allow_non_equivalent=True):
+    def apply(self, code, max_tries=30):
         s = self.synth
         tu = s.parse(code)
         s.parse_cache[code] = tu
@@ -202,11 +266,6 @@ class BranchConditionMutation:
                 node = stack.pop()
 
                 for rule in self.if_cond_rules:
-                    if (not allow_non_equivalent) and (
-                        not rule.get("equivalent", False)
-                    ):
-                        continue
-
                     try:
                         if rule["match"](src, node):
                             candidates.append((rule, node))

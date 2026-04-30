@@ -1,6 +1,7 @@
 import os
 import json
 import glob
+import shlex
 import shutil
 import tempfile
 import subprocess
@@ -11,9 +12,29 @@ from pdec.compiler import Compiler
 from pdec.configs import Config
 from pdec.utils import edit_dist
 
-config = Config(compiler="gcc-12", flags=["-O3"])
-_GCC_REPO = "../../scripts/cc/gcc/12/bin/gcc"
-gcc    = _GCC_REPO if os.path.exists(_GCC_REPO) else (shutil.which("gcc-12") or "gcc")
+
+# ---------------------------------------------------------------------------
+# Environment-based compiler config
+# ---------------------------------------------------------------------------
+
+DEFAULT_CC = os.environ.get("DEFAULT_CC", "gcc-12")
+DEFAULT_CC_FLAG = os.environ.get("DEFAULT_CC_FLAG", "-O3")
+DEFAULT_CC_FLAGS = shlex.split(DEFAULT_CC_FLAG)
+
+# Used by pdec Compiler.apply(...)
+config = Config(
+    compiler=DEFAULT_CC,
+    flags=DEFAULT_CC_FLAGS,
+)
+
+# Used by direct subprocess compilation for functional tests.
+# If DEFAULT_CC is an absolute/relative path and exists, use it directly.
+# Otherwise resolve it from PATH.
+if os.path.exists(DEFAULT_CC):
+    gcc = DEFAULT_CC
+else:
+    gcc = shutil.which(DEFAULT_CC) or shutil.which("gcc-12") or shutil.which("gcc") or "gcc"
+
 _CLANG = "clang"
 
 # Turn this on for llm4dec / slade
@@ -28,6 +49,7 @@ def _prediction_paths(decompile_dir, task_name, ext):
     paths.extend(sorted(glob.glob(os.path.join(decompile_dir, f"{task_name}.hyp*.{ext}"))))
     return paths
 
+
 # ---------------------------------------------------------------------------
 # Forklift helpers — Clang-based compilation for .ll predictions
 # ---------------------------------------------------------------------------
@@ -35,32 +57,40 @@ def _prediction_paths(decompile_dir, task_name, ext):
 def _clang_asm_from_ll(ll_src, disassembler):
     """Compile LLVM IR → .o with clang -O3 → disassemble. Returns asm str or None."""
     with tempfile.TemporaryDirectory() as workdir:
-        ll_path  = os.path.join(workdir, "task.ll")
+        ll_path = os.path.join(workdir, "task.ll")
         bin_path = os.path.join(workdir, "task.o")
         with open(ll_path, "w") as f:
             f.write(ll_src)
-        r = subprocess.run(
+
+        subprocess.run(
             [_CLANG, "-O3", "-c", ll_path, "-o", bin_path],
-            capture_output=True, timeout=30,
+            capture_output=True,
+            timeout=30,
         )
+
         if not os.path.exists(bin_path):
             return None
+
         return disassembler.apply(bin_path)
 
 
 def _clang_asm_from_c(c_src, disassembler):
     """Compile C → .o with clang -O3 → disassemble (ground truth for forklift)."""
     with tempfile.TemporaryDirectory() as workdir:
-        c_path   = os.path.join(workdir, "task.c")
+        c_path = os.path.join(workdir, "task.c")
         bin_path = os.path.join(workdir, "task.o")
         with open(c_path, "w") as f:
             f.write(c_src)
-        r = subprocess.run(
+
+        subprocess.run(
             [_CLANG, "-O3", "-c", c_path, "-o", bin_path],
-            capture_output=True, timeout=30,
+            capture_output=True,
+            timeout=30,
         )
+
         if not os.path.exists(bin_path):
             return None
+
         return disassembler.apply(bin_path)
 
 
@@ -71,22 +101,24 @@ def _clang_asm_from_c(c_src, disassembler):
 def worker(item):
     cc = Compiler()
 
-    task_name     = item["task_name"]
-    test          = item["test"]
+    task_name = item["task_name"]
+    test = item["test"]
     decompile_dir = item.get("_decompile_dir", ".decompile")
-    is_forklift   = item.get("_is_forklift", False)
+    is_forklift = item.get("_is_forklift", False)
 
-    bin_path  = f".binary/{task_name}.o"
+    bin_path = f".binary/{task_name}.o"
     pred_paths = _prediction_paths(decompile_dir, task_name, "ll" if is_forklift else "c")
+
     if not pred_paths:
         return None
 
     # --- assembly comparison ---
     if is_forklift:
         func_dep = item.get("func_dep") or ""
-        func     = item.get("func", "")
-        gt_src   = (func_dep.rstrip() + "\n" + func) if func_dep.strip() else func
-        gt_asm   = _clang_asm_from_c(gt_src, cc.disassembler)
+        func = item.get("func", "")
+        gt_src = (func_dep.rstrip() + "\n" + func) if func_dep.strip() else func
+        gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
+
         if gt_asm is None:
             return None
     else:
@@ -114,6 +146,7 @@ def worker(item):
 
         dist = edit_dist(gt_asm, asm)
         best_dist = dist if best_dist is None else min(best_dist, dist)
+
         if dist == 0:
             best_match = True
             best_valid = True
@@ -121,11 +154,13 @@ def worker(item):
 
         # --- IO functional test ---
         if is_forklift:
-            # clang can compile .c (test harness) + .ll (prediction) together
+            # clang can compile .c test harness + .ll prediction together
             test_c_path = f".eval/{task_name}_test_{hyp_idx}.c"
             hyp_exe_path = f"{exe_path}_{hyp_idx}"
+
             with open(test_c_path, "w") as f:
                 f.write(test)
+
             try:
                 subprocess.run(
                     [_CLANG, "-O0", test_c_path, pred_path, "-o", hyp_exe_path, "-lm"],
@@ -135,28 +170,38 @@ def worker(item):
                     timeout=30,
                 )
                 subprocess.run(
-                    [hyp_exe_path], check=True,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                    [hyp_exe_path],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
                 )
                 best_valid = True
                 break
             except Exception:
                 pass
+
         else:
             test_c_path = f".eval/{task_name}_{hyp_idx}.c"
             hyp_exe_path = f"{exe_path}_{hyp_idx}"
+
             with open(test_c_path, "w") as f:
                 f.write(pred_for_compile + "\n" + test)
+
             try:
                 subprocess.run(
-                    [gcc, "-O0", test_c_path, "-o", hyp_exe_path, "-lm"],
+                    [gcc, *DEFAULT_CC_FLAGS, test_c_path, "-o", hyp_exe_path, "-lm"],
                     check=True,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    timeout=30,
                 )
                 subprocess.run(
-                    [hyp_exe_path], check=True,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                    [hyp_exe_path],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
                 )
                 best_valid = True
                 break
@@ -165,17 +210,24 @@ def worker(item):
 
     if best_dist is None:
         return None
-    return (task_name, best_dist, best_match, best_valid)
+
+    return task_name, best_dist, best_match, best_valid
 
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("-m", "--model", default="pdec",
-                        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.")
+    parser.add_argument(
+        "-m",
+        "--model",
+        default="pdec",
+        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.",
+    )
     args = parser.parse_args()
+
     decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
-    is_forklift   = args.model.startswith('forklift')
+    is_forklift = args.model.startswith("forklift")
 
     with open("data.json", "r") as f:
         data = json.load(f)
@@ -184,20 +236,27 @@ if __name__ == "__main__":
 
     for item in data:
         item["_decompile_dir"] = decompile_dir
-        item["_is_forklift"]   = is_forklift
+        item["_is_forklift"] = is_forklift
+
+    print(f"[config] DEFAULT_CC      = {DEFAULT_CC}")
+    print(f"[config] resolved gcc    = {gcc}")
+    print(f"[config] DEFAULT_CC_FLAG = {DEFAULT_CC_FLAG}")
+    print(f"[config] parsed flags    = {DEFAULT_CC_FLAGS}")
 
     with Pool(cpu_count()) as p:
         results = list(p.map(worker, data))
 
     results = [r for r in results if r is not None]
 
-    total   = len(data)
-    dists   = [r[1] for r in results]
+    total = len(data)
+    dists = [r[1] for r in results]
     matches = [r for r in results if r[2]]
-    valids  = [r for r in results if r[3]]
+    valids = [r for r in results if r[3]]
 
-    print(f"\n[human_eval/{args.model}] Evaluated {len(results)}/{total} tasks "
-          f"({total - len(results)} missing from {decompile_dir}/)")
-    print("exe ratio    : %.4f" % (len(valids)  / total))
+    print(
+        f"\n[human_eval/{args.model}] Evaluated {len(results)}/{total} tasks "
+        f"({total - len(results)} missing from {decompile_dir}/)"
+    )
+    print("exe ratio    : %.4f" % (len(valids) / total))
     print("match ratio  : %.4f" % (len(matches) / total))
     print("avg dist     : %.4f" % (sum(dists) / len(dists) if dists else float("nan")))
