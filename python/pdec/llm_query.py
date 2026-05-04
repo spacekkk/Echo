@@ -19,6 +19,8 @@ def query(prompt, client_type = "azure", model = "gpt-5-mini"):
         openai.base_url = 'https://aigc.x-see.cn/v1/'
         openai.api_key = os.getenv("OPENAI_API_KEY")
         client = openai
+    elif client_type == "openai_official":
+        client = openai.OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
     else:
         client = AzureOpenAI(api_version        = "2024-12-01-preview",
                              azure_endpoint     = "https://iprc1.cognitiveservices.azure.com/",
@@ -38,6 +40,21 @@ def query(prompt, client_type = "azure", model = "gpt-5-mini"):
                                                   model=model)
         if response != None:
             response = response.choices[0].message.content
+    elif client_type == "openai_official":
+        response = client.responses.create(
+            model=model,
+            input=[
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            max_output_tokens=8192,
+            reasoning={"effort": "medium"},
+        )
+        if response != None:
+            response = response.output_text
+
     if response == None:
         return None
     else:

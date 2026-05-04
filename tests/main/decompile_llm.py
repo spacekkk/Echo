@@ -21,13 +21,6 @@ from pdec.llm_query import call_llm
 
 
 disasm = DisAssembler()
-llms = [
-    "gpt-5-mini",
-    "gpt-4o",
-    "DeepSeek-R1-0528",
-    "DeepSeek-V3-0324",
-]
-
 def gen_prompts(name, bin_paths):
     print("Generating Prompts ...")
     asms = [disasm.apply(p) for p in tqdm(bin_paths)]
@@ -58,7 +51,7 @@ def dec(bench_dir, name, repeat):
     # Call Model
     print("Querying model ...")
     prompts = prompts * repeat
-    args = [(x, "azure", name) for x in prompts]
+    args = [(x, "openai_official", name) for x in prompts]
     results = safe_run(64, call_llm, args, timeout = 60 * 4)
     res = {}
     for idx, out in enumerate(results):
@@ -93,7 +86,8 @@ def dec(bench_dir, name, repeat):
 # -------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", "--name", type=str, default = "DeepSeek-V3-0324")
+    parser.add_argument("-n", "--name", type=str, default = "gpt-5.4")
+  # parser.add_argument("-n", "--name", type=str, default = "DeepSeek-R1-0528")
     parser.add_argument("-b", "--bench", type=str, default="human_eval")
   # parser.add_argument("-b", "--bench", type=str, default="synthesis")
    #parser.add_argument("-b", "--bench", type=str, default="exebench")
