@@ -20,6 +20,14 @@ __version__ = 0.1
 _DEFAULT_CMD_TIMEOUT = 5
 _ROOT_PATH_FOR_JSON_HPP = os.path.dirname(__file__)
 _SYNTH_LIBS_PATH = os.path.dirname(__file__)
+_CXX = (
+    os.environ.get("CXX")
+    or shutil.which("g++-12")
+    or shutil.which("g++")
+    or shutil.which("x86_64-linux-gnu-g++-12")
+    or shutil.which("clang++-14")
+    or "g++"
+)
 
 
 def _run_command(command: str, stdin: Optional[str] = None, timeout: Optional[int] = _DEFAULT_CMD_TIMEOUT) -> Tuple[str, str]:
@@ -76,7 +84,7 @@ class _DefaultAssembler(_Assembler):
                 with _get_tmp_path(content=cpp_wrapper, suffix='.cpp') as cpp_path, \
                         _get_tmp_path(content=func_assembly, suffix='.s') as s_path:
 
-                    cmd = f'g++ -fpermissive -O0 -o {executable_path} {cpp_path} {s_path} -I {_ROOT_PATH_FOR_JSON_HPP} -I{_SYNTH_LIBS_PATH}'
+                    cmd = f'{_CXX} -fpermissive -O0 -o {executable_path} {cpp_path} {s_path} -I {_ROOT_PATH_FOR_JSON_HPP} -I{_SYNTH_LIBS_PATH}'
 
                     stdout, stderr = _run_command(cmd)
 

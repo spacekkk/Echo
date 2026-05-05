@@ -2,6 +2,7 @@ import os
 import re
 import json
 import glob
+import sys
 import shlex
 import shutil
 import subprocess
@@ -35,6 +36,14 @@ gcc = (
 )
 
 _CLANG = os.environ.get("DEFAULT_CLANG", "clang")
+_CXX = (
+    os.environ.get("CXX")
+    or shutil.which("g++-12")
+    or shutil.which("g++")
+    or shutil.which("x86_64-linux-gnu-g++-12")
+    or shutil.which("clang++-14")
+    or "g++"
+)
 
 NUM_WORKERS = int(os.environ.get("NUM_WORKERS", "8"))
 
@@ -97,7 +106,7 @@ class _ClangLLAssembler:
 
             result = subprocess.run(
                 [
-                    "g++",
+                    _CXX,
                     "-fpermissive",
                     "-O0",
                     "-o",
@@ -113,7 +122,7 @@ class _ClangLLAssembler:
 
             if result.returncode != 0 or not os.path.exists(exe_path):
                 raise RuntimeError(
-                    "g++ wrapper compile/link failed\n"
+                    f"{_CXX} wrapper compile/link failed\n"
                     + result.stderr
                 )
 
@@ -146,7 +155,33 @@ def _clang_asm_from_ll(ll_src, disassembler):
         if result.returncode != 0 or not os.path.exists(bin_path):
             return None
 
-        return disassembler.apply(bin_path)
+        try:
+            return disassembler.apply(bin_path)
+        except Exception:
+            return None
+
+
+def _load_forklift_symbols():
+    repo_root = Path(__file__).resolve().parents[3]
+    forklift_root = repo_root / "forklift"
+
+    if not forklift_root.exists():
+        return None, None
+
+    added_path = False
+    if str(forklift_root) not in sys.path:
+        sys.path.insert(0, str(forklift_root))
+        added_path = True
+
+    try:
+        from forklift.asm import Clang as ForkliftClang
+        from forklift.utils import InferenceDataset
+        return ForkliftClang, InferenceDataset
+    except Exception:
+        return None, None
+    finally:
+        if added_path and sys.path and sys.path[0] == str(forklift_root):
+            sys.path.pop(0)
 
 
 def _clang_asm_from_c(c_src, disassembler):
@@ -167,7 +202,72 @@ def _clang_asm_from_c(c_src, disassembler):
         if result.returncode != 0 or not os.path.exists(bin_path):
             return None
 
-        return disassembler.apply(bin_path)
+        try:
+            return disassembler.apply(bin_path)
+        except Exception:
+            return None
+
+
+def _forklift_gt_asm_from_row(row):
+    ForkliftClang, InferenceDataset = _load_forklift_symbols()
+    if ForkliftClang is None or InferenceDataset is None:
+        return None
+
+    sample = {
+        "func_def": row.get("func_def", ""),
+        "deps": row.get("real_deps") or "",
+        "fname": row["fname"],
+    }
+
+    try:
+        rows = list(InferenceDataset([sample], compilers_keys=["clang_x86_O3"]))
+    except Exception:
+        return None
+
+    if not rows:
+        return None
+
+    asm = rows[0].get("asm") or {}
+    targets = asm.get("target") or []
+    codes = asm.get("code") or []
+
+    try:
+        idx = targets.index("real_clang_x86_O3")
+    except ValueError:
+        return None
+
+    return codes[idx]
+
+
+def _forklift_pred_asm_from_ll(ll_src, fname):
+    ForkliftClang, _ = _load_forklift_symbols()
+    if ForkliftClang is None:
+        return None
+
+    compiler = ForkliftClang(arch="x86", o="3")
+
+    with tempfile.TemporaryDirectory() as workdir:
+        ll_path = os.path.join(workdir, "task.ll")
+        with open(ll_path, "w", encoding="utf-8") as f:
+            f.write(ll_src)
+
+        result = subprocess.run(
+            [_CLANG, "-S", "-O3", "-x", "ir", ll_path, "-o", "/dev/stdout"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        if result.returncode != 0:
+            return None
+
+        all_asm = result.stdout
+
+    try:
+        _, func_asm, _ = compiler._gas_get_func_asm_from_all_asm(all_asm=all_asm, fname=fname)
+        return compiler._asm_replace_constants_with_literals(all_asm=all_asm, func_asm=func_asm)
+    except Exception:
+        return None
 
 
 psychec_gen_path = "../../../psychec/psychecgen"
@@ -302,6 +402,11 @@ def worker(row):
                 gt_src = func_def
 
             gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
+            use_forklift_style_asm = False
+
+            if gt_asm is None:
+                gt_asm = _forklift_gt_asm_from_row(row)
+                use_forklift_style_asm = gt_asm is not None
 
             if gt_asm is None:
                 print(f"ERR {task_name} clang compile failed", flush=True)
@@ -317,7 +422,10 @@ def worker(row):
                 pred = f.read()
 
             if is_forklift:
-                asm = _clang_asm_from_ll(pred, cc.disassembler)
+                if use_forklift_style_asm:
+                    asm = _forklift_pred_asm_from_ll(pred, row["fname"])
+                else:
+                    asm = _clang_asm_from_ll(pred, cc.disassembler)
 
                 if asm is None:
                     continue

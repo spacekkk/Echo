@@ -278,6 +278,19 @@ def _load_exebench(bench_dir: str):
             yield task_name, fname, c_source, None
 
 
+def _load_exebench_real(bench_dir: str):
+    """exebench_real data.json is a list; compile real_deps+func_def to GAS."""
+    with open(os.path.join(bench_dir, 'data.json')) as f:
+        data = json.load(f)
+    for entry in data:
+        task_name = entry['task_name']
+        fname     = entry['fname']
+        real_deps = entry.get('real_deps') or ''
+        func_def  = entry.get('func_def', '')
+        c_source  = (real_deps.rstrip() + '\n' + func_def) if real_deps.strip() else func_def
+        yield task_name, fname, c_source, None
+
+
 def _load_human_eval(bench_dir: str):
     """human_eval data.json is a list; function name is always func0."""
     with open(os.path.join(bench_dir, 'data.json')) as f:
@@ -294,6 +307,7 @@ def _load_human_eval(bench_dir: str):
 _LOADERS = {
     'synthesis':  _load_synthesis,
     'exebench':   _load_exebench,
+    'exebench_real': _load_exebench_real,
     'human_eval': _load_human_eval,
 }
 

@@ -40,11 +40,13 @@ def format_c_code(code: str, style='Google'):
     code = re.sub('^\\s*#\\s*\\d+.*$', '', code, flags=re.MULTILINE)
     code = clean_attrs(code)
 
-    result = subprocess.run(['clang-format', f'--style={style}'],
-                           input=code.encode('utf-8'),
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           check=True)
-    code = result.stdout.decode('utf-8')
+    clang_format = shutil.which('clang-format')
+    if clang_format:
+        result = subprocess.run([clang_format, f'--style={style}'],
+                               input=code.encode('utf-8'),
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               check=True)
+        code = result.stdout.decode('utf-8')
     code = code.replace('\n\n', '\n')
     code = clean_attrs(code)
     return code

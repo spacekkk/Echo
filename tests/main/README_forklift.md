@@ -1,6 +1,6 @@
 # Forklift Decompiler — PDec Benchmark Runner
 
-`decompile_forklift.py` runs the Forklift BART model over all three PDec
+`decompile_forklift.py` runs the Forklift BART model over all four PDec
 benchmarks and reports metrics.
 
 ---
@@ -16,6 +16,7 @@ Public HuggingFace model · Device: CUDA · Outputs: `.decompile_forklift/`
 |------------|------:|----------:|--------:|----------:|------------:|---------:|
 | synthesis  |   112 |       100 |      12 |     45.5% |        8.9% |    0.137 |
 | exebench   |   200 |       190 |      10 |     68.0% |       63.0% |    0.028 |
+| exebench_real | 200 |       193 |       7 |     46.5% |       30.0% |    0.146 |
 | human_eval |   164 |       146 |      18 |      7.9% |        4.9% |    0.271 |
 
 ### Model 2: clang O3 → LLVM IR O3 (`clang_opt3_ir_opt3-ir_opt3`)
@@ -27,6 +28,7 @@ Local model checkpoint · Device: CUDA · Outputs: `.decompile_forklift_clang_o3
 |------------|------:|----------:|--------:|----------:|------------:|---------:|
 | synthesis  |   112 |       100 |      12 |     10.7% |        7.1% |    0.134 |
 | exebench   |   200 |       190 |      10 |     68.5% |       63.5% |    0.040 |
+| exebench_real | 200 |       192 |       8 |     45.5% |       31.5% |    0.133 |
 | human_eval |   164 |       146 |      18 |      3.7% |        3.7% |    0.210 |
 
 - **exe ratio** — fraction of *all* tasks passing the IO functional test (skips count as failures)
@@ -38,6 +40,12 @@ Local model checkpoint · Device: CUDA · Outputs: `.decompile_forklift_clang_o3
 - On exebench, almost all valid tasks are exact assembly matches. Non-matching compiled
   hypotheses are checked against all available ExeBench synthetic IO pairs after linking
   the LLVM object with both `synth_deps` and the per-test dummy functions.
+- On exebench_real, compiled LLVM predictions are checked against the benchmark's
+  `real_io_pairs` and compared to assembly rebuilt from the real-source context.
+  The real-benchmark IO wrapper now resolves the C++ linker via an absolute path
+  (`CXX` / `g++-12` / `g++` fallback) instead of relying on a bare `g++` token in
+  worker subprocesses, so `exe ratio` now reflects real IO passes rather than
+  collapsing to exact-match-only behavior.
 
 ### IR compile rates and failure analysis
 
@@ -116,6 +124,13 @@ collapsing the compile rate.
 | task_187  | `Display`                          |
 | task_194  | `c2c_add_stats`                    |
 
+**exebench_real, public O3→Oz run (7 skipped):**
+`task_18`, `task_53`, `task_56`, `task_112`, `task_137`, `task_159`, `task_181`
+
+**exebench_real, local O3→O3 run (8 skipped):**
+`task_18`, `task_53`, `task_56`, `task_65`, `task_112`, `task_137`, `task_159`,
+`task_181`
+
 **human_eval (18 skipped):**
 `task_10`, `task_19`, `task_27`, `task_32`, `task_37`, `task_44`, `task_50`,
 `task_81`, `task_88`, `task_105`, `task_110`, `task_119`, `task_120`,
@@ -131,6 +146,7 @@ For each benchmark:
 ├─ 1. Load data.json
 │       synthesis  → compile ref.c + real_deps with clang -O3 → x86 asm
 │       exebench   → reuse stored HF angha_clang_x86_O3 assembly
+│       exebench_real → compile real_deps + func_def with clang -O3 → x86 asm
 │       human_eval → compile func_dep + func with clang -O3 → x86 asm
 │
 ├─ 2. Tokenise via Forklift's evaluator/data processor
@@ -185,7 +201,7 @@ pip install -e ../forklift
 **Model 1 — clang O3 → IR Oz (public HuggingFace model):**
 ```bash
 conda run -n forklift python3 tests/main/decompile_forklift.py \
-    --benchmarks synthesis exebench human_eval \
+    --benchmarks synthesis exebench exebench_real human_eval \
     --compiler clang \
     --device cuda
 ```
@@ -193,7 +209,7 @@ conda run -n forklift python3 tests/main/decompile_forklift.py \
 **Model 2 — clang O3 → IR O3 (local checkpoint):**
 ```bash
 conda run -n forklift python3 tests/main/decompile_forklift.py \
-    --benchmarks synthesis exebench human_eval \
+    --benchmarks synthesis exebench exebench_real human_eval \
     --compiler clang_o3 \
     --model-path ../forklift/models/export-clang_opt3_ir_opt3-ir_opt3_new_new_train-2023-12-01-1039-6cc4-6d5a-checkpoint_best \
     --device cuda
@@ -201,7 +217,7 @@ conda run -n forklift python3 tests/main/decompile_forklift.py \
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--benchmarks` | all three | Space-separated subset |
+| `--benchmarks` | all four | Space-separated subset |
 | `--forklift-dir` | `../forklift` | Path to the forklift repo root |
 | `--compiler` | `clang` | `clang` (O3→Oz HF), `clang_o3` (O3→O3 local), `gcc` (provide `--model-path`) |
 | `--model-path` | HF model ID | Local path or HuggingFace ID for the model |

@@ -129,6 +129,17 @@ def _load_exebench(bench_dir):
         yield task_name, fname, func_def, deps, model_row
 
 
+def _load_exebench_real(bench_dir):
+    with open(os.path.join(bench_dir, 'data.json')) as f:
+        data = json.load(f)
+    for entry in data:
+        task_name = entry['task_name']
+        fname     = entry['fname']
+        func_def  = entry.get('func_def', '')
+        deps      = entry.get('real_deps') or ''
+        yield task_name, fname, func_def, deps
+
+
 def _load_human_eval(bench_dir):
     with open(os.path.join(bench_dir, 'data.json')) as f:
         data = json.load(f)
@@ -143,6 +154,7 @@ def _load_human_eval(bench_dir):
 _LOADERS = {
     'synthesis':  _load_synthesis,
     'exebench':   _load_exebench,
+    'exebench_real': _load_exebench_real,
     'human_eval': _load_human_eval,
 }
 

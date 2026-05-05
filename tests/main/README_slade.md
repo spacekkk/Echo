@@ -1,6 +1,6 @@
 # SLaDe Decompiler — PDec Benchmark Runner
 
-`decompile_slade.py` runs the SLaDe BART model over all three PDec
+`decompile_slade.py` runs the SLaDe BART model over all four PDec
 benchmarks and reports metrics.
 
 ---
@@ -14,6 +14,7 @@ Return sequences: 5 · PsycheC: enabled
 |------------|------:|----------:|-----------:|--------------:|------------:|----------:|------------:|---------:|
 | synthesis  |   112 |        89 |        445 |            87 |          23 |     42.9% |       34.8% |    0.147 |
 | exebench   |   200 |       186 |        930 |           176 |          14 |     58.5% |       57.5% |    0.071 |
+| exebench_real | 200 |       122 |        610 |           113 |          18 |     28.0% |       26.5% |    0.151 |
 | human_eval |   164 |        98 |        490 |            54 |          66 |      8.5% |        5.5% |    0.317 |
 
 - **exe ratio** — fraction of *all* tasks passing the IO functional test (skips count as failures)
@@ -22,7 +23,14 @@ Return sequences: 5 · PsycheC: enabled
 - **Generated** counts benchmark functions with at least one non-empty SLaDe hypothesis
 - **Hypotheses** counts saved top-5 files (`.c` plus `.hyp1.c` ... `.hyp4.c`)
 - **Eval compiled** counts functions where at least one hypothesis compiled far enough for the eval script to score it
-- All model skips are token overflow (`model_fail`); `asm_fail = 0` across all benchmarks
+- **Model skips** counts token-limit drops (`model_fail`); on `exebench_real` there are
+  also 60 assembly-preprocessing failures before generation (`asm_fail`)
+- `exebench_real` additionally needs benchmark-side reference objects for disassembly;
+  on this machine 199/200 build successfully, with `task_126` failing during the
+  reference-binary preprocessing step.
+- After fixing the shared `g++`/C++ linker resolution in the real ExeBench wrapper,
+  SLaDe's `exebench_real` functional score moved slightly above exact-match
+  (`28.0%` exe vs `26.5%` match), confirming that IO tests are now running there too.
 
 ### Paper/artifact alignment
 
@@ -32,6 +40,8 @@ This runner now matches the key SLaDe artifact choices for x86 O3:
 - Eval scripts try all saved hypotheses and accept the first exact assembly match or IO-correct hypothesis.
 - ExeBench Slade IO uses the first 10 synthetic IO tests, matching the artifact's `n_tests = 10`.
 - ExeBench Slade predictions are compiled with the original `synth_deps` context, as in the artifact.
+- ExeBench-real uses the benchmark's `real_io_pairs` and `real_deps`; this is a PDec
+  extension rather than a paper/artifact benchmark.
 
 The ExeBench number is now directionally consistent with the paper's x86 O3
 result. It is not a direct paper reproduction because this repo evaluates the
@@ -40,8 +50,9 @@ local 200-function PDec ExeBench subset, while the paper/artifact reports over
 
 ### Skipped functions
 
-All skips are due to the BART model's 1024-token input limit — functions whose
-GAS assembly exceeds this are silently dropped.
+Most skips are due to the BART model's 1024-token input limit. On
+`exebench_real`, the missing set also includes assembly-preprocessing failures
+before the prompt ever reaches the model.
 
 **synthesis (23 skipped):**
 `binary_mul_sum`, `count_odds`, `dag_src`, `elementwise_sum_of_negated_sum_and_max`,
@@ -69,6 +80,19 @@ GAS assembly exceeds this are silently dropped.
 | task_187 | `Display`                         |
 | task_188 | `kalmanFilterY`                   |
 
+**exebench_real (78 not generated = 60 asm-preprocess failures + 18 token-limit skips):**
+`task_0`, `task_4`, `task_6`, `task_8`, `task_14`, `task_18`, `task_24`, `task_26`,
+`task_28`, `task_31`, `task_32`, `task_35`, `task_36`, `task_37`, `task_39`, `task_45`,
+`task_53`, `task_54`, `task_56`, `task_60`, `task_62`, `task_63`, `task_64`, `task_65`,
+`task_67`, `task_74`, `task_76`, `task_77`, `task_79`, `task_82`, `task_86`, `task_88`,
+`task_89`, `task_90`, `task_93`, `task_94`, `task_96`, `task_97`, `task_98`, `task_104`,
+`task_105`, `task_106`, `task_107`, `task_108`, `task_111`, `task_112`, `task_114`,
+`task_116`, `task_118`, `task_120`, `task_126`, `task_129`, `task_130`, `task_134`,
+`task_135`, `task_136`, `task_137`, `task_144`, `task_149`, `task_151`, `task_154`,
+`task_156`, `task_159`, `task_160`, `task_162`, `task_165`, `task_167`, `task_169`,
+`task_180`, `task_181`, `task_187`, `task_188`, `task_191`, `task_193`, `task_195`,
+`task_196`, `task_198`, `task_199`
+
 **human_eval (66 skipped):**
 `task_1`, `task_4`, `task_5`, `task_8`, `task_10`, `task_11`, `task_15`, `task_17`,
 `task_19`, `task_21`, `task_22`, `task_26`, `task_27`, `task_32`, `task_33`, `task_34`,
@@ -90,6 +114,7 @@ For each benchmark:
 ├─ 1. Load data.json
 │       synthesis  → compile ref.c + real_deps with gcc-12 -S -O3 → GAS asm
 │       exebench   → reuse stored angha_gcc_x86_O3 asm (falls back to compiling)
+│       exebench_real → compile real_deps + func_def with gcc-12 -S -O3 → GAS asm
 │       human_eval → compile func_dep + func with gcc-12 -S -O3 → GAS asm
 │
 ├─ 2. Tokenise
@@ -170,13 +195,13 @@ stack install --local-bin-path ../
 
 ```bash
 python3 tests/main/decompile_slade.py \
-    --benchmarks synthesis exebench human_eval \
+    --benchmarks synthesis exebench exebench_real human_eval \
     --device cuda
 ```
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--benchmarks` | all three | Space-separated subset |
+| `--benchmarks` | all four | Space-separated subset |
 | `--slade-dir` | `../slade_artifact/slade_artifact_cgo24_second` | Path to SLaDe artifact |
 | `--compiler` | `gcc` | `gcc` or `clang` |
 | `--device` | auto | `cpu` / `cuda` / `cuda:0` |

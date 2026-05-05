@@ -35,6 +35,14 @@ gcc = (
 )
 
 _CLANG = os.environ.get("DEFAULT_CLANG", "clang")
+_CXX = (
+    os.environ.get("CXX")
+    or shutil.which("g++-12")
+    or shutil.which("g++")
+    or shutil.which("x86_64-linux-gnu-g++-12")
+    or shutil.which("clang++-14")
+    or "g++"
+)
 
 # Turn this on for llm4dec / slade
 need_header = False
@@ -83,7 +91,7 @@ class _ClangLLAssembler:
                 f.write(cpp_src)
 
             subprocess.run(
-                ["g++", "-fpermissive", "-O0", "-o", exe_path, cpp_path, obj_path, f"-I{self._ROOT}"],
+                [_CXX, "-fpermissive", "-O0", "-o", exe_path, cpp_path, obj_path, f"-I{self._ROOT}"],
                 capture_output=True,
                 timeout=30,
                 check=True,

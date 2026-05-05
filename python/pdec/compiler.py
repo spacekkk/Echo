@@ -96,7 +96,7 @@ class Compiler:
             def try_link(funcs):
                 with open(s_path, "w") as f:
                     f.write(build_stub_asm(funcs))
-                cmd = [compiler] + flags + ["-lm"] + [c_path, s_path, "-o", bin_path]
+                cmd = [compiler] + flags + [c_path, s_path, "-lm", "-o", bin_path]
                 res = subprocess.run(cmd, capture_output=True, text=True)
                 return cmd, res
 
