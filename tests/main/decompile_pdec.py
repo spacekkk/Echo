@@ -16,11 +16,11 @@ from pdec.configs import Config
 
 
 # Decompile
-ND_SERVER = "http://10.200.198.55:8000"
+ND_SERVER = "http://10.200.198.51:8000"
 ND_MODEL_NAME = "pdec-nd"
 
 # Repair
-NR_SERVER = "http://10.200.80.14:8000"
+NR_SERVER = "http://10.200.198.53:8000"
 NR_MODEL_NAME = "pdec-nr"
 
 
@@ -112,15 +112,16 @@ def build_paths(
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("-b", "--bench", type=str, default="human_eval")
+    parser.add_argument("-b", "--bench", type=str, default="exebench_real")
     parser.add_argument("--init-repeat", type=int, default=10)
     parser.add_argument("--init-rounds", type=int, default=10)
     parser.add_argument("--repair-repeat", type=int, default=2)
-    parser.add_argument("--repair-rounds", type=int, default=15)
+    parser.add_argument("--repair-rounds", type=int, default=10)
     parser.add_argument("-k", "--topk", type=int, default=5)
     parser.add_argument("-j", "--jobs", type=int, default=None)
     parser.add_argument("--disasm-chunksize", type=int, default=1)
     parser.add_argument("--n-gpus", type=int, default=8)
+    parser.add_argument("--unknown-configs", action="store_true")
     args = parser.parse_args()
     print(args)
 
@@ -152,7 +153,11 @@ def main():
         model_name=ND_MODEL_NAME,
         n_gpus=args.n_gpus,
     )
-    nd_decompiler.set_tasks(task_names, asms, config=config)
+    if args.unknown_configs:
+        nd_decompiler.set_tasks(task_names, asms)
+    else:
+        nd_decompiler.set_tasks(task_names, asms, config=config)
+
     nd_decompiler.apply_neural_decompile(
         n_repeats=args.init_repeat,
         rounds=args.init_rounds,
@@ -170,7 +175,11 @@ def main():
         model_name=NR_MODEL_NAME,
         n_gpus=args.n_gpus,
     )
-    repair_decompiler.set_tasks(task_names, asms, config=config)
+    if args.unknown_configs:
+        repair_decompiler.set_tasks(task_names, asms)
+    else:
+        repair_decompiler.set_tasks(task_names, asms, config=config)
+
     repair_decompiler.load_records_json(nd_json)
     repair_decompiler.apply_neural_repair(
         topk=args.topk,

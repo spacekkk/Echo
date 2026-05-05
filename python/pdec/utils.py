@@ -180,12 +180,12 @@ def safe_run(
                 results[idx] = None
 
             finished += 1
-            print(
-                f"Progress: {finished}/{total} ({finished/total:.1%}), "
-                f"killed: {killed_cnt}, time: {time.time()-st:.1f}s",
-                end="\r",
-                flush=True,
-            )
+          # print(
+          #     f"Progress: {finished}/{total} ({finished/total:.1%}), "
+          #     f"killed: {killed_cnt}, time: {time.time()-st:.1f}s",
+          #     end="\r",
+          #     flush=True,
+          # )
         time.sleep(0.0001)
 
     print()

@@ -17,6 +17,13 @@ from pdec.utils import edit_dist
 # Environment-based compiler config
 # ---------------------------------------------------------------------------
 
+def get_bool_env(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "y", "on")
+
+
 DEFAULT_CC = os.environ.get("DEFAULT_CC", "gcc-12")
 DEFAULT_CC_FLAG = os.environ.get("DEFAULT_CC_FLAG", "-O3")
 DEFAULT_CC_FLAGS = shlex.split(DEFAULT_CC_FLAG)
@@ -35,18 +42,23 @@ if os.path.exists(DEFAULT_CC):
 else:
     gcc = shutil.which(DEFAULT_CC) or shutil.which("gcc-12") or shutil.which("gcc") or "gcc"
 
-_CLANG = "clang"
+_CLANG = os.environ.get("DEFAULT_CLANG", "clang")
 
 # Turn this on for llm4dec / slade
-need_header = False
+need_header = get_bool_env("NEED_HEADER", default=False)
 
 
 def _prediction_paths(decompile_dir, task_name, ext):
     primary = os.path.join(decompile_dir, f"{task_name}.{ext}")
     paths = []
+
     if os.path.exists(primary):
         paths.append(primary)
-    paths.extend(sorted(glob.glob(os.path.join(decompile_dir, f"{task_name}.hyp*.{ext}"))))
+
+    paths.extend(
+        sorted(glob.glob(os.path.join(decompile_dir, f"{task_name}.hyp*.{ext}")))
+    )
+
     return paths
 
 
@@ -55,15 +67,16 @@ def _prediction_paths(decompile_dir, task_name, ext):
 # ---------------------------------------------------------------------------
 
 def _clang_asm_from_ll(ll_src, disassembler):
-    """Compile LLVM IR → .o with clang -O3 → disassemble. Returns asm str or None."""
+    """Compile LLVM IR -> .o with clang DEFAULT_CC_FLAG -> disassemble. Returns asm str or None."""
     with tempfile.TemporaryDirectory() as workdir:
         ll_path = os.path.join(workdir, "task.ll")
         bin_path = os.path.join(workdir, "task.o")
+
         with open(ll_path, "w") as f:
             f.write(ll_src)
 
         subprocess.run(
-            [_CLANG, "-O3", "-c", ll_path, "-o", bin_path],
+            [_CLANG, *DEFAULT_CC_FLAGS, "-c", ll_path, "-o", bin_path],
             capture_output=True,
             timeout=30,
         )
@@ -75,15 +88,16 @@ def _clang_asm_from_ll(ll_src, disassembler):
 
 
 def _clang_asm_from_c(c_src, disassembler):
-    """Compile C → .o with clang -O3 → disassemble (ground truth for forklift)."""
+    """Compile C -> .o with clang DEFAULT_CC_FLAG -> disassemble."""
     with tempfile.TemporaryDirectory() as workdir:
         c_path = os.path.join(workdir, "task.c")
         bin_path = os.path.join(workdir, "task.o")
+
         with open(c_path, "w") as f:
             f.write(c_src)
 
         subprocess.run(
-            [_CLANG, "-O3", "-c", c_path, "-o", bin_path],
+            [_CLANG, *DEFAULT_CC_FLAGS, "-c", c_path, "-o", bin_path],
             capture_output=True,
             timeout=30,
         )
@@ -107,7 +121,11 @@ def worker(item):
     is_forklift = item.get("_is_forklift", False)
 
     bin_path = f".binary/{task_name}.o"
-    pred_paths = _prediction_paths(decompile_dir, task_name, "ll" if is_forklift else "c")
+    pred_paths = _prediction_paths(
+        decompile_dir,
+        task_name,
+        "ll" if is_forklift else "c",
+    )
 
     if not pred_paths:
         return None
@@ -136,11 +154,13 @@ def worker(item):
 
         if is_forklift:
             asm = _clang_asm_from_ll(pred, cc.disassembler)
+
             if asm is None:
                 continue
         else:
             pred_for_compile = item["func_dep"] + "\n" + pred if need_header else pred
             asm = cc.apply(pred_for_compile, config)
+
             if asm is None:
                 continue
 
@@ -222,7 +242,7 @@ if __name__ == "__main__":
         "-m",
         "--model",
         default="pdec",
-        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.",
+        help="Model name: 'pdec' -> .decompile/, 'slade' -> .decompile_slade/, etc.",
     )
     args = parser.parse_args()
 
@@ -242,6 +262,8 @@ if __name__ == "__main__":
     print(f"[config] resolved gcc    = {gcc}")
     print(f"[config] DEFAULT_CC_FLAG = {DEFAULT_CC_FLAG}")
     print(f"[config] parsed flags    = {DEFAULT_CC_FLAGS}")
+    print(f"[config] DEFAULT_CLANG   = {_CLANG}")
+    print(f"[config] NEED_HEADER     = {need_header}")
 
     with Pool(cpu_count()) as p:
         results = list(p.map(worker, data))

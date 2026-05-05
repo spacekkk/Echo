@@ -658,7 +658,7 @@ if __name__ == "__main__":
                 continue
 
             if result["status"] != "ok":
-                print(f"ERR {fname} {result['msg']}")
+              # print(f"ERR {fname} {result['msg']}")
                 continue
 
             dist = result["dist"]
@@ -670,7 +670,6 @@ if __name__ == "__main__":
             if result["valid"]:
                 valid_tasks.append(fname)
 
-            print([fname, dist, result["valid"]])
 
     total = len(data)
     n_eval = len(dists)

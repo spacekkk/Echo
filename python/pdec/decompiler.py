@@ -14,6 +14,7 @@ from pdec.compiler import *
 from pdec.utils import *
 from pdec.configs import *
 from pdec.model import PDecModel
+from pdec.config_synth import ConfigSynthesizer
 
 
 class Decompiler:
@@ -28,7 +29,10 @@ class Decompiler:
         self.model_name = model_name
         self.n_gpus = n_gpus
 
-        self.model = PDecModel(server, model_name, n_gpus)
+        if server != None:
+            self.model = PDecModel(server, model_name, n_gpus)
+        else:
+            self.model = None
 
         self.save_dir = save_dir
         if os.path.exists(save_dir):
@@ -41,13 +45,16 @@ class Decompiler:
 
     def set_tasks(self, task_names: list, asms: list, config: Config = None):
         assert len(task_names) == len(asms)
-        assert config is not None
 
         self.instances = {}
         for name, asm in zip(task_names, asms):
             self.instances[name] = DecompilerInstance(name, asm)
 
         self.known_config = config
+
+        if self.known_config is not None:
+            for instance in self.instances.values():
+                instance.best_config = self.known_config
 
         print("Num instances            :", len(self.instances))
         print("Save dir                 :", self.save_dir)
@@ -78,29 +85,129 @@ class Decompiler:
         with open(os.path.join(self.save_dir, "records.json"), "w") as f:
             json.dump(infos, f, indent=2)
 
-    def compile_and_record(self, names, codes):
-        assert self.known_config is not None
+    def _infer_configs_from_codes(self, codes):
+        configs = []
+        for code in codes:
+            if code is None:
+                configs.append(None)
+                continue
 
-        configs = [self.known_config for _ in codes]
-        samples = compile_codes(
-            [
-                (self.instances[names[idx]].asm, codes[idx], configs[idx])
-                for idx in range(len(names))
-            ]
-        )
+            try:
+                cfg = Config()
+                cfg.from_code(code)
+                if cfg.compiler is None or cfg.flags is None:
+                    configs.append(None)
+                else:
+                    configs.append(cfg)
+            except Exception:
+                configs.append(None)
+        return configs
 
-        for name, sample in zip(names, samples):
+    def _get_instance_compile_config(self, instance):
+        if self.known_config is not None:
+            return self.known_config
+        if instance.best_config is not None:
+            return instance.best_config
+        return None
+
+    def compile_and_record(self, names, codes, configs=None):
+        assert len(names) == len(codes)
+
+        if configs is None:
+            configs = []
+            for name, code in zip(names, codes):
+                if code is None:
+                    configs.append(None)
+                    continue
+
+                cfg = self._get_instance_compile_config(self.instances[name])
+                if cfg is None:
+                    cfg = self._infer_configs_from_codes([code])[0]
+                configs.append(cfg)
+
+        assert len(configs) == len(codes)
+
+        compile_inputs = []
+        valid_names = []
+
+        for idx in range(len(names)):
+            code = codes[idx]
+            config = configs[idx]
+            if code is None or config is None:
+                continue
+
+            compile_inputs.append(
+                (self.instances[names[idx]].asm, code, config)
+            )
+            valid_names.append(names[idx])
+
+        if len(compile_inputs) == 0:
+            return
+
+        samples = compile_codes(compile_inputs)
+
+        for name, sample in zip(valid_names, samples):
             if sample is None:
                 continue
             self.instances[name].add_sample(sample)
 
-    def predict_codes(self, prompts: list):
+    def predict_codes(self, prompts: list, temperature = 0.8):
         s = time.time()
-        responses = self.model.predict(prompts)
+        responses = self.model.predict(prompts, temperature = temperature)
         print("Predict code time :", time.time() - s)
         return responses
 
-    def apply_neural_decompile(self, n_repeats: int = 1, rounds: int = 1, nproc: int = 32):
+    def _recompile_instances_with_best_configs(self, best_configs: dict):
+        names = []
+        codes = []
+        configs = []
+
+        for name, instance in self.instances.items():
+            best_config = best_configs.get(name, None)
+            for code in instance.code_order:
+                names.append(name)
+                codes.append(code)
+                configs.append(best_config)
+
+        self.compile_and_record(names, codes, configs)
+
+        for name, instance in self.instances.items():
+            instance.best_config = best_configs.get(name, None)
+
+    def run_config_synthesis(self, topk: int = 5, rounds: int = 3, keep: int = 8):
+        synthesizer = ConfigSynthesizer(self.instances)
+        best_configs = synthesizer.synthesize(
+            topk=topk,
+            rounds=rounds,
+            keep=keep,
+        )
+
+        if best_configs is None:
+            print("[INFO] config synthesis failed.")
+            return
+
+        self._recompile_instances_with_best_configs(best_configs)
+
+        solved = 0
+        for name, instance in self.instances.items():
+            best_config = best_configs.get(name, None)
+            if best_config is not None:
+                solved += 1
+            print(f"[INFO] best synthesized config for {name}: {best_config}")
+
+        print(f"[INFO] per-task config synthesis finished for {solved} tasks.")
+        print(self.calc_metrics())
+
+    def apply_neural_decompile(
+        self,
+        n_repeats: int = 1,
+        rounds: int = 1,
+        nproc: int = 32,
+        synth_topk: int = 5,
+        synth_rounds: int = 3,
+        synth_keep: int = 8,
+        temperature: float = 0.8,
+    ):
         for r in range(rounds):
             names = []
             asms = []
@@ -117,14 +224,65 @@ class Decompiler:
                 break
 
             prompts = [self.model.gen_prompt(simplify_asm(x)) for x in asms]
-            codes = self.predict_codes(prompts)
-            self.compile_and_record(names, codes)
+            print("Num to predict ", len(prompts))
+            codes = self.predict_codes(prompts, temperature = temperature)
+
+            if self.known_config is not None:
+                self.compile_and_record(names, codes, [self.known_config] * len(codes))
+            else:
+                configs = self._infer_configs_from_codes(codes)
+                self.compile_and_record(names, codes, configs)
 
             e = time.time()
             print(f"=== neural decompile round: {r}, time {e - s:.4f}")
             print(self.calc_metrics())
 
+        if self.known_config is not None:
+            for instance in self.instances.values():
+                instance.best_config = self.known_config
+        else:
+            self.run_config_synthesis(
+                topk=synth_topk,
+                rounds=synth_rounds,
+                keep=synth_keep,
+            )
+
         self.save()
+    
+    def apply_external(self, names_, prompts_, config, n_repeats, rounds, temperature):
+        assert len(prompts_) == n_repeats * len(self.instances)
+        for r in range(rounds):
+            names = []
+            asms = []
+            prompts = []
+            s = time.time()
+
+            for name, prompt in zip(names_, prompts_):
+                instance = self.instances[name]
+                if instance.solved:
+                    continue
+                names += [name]
+                asms += [instance.asm]
+                prompts += [prompt]
+
+            if len(names) == 0:
+                print(f"[INFO] all tasks solved before nd round {r}.")
+                break
+
+            print("Num to repair ", len(prompts))
+            codes = self.predict_codes(prompts, temperature = temperature)
+
+            self.compile_and_record(names, codes, [config] * len(codes))
+
+            e = time.time()
+            print(f"=== neural decompile round: {r}, time {e - s:.4f}")
+            print(self.calc_metrics())
+
+        for instance in self.instances.values():
+            instance.best_config = config
+
+        self.save()
+
 
     def build_repair_topk_map(self, k: int = 5):
         topk_map = {}
@@ -151,6 +309,7 @@ class Decompiler:
             names = []
             preds = []
             diffs = []
+            configs = []
             s = time.time()
 
             for name, instance in self.instances.items():
@@ -159,10 +318,15 @@ class Decompiler:
                 if name not in topk_map:
                     continue
 
+                cfg = self._get_instance_compile_config(instance)
+                if cfg is None:
+                    continue
+
                 for pred, pred_asm in topk_map[name]:
                     names += [name] * n_repeats
                     preds += [pred] * n_repeats
                     diffs += [gen_diff(simplify_asm(instance.asm), simplify_asm(pred_asm))] * n_repeats
+                    configs += [cfg] * n_repeats
 
             if len(names) == 0:
                 print(f"[INFO] no repair candidates before repair round {r}.")
@@ -173,7 +337,7 @@ class Decompiler:
                 for pred, diff in zip(preds, diffs)
             ]
             codes = self.predict_codes(prompts)
-            self.compile_and_record(names, codes)
+            self.compile_and_record(names, codes, configs)
 
             topk_map = self.build_repair_topk_map(k=topk)
 
@@ -205,6 +369,7 @@ class Decompiler:
             preds, asms, dists = instance.export_records()
             payload[name] = {
                 "gt_asm": instance.asm,
+                "config": instance.best_config.to_str() if instance.best_config is not None else None,
                 "preds": preds,
                 "asms": asms,
                 "dists": dists,
@@ -220,11 +385,14 @@ class Decompiler:
         with open(in_file, "r") as f:
             payload = json.load(f)
 
+        loaded_configs = []
+
         for task_name, info in payload.items():
             if task_name not in self.instances:
                 raise ValueError(f"Task {task_name} is not initialized in current decompiler.")
 
             gt_asm = info.get("gt_asm")
+            config_str = info.get("config", None)
             preds = info.get("preds", [])
             asms = info.get("asms", [])
             dists = info.get("dists", [])
@@ -236,8 +404,20 @@ class Decompiler:
                 raise ValueError(f"Invalid record length for task {task_name}")
 
             instance = self.instances[task_name]
+
+            if config_str is not None:
+                cfg = Config()
+                cfg.from_str(config_str)
+                instance.best_config = cfg
+                loaded_configs.append(config_str)
+
             for pred, pred_asm, dist in zip(preds, asms, dists):
                 instance.add_serialized_record(pred=pred, pred_asm=pred_asm, dist=dist)
+
+        if len(loaded_configs) > 0 and all(x == loaded_configs[0] for x in loaded_configs):
+            cfg = Config()
+            cfg.from_str(loaded_configs[0])
+            self.known_config = cfg
 
         print(f"Loaded records from {in_file}")
 
@@ -270,6 +450,7 @@ class DecompilerInstance:
 
         self.code_order = []
         self.codes = []
+        self.best_config = None
 
     def gen_info(self):
         info = {
@@ -277,6 +458,8 @@ class DecompilerInstance:
             "asm": self.asm,
             "solved": self.solved,
             "code_score": self.code_score,
+            "config_score": {str(k): v for k, v in self.config_score.items()},
+            "best_config": self.best_config.to_str() if self.best_config is not None else None,
         }
         return info
 
@@ -323,24 +506,27 @@ class DecompilerInstance:
 
         self.codes.append(sample.code)
 
+        score = 1 - sample.dist
+
         if sample.code not in self.code_score:
-            self.code_score[sample.code] = 1 - sample.dist
+            self.code_score[sample.code] = score
             self.code2asm[sample.code] = sample.asm
         else:
-            if self.code_score[sample.code] < 1 - sample.dist:
+            if self.code_score[sample.code] < score:
                 self.code2asm[sample.code] = sample.asm
             self.code_score[sample.code] = max(
                 self.code_score[sample.code],
-                1 - sample.dist,
+                score,
             )
 
-        if sample.config not in self.config_score:
-            self.config_score[sample.config] = 1 - sample.dist
-        else:
-            self.config_score[sample.config] = max(
-                self.config_score[sample.config],
-                1 - sample.dist,
-            )
+        if sample.config is not None:
+            if sample.config not in self.config_score:
+                self.config_score[sample.config] = score
+            else:
+                self.config_score[sample.config] = max(
+                    self.config_score[sample.config],
+                    score,
+                )
 
     def add_serialized_record(self, pred, pred_asm, dist):
         if pred is None:

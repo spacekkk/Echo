@@ -89,10 +89,22 @@ class PDecModel:
 
         return prompt
 
-    def gen_repair_prompt(self, pred: str, diff:str = None):
+    def gen_repair_prompt(self, pred: str, diff:str):
         prefix = "# Refine the following code based on assembly difference:\n"
         inp = prefix + pred
         inp += "\n# Assembly difference: \n" + diff
+
+        messages = [
+            {"role": "user", "content": inp},
+        ]
+        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
+                                                   add_generation_prompt=True)
+        return prompt
+
+    def gen_repair_prompt_v1(self, pred: str, asm:str):
+        prefix = "# Refine the following code based on the following assembly:\n"
+        inp = prefix + pred
+        inp += "\n# Assembly: \n" + asm
 
         messages = [
             {"role": "user", "content": inp},

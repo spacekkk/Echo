@@ -19,6 +19,13 @@ from deps import *
 # Environment-based compiler config
 # ---------------------------------------------------------------------------
 
+def get_bool_env(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "y", "on")
+
+
 DEFAULT_CC = os.environ.get("DEFAULT_CC", "gcc-12")
 DEFAULT_CC_FLAG = os.environ.get("DEFAULT_CC_FLAG", "-O3")
 DEFAULT_CC_FLAGS = shlex.split(DEFAULT_CC_FLAG)
@@ -45,15 +52,20 @@ _CXX = (
 )
 
 # Turn this on for llm4dec / slade
-need_header = False
+need_header = get_bool_env("NEED_HEADER", default=False)
 
 
 def _prediction_paths(decompile_dir, task_name, ext):
     primary = os.path.join(decompile_dir, f"{task_name}.{ext}")
     paths = []
+
     if os.path.exists(primary):
         paths.append(primary)
-    paths.extend(sorted(glob.glob(os.path.join(decompile_dir, f"{task_name}.hyp*.{ext}"))))
+
+    paths.extend(
+        sorted(glob.glob(os.path.join(decompile_dir, f"{task_name}.hyp*.{ext}")))
+    )
+
     return paths
 
 
@@ -76,6 +88,7 @@ class _ClangLLAssembler:
                 capture_output=True,
                 timeout=30,
             )
+
             if not os.path.exists(obj_path):
                 raise RuntimeError("clang .ll -> .o failed")
 
@@ -87,6 +100,7 @@ class _ClangLLAssembler:
                 'extern "C" \n{\n#include "' + c_path + '"\n}\n',
                 cpp_wrapper,
             )
+
             with open(cpp_path, "w") as f:
                 f.write(cpp_src)
 
@@ -98,11 +112,15 @@ class _ClangLLAssembler:
             )
 
             stable = tempfile.NamedTemporaryFile(
-                prefix="exebench_forklift_", suffix=".x", delete=False
+                prefix="exebench_forklift_",
+                suffix=".x",
+                delete=False,
             )
             stable.close()
+
             shutil.copy2(exe_path, stable.name)
             os.chmod(stable.name, 0o755)
+
             return Path(stable.name)
 
 
@@ -152,6 +170,7 @@ psychec_solver_path = "../../../psychec/psychecsolver-exe"
 
 def infer_header(c_path: str) -> str:
     c_file = Path(c_path)
+
     if c_file.suffix != ".c":
         raise ValueError(f"Expected a .c file, got: {c_path}")
 
@@ -208,6 +227,7 @@ def _run_all_io_pairs(row, pred, is_forklift):
                     )
                 else:
                     pred_deps = pred
+
                     if row.get("_include_synth_deps_for_c", False):
                         pred_deps = synth_deps + "\n" + pred_deps
 
@@ -228,8 +248,7 @@ def _run_all_io_pairs(row, pred, is_forklift):
             ):
                 return False
 
-        except Exception as ex:
-            print(ex)
+        except Exception:
             return False
 
     return True
@@ -237,6 +256,7 @@ def _run_all_io_pairs(row, pred, is_forklift):
 
 def worker(row):
     cc = Compiler()
+
     task_name = row["task_name"]
     decompile_dir = row.get("_decompile_dir", ".decompile")
     is_forklift = row.get("_is_forklift", False)
@@ -244,7 +264,11 @@ def worker(row):
 
     try:
         bin_path = f".binary/{task_name}.o"
-        pred_paths = _prediction_paths(decompile_dir, task_name, "ll" if is_forklift else "c")
+        pred_paths = _prediction_paths(
+            decompile_dir,
+            task_name,
+            "ll" if is_forklift else "c",
+        )
 
         if not pred_paths:
             return None
@@ -253,12 +277,16 @@ def worker(row):
         if is_forklift:
             synth_deps = row.get("synth_deps") or ""
             func_def = row.get("func_def", "")
-            gt_src = (synth_deps.rstrip() + "\n" + func_def) if synth_deps.strip() else func_def
+            gt_src = (
+                synth_deps.rstrip() + "\n" + func_def
+                if synth_deps.strip()
+                else func_def
+            )
             gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
 
             if gt_asm is None:
-                print(f"ERR {task_name} clang compile failed")
                 return None
+
         else:
             gt_asm = cc.disassembler.apply(bin_path)
 
@@ -270,14 +298,17 @@ def worker(row):
 
             if is_forklift:
                 asm = _clang_asm_from_ll(pred, cc.disassembler)
+
                 if asm is None:
                     continue
+
             else:
                 if needs_header:
                     header = infer_header(pred_path)
                     pred = header + "\n" + pred
 
                 asm = cc.apply(pred, config)
+
                 if asm is None:
                     continue
 
@@ -285,25 +316,17 @@ def worker(row):
             best_dist = dist if best_dist is None else min(best_dist, dist)
 
             if dist == 0:
-                res = (task_name, dist, True, True)
-                print(res)
-                return res
+                return task_name, dist, True, True
 
             if _run_all_io_pairs(row, pred, is_forklift):
-                res = (task_name, dist, True, False)
-                print(res)
-                return res
+                return task_name, dist, True, False
 
         if best_dist is None:
-            print(f"ERR {task_name} clang compile failed")
             return None
 
-        res = (task_name, best_dist, False, False)
-        print(res)
-        return res
+        return task_name, best_dist, False, False
 
-    except Exception as e:
-        print("ERR", task_name, e)
+    except Exception:
         return None
 
 
@@ -317,6 +340,7 @@ if __name__ == "__main__":
         default="pdec",
         help="Model name: 'pdec' -> .decompile/, 'slade' -> .decompile_slade/, etc.",
     )
+
     args = parser.parse_args()
 
     decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
@@ -339,6 +363,7 @@ if __name__ == "__main__":
     print(f"[config] DEFAULT_CC_FLAG = {DEFAULT_CC_FLAG}")
     print(f"[config] parsed flags    = {DEFAULT_CC_FLAGS}")
     print(f"[config] DEFAULT_CLANG   = {_CLANG}")
+    print(f"[config] NEED_HEADER     = {need_header}")
 
     with Pool(cpu_count()) as p:
         results = list(p.map(worker, data))

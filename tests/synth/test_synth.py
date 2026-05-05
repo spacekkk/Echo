@@ -6,6 +6,7 @@ import shutil
 import logging
 import time
 import warnings
+import shlex
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
@@ -19,6 +20,22 @@ from pdec.compiler import Compiler
 from pdec.disassembler import DisAssembler
 from pdec.synth.synthesizer import Synthesizer
 from pdec.utils import edit_dist
+
+
+# ---------------------------------------------------------------------------
+# Environment-based compiler config
+# ---------------------------------------------------------------------------
+
+DEFAULT_CC = os.environ.get("DEFAULT_CC", "gcc-12")
+DEFAULT_CC_FLAG = os.environ.get("DEFAULT_CC_FLAG", "-O3")
+DEFAULT_CC_FLAGS = shlex.split(DEFAULT_CC_FLAG)
+
+
+def make_config():
+    return Config(
+        compiler=DEFAULT_CC,
+        flags=DEFAULT_CC_FLAGS,
+    )
 
 
 def normalize_probs(prob_dict):
@@ -36,7 +53,7 @@ def weighted_choice(prob_dict, rng):
 
 
 def load_records(fpath):
-    with open(fpath, "r") as f:
+    with open(fpath, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -103,8 +120,6 @@ def build_seed_jobs(original_datas, refreshed_gt_asms, topk, pass_probs, max_ste
         gt_asm = refreshed_gt_asms.get(name)
         preds = item.get("preds", [])
         dists = item.get("dists", [])
-      # if name != "task_131":
-      #     continue
 
         if gt_asm is None:
             continue
@@ -127,8 +142,12 @@ def build_seed_jobs(original_datas, refreshed_gt_asms, topk, pass_probs, max_ste
             continue
 
         seed_codes = sorted_preds[:topk]
+
         for i, seed_code in enumerate(seed_codes):
-            seed_rng = None if rng_seed is None else (rng_seed + abs(hash((name, i))) % 10**9)
+            seed_rng = None if rng_seed is None else (
+                rng_seed + abs(hash((name, i))) % 10**9
+            )
+
             jobs.append({
                 "name": name,
                 "gt_asm": gt_asm,
@@ -156,7 +175,8 @@ def search_one_seed(job):
     rng = random.Random(rng_seed)
 
     compiler = Compiler()
-    config = Config(compiler="gcc-12", flags=["-O3"])
+    config = make_config()
+
     synthesizer = Synthesizer()
     synthesizer.analyze_donors(all_records)
 
@@ -166,6 +186,7 @@ def search_one_seed(job):
         return (time.time() - start_time) > timeout_s
 
     seed_asm, seed_dist = compile_and_dist(seed_code, gt_asm, compiler, config)
+
     if seed_asm is None:
         return {
             "name": name,
@@ -199,6 +220,7 @@ def search_one_seed(job):
 
         pass_name = weighted_choice(pass_probs, rng)
         fpass = getattr(synthesizer, pass_name, None)
+
         if fpass is None:
             continue
 
@@ -213,6 +235,7 @@ def search_one_seed(job):
             continue
 
         pred_asm, dist = compile_and_dist(mutated, gt_asm, compiler, config)
+
         if pred_asm is None:
             continue
 
@@ -243,8 +266,10 @@ def parallel_search(jobs, num_workers):
             grouped[result["name"]].append(result)
 
     merged = {}
+
     for name, results in grouped.items():
         best = min(results, key=lambda x: x["best_dist"])
+
         merged[name] = {
             "name": name,
             "best_pred": best["best_pred"],
@@ -256,7 +281,6 @@ def parallel_search(jobs, num_workers):
             "num_timeout_seeds": sum(1 for x in results if x.get("timed_out", False)),
             "timed_out": any(x.get("timed_out", False) for x in results),
         }
-      # print(best["best_pred"])
 
     return merged
 
@@ -285,6 +309,7 @@ def build_synth_json(original_datas, refreshed_gt_asms, results):
         ):
             best_pred = results[name]["best_pred"]
             best_dist = results[name]["best_dist"]
+
             if best_pred not in seen:
                 merged_preds.append(best_pred)
                 merged_dists.append(best_dist)
@@ -293,6 +318,7 @@ def build_synth_json(original_datas, refreshed_gt_asms, results):
         for pred, dist in pred_infos:
             if pred in seen:
                 continue
+
             merged_preds.append(pred)
             merged_dists.append(dist)
             seen.add(pred)
@@ -312,19 +338,23 @@ def write_decompile_outputs(bench_name, synth_datas):
 
     if os.path.exists(decompile_path):
         shutil.rmtree(decompile_path)
+
     os.makedirs(decompile_path, exist_ok=True)
 
     for task_name, item in synth_datas.items():
         preds = item.get("preds", [])
+
         if not preds:
             continue
 
         pred = preds[0]
+
         if pred is None:
             continue
 
         out_path = os.path.join(decompile_path, f"{task_name}.c")
-        with open(out_path, "w") as f:
+
+        with open(out_path, "w", encoding="utf-8") as f:
             f.write(pred)
 
     print(f"Updated decompiled outputs in: {decompile_path}")
@@ -349,7 +379,7 @@ def parse_args():
     parser.add_argument("--p_shuffle", type=float, default=0.1)
     parser.add_argument("--p_loop", type=float, default=0.1)
     parser.add_argument("--p_var_assign", type=float, default=0.2)
-    parser.add_argument("--p_peephole", type=float, default=0.1)
+    parser.add_argument("--p_peephole", type=float, default=0.0)
 
     return parser.parse_args()
 
@@ -357,8 +387,13 @@ def parse_args():
 def main():
     args = parse_args()
 
+    print(f"[config] DEFAULT_CC      = {DEFAULT_CC}")
+    print(f"[config] DEFAULT_CC_FLAG = {DEFAULT_CC_FLAG}")
+    print(f"[config] parsed flags    = {DEFAULT_CC_FLAGS}")
+    print(f"[config] jobs            = {args.jobs}")
+
     if args.fpath is None:
-        fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_15_repair.json"
+        fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_10_repair.json"
     else:
         fpath = args.fpath
 
@@ -427,7 +462,7 @@ def main():
     base, ext = os.path.splitext(fpath)
     synth_fpath = f"{base}_synth.json"
 
-    with open(synth_fpath, "w") as f:
+    with open(synth_fpath, "w", encoding="utf-8") as f:
         json.dump(synth_datas, f, indent=2)
 
     print(f"Saved synthesized results to: {synth_fpath}")

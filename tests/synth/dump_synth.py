@@ -46,7 +46,7 @@ def _worker(args):
 
     compiler = Compiler()
     disasm = compiler.disassembler
-    config = Config(compiler="gcc-12", flags=["-O3"])
+    config = Config(compiler="clang-14", flags=["-O3"])
 
     try:
         bin_path = f"../../benchmarks/{bench_name}/.binary/{name}.o"
@@ -119,7 +119,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.fpath is None:
-        fpath = f"records/{args.bench_name}_pdec-nd_10_10_pdec-nr_2_15_repair.json"
+        fpath = f"{args.bench_name}_pdec-nd_10_10_pdec-nr_2_10_repair.json"
     else:
         fpath = args.fpath
 
