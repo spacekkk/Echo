@@ -22,7 +22,7 @@ from pdec.decompiler import Decompiler
 servers = {
     "llm4dec-1.3b-v1.5": "http://10.200.198.55:8000",
     "llm4dec-1.3b-v2": "http://10.200.240.50:8000",
-    "llm4dec-6.7b-v1.5": "http://10.200.240.51:8000",
+    "llm4dec-6.7b-v1.5": "http://10.200.198.55:8000",
     "llm4dec-6.7b-v2": "http://10.200.198.50:8000",
 }
 
@@ -71,7 +71,7 @@ def llm4dec_disam(
     opt_state = sanitize_flag_for_filename(compiler_flag)
 
     file_name = bin_path.replace(".o", "").replace(".binary", ".c")
-    output_file = f"{file_name}_{opt_state}"
+    output_file = f"{file_name}_out"
     input_file = f"{file_name}.c"
 
     compiler_flags = shlex.split(compiler_flag)
