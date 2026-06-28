@@ -50,7 +50,6 @@ def query(prompt, client_type = "azure", model = "gpt-5-mini"):
                 }
             ],
             max_output_tokens=8192,
-            reasoning={"effort": "medium"},
         )
         if response != None:
             response = response.output_text

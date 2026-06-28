@@ -157,7 +157,7 @@ def main():
         "-b",
         "--bench",
         nargs="+",
-        default=["human_eval", "exebench", "synthesis"],
+        default=["human_eval", "exebench_real", "synthesis"],
         help="Benchmark names under benchmarks root.",
     )
 

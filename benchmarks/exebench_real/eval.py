@@ -47,6 +47,8 @@ _CXX = (
 
 NUM_WORKERS = int(os.environ.get("NUM_WORKERS", "8"))
 
+NUM_WORKERS = int(os.environ.get("NUM_WORKERS", "8"))
+
 # Turn this on for llm4dec / slade
 need_header = False
 

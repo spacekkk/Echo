@@ -88,6 +88,7 @@ class Compiler:
 
             linked_code = build_main_code(code)
             all_funcs = collect_all_func_names(code)
+            all_funcs += "main"
             missing_funcs = collect_missing_func_names(code)
 
             with open(c_path, "w") as f:
