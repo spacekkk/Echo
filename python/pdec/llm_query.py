@@ -8,10 +8,6 @@ from pdec.compiler import compile_codes
 from pdec.model import PDecModel
 
 def query(prompt, client_type = "azure", model = "gpt-5-mini"):
-    if model in ["Qwen3-4B"]:
-        model = PDecModel("http://10.200.80.14:8000", model, 8)
-        res = model.predict([prompt])[0]
-        return res
     if prompt == None:
         return None
     msgs = [{"role": "user", "content" : prompt}]

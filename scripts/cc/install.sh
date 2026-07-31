@@ -10,6 +10,7 @@ SRC="$PREFIX/src"
 NPROC=32
 
 GCC_VERSIONS=(
+  "7.5.0"
   "9.5.0"
   "10.5.0"
   "11.2.0"

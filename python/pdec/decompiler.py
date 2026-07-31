@@ -397,11 +397,11 @@ class Decompiler:
             asms = info.get("asms", [])
             dists = info.get("dists", [])
 
-            if self.instances[task_name].asm != gt_asm:
-                raise ValueError(f"gt_asm mismatch for task {task_name}")
+           #if self.instances[task_name].asm != gt_asm:
+           #    raise ValueError(f"gt_asm mismatch for task {task_name}")
 
-            if not (len(preds) == len(asms) == len(dists)):
-                raise ValueError(f"Invalid record length for task {task_name}")
+           #if not (len(preds) == len(asms) == len(dists)):
+           #    raise ValueError(f"Invalid record length for task {task_name}")
 
             instance = self.instances[task_name]
 

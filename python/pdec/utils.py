@@ -132,6 +132,59 @@ def edit_dist(ground_truth, pred):
     return normalized
 
 
+
+TOKEN_PATTERN = re.compile(
+    r"""
+    //[^\n]*                         | # single-line comment
+    /\*.*?\*/                        | # multi-line comment
+    "(?:\\.|[^"\\])*"                | # string literal
+    '(?:\\.|[^'\\])*'                | # character literal
+    0[xX][0-9a-fA-F]+                | # hexadecimal number
+    0[bB][01]+                       | # binary number
+    (?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?[fFlL]? |
+    \d+(?:[eE][+-]?\d+)[fFlL]?       | # scientific notation
+    \d+[uUlL]*                        | # integer literal
+    [A-Za-z_]\w*                      | # identifier / keyword
+    >>=|<<=|\+\+|--|->|&&|\|\||<=|>=|==|!=|
+    \+=|-=|\*=|/=|%=|&=|\|=|\^=|<<|>>|
+    [^\s]                               # other punctuation/operator
+    """,
+    re.VERBOSE | re.DOTALL,
+)
+
+
+def tokenize_c(code):
+    if code is None:
+        return []
+
+    tokens = TOKEN_PATTERN.findall(code)
+
+    # Ignore comments.
+    return [
+        token
+        for token in tokens
+        if not token.startswith("//")
+        and not token.startswith("/*")
+    ]
+
+
+def token_level_similarity(ground_truth, pred):
+    if ground_truth is None or pred is None:
+        return 0.0
+
+    gt_tokens = tokenize_c(ground_truth)
+    pred_tokens = tokenize_c(pred)
+
+    if not gt_tokens and not pred_tokens:
+        return 1.0
+
+    distance = editdistance.eval(gt_tokens, pred_tokens)
+    denominator = max(len(gt_tokens), len(pred_tokens))
+
+    return 1.0 - distance / denominator
+
+
+
 ## ---------------------------- Multi proccessing --------------------------
 import time
 import multiprocessing as mp
@@ -180,12 +233,13 @@ def safe_run(
                 results[idx] = None
 
             finished += 1
-          # print(
-          #     f"Progress: {finished}/{total} ({finished/total:.1%}), "
-          #     f"killed: {killed_cnt}, time: {time.time()-st:.1f}s",
-          #     end="\r",
-          #     flush=True,
-          # )
+            if finished % n_parallel == 0:
+                print(
+                    f"Progress: {finished}/{total} ({finished/total:.1%}), "
+                    f"killed: {killed_cnt}, time: {time.time()-st:.1f}s",
+                    end="\r",
+                    flush=True,
+                )
         time.sleep(0.0001)
 
     print()
