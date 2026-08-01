@@ -22,7 +22,8 @@ gcc_compilers = {
     "gcc-9" : os.path.join(cc_path, "gcc/9/bin/gcc"),
     "gcc-10": os.path.join(cc_path, "gcc/10/bin/gcc"),
     "gcc-11": os.path.join(cc_path, "gcc/11/bin/gcc"),
-    "gcc-12": os.path.join(cc_path, "gcc/12/bin/gcc"),
+   #"gcc-12": os.path.join(cc_path, "gcc/12/bin/gcc"),
+    "gcc-12": "/usr/bin/gcc",
     "gcc-13": os.path.join(cc_path, "gcc/13/bin/gcc"),
 }
 gcc_flags = ["-O1", "-O2", "-O3", "-Os"]

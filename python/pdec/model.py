@@ -1,138 +1,461 @@
-from transformers import AutoTokenizer, AutoModelForCausalLM
-import torch
-import re
-import os
-from vllm import LLM, SamplingParams
-from openai import OpenAI
-import time
-
-from transformers import AutoTokenizer
-from multiprocessing import Pool, cpu_count
 import math
-import warnings
+import os
+import time
+from multiprocessing import Pool, cpu_count
+from typing import List, Optional, Tuple
 
-def _process_chunk(args):
+from openai import OpenAI
+from transformers import AutoTokenizer
+
+# 只有在本地运行 vLLM 时才需要这些包。
+try:
+    from vllm import LLM, SamplingParams
+except ImportError:
+    LLM = None
+    SamplingParams = None
+
+
+def _process_chunk(
+    args: Tuple[str, List[Optional[str]], int, int]
+) -> List[Tuple[int, str]]:
+    """
+    对一部分 prompt 做 token 截断。
+
+    返回：
+        [(原始索引, 截断后的文本), ...]
+    """
     tokenizer_path, chunk, offset, max_num = args
-    tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
-    out = []
+
+    tokenizer = AutoTokenizer.from_pretrained(
+        tokenizer_path,
+        local_files_only=True,
+    )
+
+    output = []
+
     for i, text in enumerate(chunk):
         if text is None:
             continue
-        input_ids = tokenizer(text, add_special_tokens=False)["input_ids"]
+
+        input_ids = tokenizer(
+            text,
+            add_special_tokens=False,
+        )["input_ids"]
+
         if len(input_ids) > max_num:
             input_ids = input_ids[:max_num]
-            text = tokenizer.decode(input_ids, skip_special_tokens=True)
-        out.append((offset + i, text))
-    return out
+            text = tokenizer.decode(
+                input_ids,
+                skip_special_tokens=False,
+            )
+
+        output.append((offset + i, text))
+
+    return output
 
 
-def trunc_prompts(tokenizer_path, prompts, max_num, num_workers=None):
+def trunc_prompts(
+    tokenizer_path: str,
+    prompts: List[Optional[str]],
+    max_num: int,
+    num_workers: Optional[int] = None,
+) -> List[Tuple[int, str]]:
+    """
+    并行截断 prompts，使每条 prompt 不超过 max_num 个 token。
+
+    返回值保留每条 prompt 在原始列表中的索引。
+    """
+    if not prompts:
+        return []
+
     if num_workers is None:
-        num_workers = min(32, cpu_count())
-    n = len(prompts)
-    chunk_size = math.ceil(n / num_workers)
+        num_workers = min(32, cpu_count(), len(prompts))
+
+    # 单条或明确指定为 1 时，不启动 multiprocessing。
+    if num_workers <= 1:
+        return _process_chunk(
+            (tokenizer_path, prompts, 0, max_num)
+        )
+
+    chunk_size = math.ceil(len(prompts) / num_workers)
     tasks = []
-    for k in range(num_workers):
-        start = k * chunk_size
-        end = min((k + 1) * chunk_size, n)
+
+    for worker_id in range(num_workers):
+        start = worker_id * chunk_size
+        end = min((worker_id + 1) * chunk_size, len(prompts))
+
         if start >= end:
             break
-        tasks.append((tokenizer_path, prompts[start:end], start, max_num))
-    with Pool(num_workers) as pool:
-        results = pool.map(_process_chunk, tasks)
-    out = []
-    for r in results:
-        out.extend(r)
-    return out
+
+        tasks.append(
+            (
+                tokenizer_path,
+                prompts[start:end],
+                start,
+                max_num,
+            )
+        )
+
+    with Pool(processes=len(tasks)) as pool:
+        chunk_results = pool.map(_process_chunk, tasks)
+
+    output = []
+
+    for chunk_result in chunk_results:
+        output.extend(chunk_result)
+
+    # multiprocessing 返回顺序通常与 tasks 一致，
+    # 这里仍显式按原始索引排序，更稳妥。
+    output.sort(key=lambda item: item[0])
+
+    return output
 
 
 class PDecModel:
-    def __init__(self, server:str , model_name: str, n_gpus: int):
+    def __init__(
+        self,
+        server: Optional[str],
+        model_name: str,
+        n_gpus: int = 1,
+        request_batch_size: int = 256,
+    ):
+        """
+        Args:
+            server:
+                远程 vLLM 地址，例如：
+                "http://129.215.164.100:8000"
+
+                如果为 None，则在本地通过 vLLM 加载模型。
+
+            model_name:
+                模型名称，例如 "pdec-1.3b"。
+
+            n_gpus:
+                本地 vLLM 模式使用的 GPU 数量。
+
+            request_batch_size:
+                远程调用时每个 HTTP 请求包含的 prompt 数量。
+                建议使用 128、256 或 512。
+        """
         self.base_dir = os.path.dirname(os.path.abspath(__file__))
         self.model_name = model_name
-        self.tokenizer_path = os.path.join(self.base_dir, "../../models/" + model_name)
-        self.tokenizer = AutoTokenizer.from_pretrained(self.tokenizer_path)
+
+        self.model_path = os.path.abspath(
+            os.path.join(
+                self.base_dir,
+                "../../models",
+                model_name,
+            )
+        )
+
+        self.tokenizer_path = self.model_path
+
+        if not os.path.isdir(self.tokenizer_path):
+            raise FileNotFoundError(
+                f"Tokenizer/model directory does not exist:\n"
+                f"{self.tokenizer_path}"
+            )
+
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            self.tokenizer_path,
+            local_files_only=True,
+        )
+
         self.max_new_tokens = 2048
         self.max_total_tokens = 8192
-        self.max_prompt_tokens = self.max_total_tokens - self.max_new_tokens
-        self.server = server
-        if server != None:
+        self.max_prompt_tokens = (
+            self.max_total_tokens - self.max_new_tokens
+        )
+
+        if request_batch_size <= 0:
+            raise ValueError(
+                "request_batch_size must be greater than 0"
+            )
+
+        self.request_batch_size = request_batch_size
+        self.server = server.rstrip("/") if server else None
+
+        if self.server is not None:
             self.client = OpenAI(
                 api_key="EMPTY",
-                base_url= server + "/v1",
+                base_url=f"{self.server}/v1",
                 timeout=None,
             )
+
+            print(
+                f"Using remote vLLM server: {self.server}"
+            )
         else:
-            print("Loading model")
+            if LLM is None or SamplingParams is None:
+                raise ImportError(
+                    "Local mode requires vLLM. Install it with:\n"
+                    "python -m pip install vllm"
+                )
+
+            print(f"Loading local model: {self.model_path}")
+
             self.client = LLM(
-                model=self.base_dir + "/../../models/" + model_name,
+                model=self.model_path,
                 tensor_parallel_size=n_gpus,
                 max_model_len=self.max_total_tokens,
                 gpu_memory_utilization=0.85,
             )
+
             print("Model loaded")
 
-    def gen_prompt(self, inp: str, sketch:str = None, prev: str = None):
-        prefix = "\n# What's the source code of the following assembly code:\n"
-        if sketch == None:
-            inp = prefix + inp
+    def gen_prompt(
+        self,
+        inp: str,
+        sketch: Optional[str] = None,
+        prev: Optional[str] = None,
+    ) -> str:
+        prefix = (
+            "\n# What's the source code of the "
+            "following assembly code:\n"
+        )
+
+        if sketch is None:
+            content = prefix + inp
         else:
-            inp = prefix + sketch + inp
+            content = prefix + sketch + inp
 
         messages = [
-            {"role": "user", "content": inp},
+            {
+                "role": "user",
+                "content": content,
+            }
         ]
-        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
-                                                   add_generation_prompt=True)
-        if prev != None:
-           prompt += prev
+
+        prompt = self.tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+        )
+
+        if prev is not None:
+            prompt += prev
 
         return prompt
 
-    def gen_repair_prompt(self, pred: str, diff:str):
-        prefix = "# Refine the following code based on assembly difference:\n"
-        inp = prefix + pred
-        inp += "\n# Assembly difference: \n" + diff
+    def gen_repair_prompt(
+        self,
+        pred: str,
+        diff: str,
+    ) -> str:
+        content = (
+            "# Refine the following code based on "
+            "assembly difference:\n"
+            + pred
+            + "\n# Assembly difference:\n"
+            + diff
+        )
 
         messages = [
-            {"role": "user", "content": inp},
+            {
+                "role": "user",
+                "content": content,
+            }
         ]
-        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
-                                                   add_generation_prompt=True)
-        return prompt
 
-    def gen_repair_prompt_v1(self, pred: str, asm:str):
-        prefix = "# Refine the following code based on the following assembly:\n"
-        inp = prefix + pred
-        inp += "\n# Assembly: \n" + asm
+        return self.tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+        )
+
+    def gen_repair_prompt_v1(
+        self,
+        pred: str,
+        asm: str,
+    ) -> str:
+        content = (
+            "# Refine the following code based on "
+            "the following assembly:\n"
+            + pred
+            + "\n# Assembly:\n"
+            + asm
+        )
 
         messages = [
-            {"role": "user", "content": inp},
+            {
+                "role": "user",
+                "content": content,
+            }
         ]
-        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False,
-                                                   add_generation_prompt=True)
-        return prompt
 
+        return self.tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
+        )
 
-    def predict(self, prompts: list, temperature: float = 0.8):
-        assert isinstance(prompts, list) and len(prompts) > 0
+    def _predict_remote(
+        self,
+        inputs: List[str],
+        temperature: float,
+    ) -> List[str]:
+        """
+        分批调用远程 vLLM /v1/completions。
+        """
+        all_results: List[str] = []
+        total = len(inputs)
 
-        s = time.time()
-        prompts_ = trunc_prompts(self.tokenizer_path, prompts, self.max_prompt_tokens - 10)
-        print("Time spent : ", time.time() - s)
+        for start in range(
+            0,
+            total,
+            self.request_batch_size,
+        ):
+            end = min(
+                start + self.request_batch_size,
+                total,
+            )
 
-        inps = [x[-1] for x in prompts_]
-        if self.server != None:
-            resp = self.client.completions.create(model=self.model_name,
-                                                  prompt=inps, temperature=temperature,
-                                                  max_tokens=self.max_new_tokens,)
-            results = [c.text for c in resp.choices]
+            batch = inputs[start:end]
+
+            print(
+                f"Generating remote batch: "
+                f"{start + 1}-{end}/{total}"
+            )
+
+            response = self.client.completions.create(
+                model=self.model_name,
+                prompt=batch,
+                temperature=temperature,
+                max_tokens=self.max_new_tokens,
+            )
+
+            # choice.index 是当前请求内的 prompt 索引。
+            batch_results: List[Optional[str]] = [
+                None
+            ] * len(batch)
+
+            for choice in response.choices:
+                index = choice.index
+
+                if index < 0 or index >= len(batch_results):
+                    raise RuntimeError(
+                        f"Invalid choice index {index}; "
+                        f"batch size is {len(batch_results)}"
+                    )
+
+                batch_results[index] = choice.text
+
+            missing_indices = [
+                i
+                for i, result in enumerate(batch_results)
+                if result is None
+            ]
+
+            if missing_indices:
+                raise RuntimeError(
+                    "vLLM did not return results for batch "
+                    f"indices: {missing_indices}"
+                )
+
+            all_results.extend(
+                result
+                for result in batch_results
+                if result is not None
+            )
+
+        return all_results
+
+    def _predict_local(
+        self,
+        inputs: List[str],
+        temperature: float,
+    ) -> List[str]:
+        sampling_params = SamplingParams(
+            temperature=temperature,
+            max_tokens=self.max_new_tokens,
+        )
+
+        responses = self.client.generate(
+            inputs,
+            sampling_params,
+        )
+
+        return [
+            response.outputs[0].text
+            for response in responses
+        ]
+
+    def predict(
+        self,
+        prompts: List[Optional[str]],
+        temperature: float = 0.8,
+        truncation_workers: Optional[int] = None,
+    ) -> List[Optional[str]]:
+        """
+        对一组 prompt 生成结果。
+
+        输入中的 None 会被跳过，返回列表中对应位置仍为 None。
+        """
+        if not isinstance(prompts, list):
+            raise TypeError("prompts must be a list")
+
+        if len(prompts) == 0:
+            raise ValueError("prompts must not be empty")
+
+        truncation_start = time.time()
+
+        indexed_prompts = trunc_prompts(
+            tokenizer_path=self.tokenizer_path,
+            prompts=prompts,
+            max_num=self.max_prompt_tokens - 10,
+            num_workers=truncation_workers,
+        )
+
+        print(
+            "Prompt truncation time: "
+            f"{time.time() - truncation_start:.2f}s"
+        )
+
+        if not indexed_prompts:
+            return [None] * len(prompts)
+
+        inputs = [
+            prompt
+            for _, prompt in indexed_prompts
+        ]
+
+        generation_start = time.time()
+
+        if self.server is not None:
+            generated_results = self._predict_remote(
+                inputs=inputs,
+                temperature=temperature,
+            )
         else:
-            sampling_params = SamplingParams(temperature=temperature, max_tokens=self.max_new_tokens,)
-            resp = self.client.generate(inps, sampling_params)
-            results = [output.outputs[0].text for output in resp]
-        
-        res = [None] * len(prompts)
-        for (idx, inp), pred in zip(prompts_, results):
-            res[idx] = pred
-        return res
+            generated_results = self._predict_local(
+                inputs=inputs,
+                temperature=temperature,
+            )
+
+        print(
+            "Generation time: "
+            f"{time.time() - generation_start:.2f}s"
+        )
+
+        if len(generated_results) != len(indexed_prompts):
+            raise RuntimeError(
+                "Number of generated results does not match "
+                "number of submitted prompts: "
+                f"{len(generated_results)} != "
+                f"{len(indexed_prompts)}"
+            )
+
+        results: List[Optional[str]] = [
+            None
+        ] * len(prompts)
+
+        for (
+            original_index,
+            _,
+        ), prediction in zip(
+            indexed_prompts,
+            generated_results,
+        ):
+            results[original_index] = prediction
+
+        return results
