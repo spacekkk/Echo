@@ -1,5 +1,5 @@
 models
-#thirdparty
+thirdparty
 checkpoints
 # Benchmark
 #tests
@@ -78,9 +78,13 @@ Desktop.ini
 
 # ---- Logs & Others ----
 log
+logs
 *.log
 *.tmp
 *.bak
+gcc
+clang
+compiler_src
 
 # ---- User specific ----
 *.swp
@@ -91,5 +95,7 @@ output_models
 *.json
 *.parquet
 *.pdf
+*.png
+*.tar.gz
 datas
 results

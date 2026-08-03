@@ -1,10 +1,5 @@
 import os
 import random
-from itertools import product
-from tqdm import tqdm
-import subprocess
-import tempfile
-import sys
 
 
 config_end_token = "\n// <|end_of_config|>\n"
@@ -29,7 +24,6 @@ BASIC_FLAGS_PROBABILITY = 0.5
 # Compilers
 # ------------------------------------------------------------
 
-# GCC
 gcc_compilers = {
     "gcc-9": os.path.join(cc_path, "gcc/9/bin/gcc"),
     "gcc-10": os.path.join(cc_path, "gcc/10/bin/gcc"),
@@ -38,7 +32,6 @@ gcc_compilers = {
     "gcc-13": os.path.join(cc_path, "gcc/13/bin/gcc"),
 }
 
-# Clang
 clang_compilers = {
     "clang-10": os.path.join(cc_path, "clang/10/bin/clang"),
     "clang-11": os.path.join(cc_path, "clang/11/bin/clang"),
@@ -56,7 +49,6 @@ name2compiler = gcc_compilers | clang_compilers
 # Basic optimization configurations
 # ------------------------------------------------------------
 
-# GCC 9–13 do not uniformly support -Oz, so it is omitted here.
 gcc_basic_flags = [
     ["-O0"],
     ["-O1"],
@@ -79,49 +71,81 @@ clang_basic_flags = [
 # Representative real-world configurations
 # ------------------------------------------------------------
 
-# Every entry below is a complete flag sequence.
-# Do not combine these entries with gcc_basic_flags or
-# clang_basic_flags.
-
 gcc_common_flags = [
     ["-O2", "-fPIC"],
     ["-O3", "-fPIC"],
+
+    ["-O2", "-fPIE"],
+    ["-O3", "-fPIE"],
+
     ["-O2", "-fno-omit-frame-pointer"],
     ["-O3", "-fno-omit-frame-pointer"],
     ["-O2", "-fPIC", "-fno-omit-frame-pointer"],
     ["-O3", "-fPIC", "-fno-omit-frame-pointer"],
+
     ["-O2", "-fno-strict-aliasing"],
     ["-O3", "-fno-strict-aliasing"],
+
     ["-O2", "-fwrapv"],
     ["-O3", "-fwrapv"],
     ["-O3", "-fwrapv", "-fPIC"],
-    ["-O3", "-funroll-loops"],
-    ["-O3", "-funroll-loops", "-fvisibility=hidden"],
+
+    ["-O2", "-fPIC", "-fvisibility=hidden"],
+    ["-O3", "-fPIC", "-fvisibility=hidden"],
+
     ["-O2", "-fstack-protector-strong"],
     ["-O2", "-fPIC", "-fstack-protector-strong"],
     ["-O2", "-fstack-protector-all"],
-    ["-Os", "-fno-stack-protector", "-fomit-frame-pointer", "-fno-ident"],
+
+    ["-O2", "-fcf-protection=branch"],
+    ["-O2", "-fcf-protection=full"],
+    [
+        "-O2",
+        "-fPIC",
+        "-fstack-protector-strong",
+        "-fcf-protection=branch",
+    ],
+
+    ["-Os", "-fno-stack-protector", "-fomit-frame-pointer"],
 ]
 
 clang_common_flags = [
     ["-O2", "-fPIC"],
     ["-O3", "-fPIC"],
+
+    ["-O2", "-fPIE"],
+    ["-O3", "-fPIE"],
+
     ["-O2", "-fno-omit-frame-pointer"],
     ["-O3", "-fno-omit-frame-pointer"],
     ["-O2", "-fPIC", "-fno-omit-frame-pointer"],
     ["-O3", "-fPIC", "-fno-omit-frame-pointer"],
+
     ["-O2", "-fno-strict-aliasing"],
     ["-O3", "-fno-strict-aliasing"],
+
     ["-O2", "-fwrapv"],
     ["-O3", "-fwrapv"],
     ["-O3", "-fwrapv", "-fPIC"],
-    ["-O3", "-funroll-loops"],
-    ["-O3", "-funroll-loops", "-fvisibility=hidden"],
+
+    ["-O2", "-fPIC", "-fvisibility=hidden"],
+    ["-O3", "-fPIC", "-fvisibility=hidden"],
+
     ["-O2", "-fstack-protector-strong"],
     ["-O2", "-fPIC", "-fstack-protector-strong"],
     ["-O2", "-fstack-protector-all"],
-    ["-Os", "-fno-stack-protector", "-fomit-frame-pointer", "-fno-ident"],
-    ["-Oz", "-fno-stack-protector", "-fomit-frame-pointer", "-fno-ident"],
+
+    ["-O2", "-fcf-protection=branch"],
+    ["-O2", "-fcf-protection=full"],
+    [
+        "-O2",
+        "-fPIC",
+        "-fstack-protector-strong",
+        "-fcf-protection=branch",
+    ],
+
+    ["-Os", "-fno-stack-protector", "-fomit-frame-pointer"],
+    ["-Oz", "-fno-stack-protector", "-fomit-frame-pointer"],
 ]
 
 
@@ -251,8 +275,6 @@ class Config:
         else:
             flag_pool = compiler_info["common_flags"]
 
-        # Copy the selected list so later modifications to self.flags do not
-        # modify the global configuration table.
         self.flags = list(random.choice(flag_pool))
 
 

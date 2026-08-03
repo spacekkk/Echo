@@ -6,7 +6,7 @@ set -o pipefail
 # Configuration
 ############################################
 PREFIX="$PWD"
-SRC="$PREFIX/src"
+SRC="$PREFIX/compiler_src"
 NPROC=32
 
 GCC_VERSIONS=(

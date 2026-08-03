@@ -72,6 +72,17 @@ def collect_code(folder_path: str, args, real_deps: bool = False):
         size = int(len(codes) / args.cpus)
         codes_grouped.append(codes[idx * size: (idx + 1) * size])
 
+    # Compile one for debug
+    res = compile_one(codes_grouped[0][:10])
+    for tup in res:
+        print("=============================================")
+        print("Code:")
+        print(tup[0])
+        print("Asm:")
+        print(tup[1])
+        print("Config:")
+        print(tup[2])
+        
     with multiprocessing.Pool(processes=min(args.cpus, len(codes))) as pool:
         results = list(pool.imap_unordered(compile_one, codes_grouped))
 

@@ -7,9 +7,11 @@ import random
 import multiprocessing as mp
 from multiprocessing import Pool, cpu_count
 from pdec.configs import config_end_token
-from pdec.utils import filter_code, simplify_asm, gen_sketch
-asm_inst = "\n# What's the source code of the following assembly code:\n"
 
+from pdec.utils import *
+from pdec.utils import filter_code, simplify_asm, gen_sketch
+
+asm_inst = "\n# What's the source code of the following assembly code:\n"
 def process_file(args):
     filename, input_dir = args
     file_path = os.path.join(input_dir, filename)
@@ -25,9 +27,7 @@ def process_file(args):
                 continue
             if filter_code(asm):
                 continue
-            unknown = random.choice([True, False])
-            sketch = gen_sketch(code, unknown)
-            inp = asm_inst + sketch + simplify_asm(asm)
+            inp = asm_inst + simplify_asm(asm)
             out = config + config_end_token + code
             if not inp:
                 continue
@@ -59,38 +59,46 @@ def load_data_parallel(fnames, input_dir="../datasets/exebench_data/datas", num_
                 all_data.append(item)
     return all_data
 
+def rm_config(code:str):
+    lines_ = code.split("\n")
+    lines = [x for x in lines_ if not x.startswith("// ")]
+    return "\n".join(lines)
+
 def process_generated(args):
     data_path = args
     results = []
-    print(data_path)
+
     with open(data_path, "r") as f:
         datas = json.load(f)
+    
     for data in tqdm(datas):
         code, pred, asm, pred_asm, config, dist = data
-        if dist < 0.01:
+        code = rm_config(code)
+        pred = rm_config(pred)
+        if dist == 0:
             continue
-        pred_lines = pred.split("\n")
-        pred_lines = [x for x in pred_lines if not x.startswith("// ")]
-        pred = "\n".join(pred_lines)
-        assert config_end_token not in pred
-        unknown = random.choice([True, False])
-        sketch = gen_sketch(pred, unknown)
-        inp = asm_inst + sketch + simplify_asm(pred_asm)
-        out = config + config_end_token + pred
-        if not inp:
+        if asm == None or pred_asm == None:
             continue
+        diff = gen_diff(simplify_asm(asm), simplify_asm(pred_asm))
+        inp = "# Refine the following code based on assembly difference:\n"
+        inp += pred
+        inp += "\n# Assembly difference: \n" + diff
+        out = code
         dict_data = {
             "instruction": "",
-            "input": inp,
-            "output": out,
+            "input": str(inp),
+            "output": str(out),
             "system": "",
         }
         results.append(dict_data)
+
     return results
 
 
+
+
 if __name__ == "__main__":
-    data_dir = "../repair/sample/compiled"
+    data_dir = "../datasets/repair_data/compiled"
     input_dir = "../datasets/exebench_data/datas"
     file_paths = [os.path.join(data_dir, f) for f in os.listdir(data_dir)]
     num_workers = min(cpu_count(), len(file_paths))

@@ -1,30 +1,21 @@
 import os
 import re
 import struct
-import subprocess
-import tempfile
 from pathlib import Path
 
+from capstone import (
+    Cs,
+    CS_ARCH_X86,
+    CS_MODE_64,
+    CS_GRP_CALL,
+    CS_GRP_JUMP,
+    CS_GRP_RET,
+)
+from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_REG_RIP
 from elftools.elf.elffile import ELFFile
 from tqdm import tqdm
 
 from pdec.func_isolation import FunctionIsolation
-
-
-CONTROL_FLOW_PREFIXES = (
-    "call", "callq",
-    "jmp", "jmpq",
-    "je", "jne", "jg", "jge", "jl", "jle",
-    "ja", "jae", "jb", "jbe", "jo", "jno", "js", "jns",
-    "jp", "jnp", "jz", "jnz",
-    "jecxz", "jrcxz",
-    "ret", "retq",
-    "loop", "loope", "loopne",
-)
-
-BRANCH_LIKE_PREFIXES = tuple(
-    op for op in CONTROL_FLOW_PREFIXES if not op.startswith("ret")
-)
 
 
 def try_decode_c_string(data: bytes, max_len: int = 4096):
@@ -45,48 +36,12 @@ def try_decode_c_string(data: bytes, max_len: int = 4096):
     return None
 
 
-def get_mnemonic(text: str) -> str:
-    words = text.strip().lower().split()
-    if not words:
-        return ""
-    index = 0
-    while (
-        index + 1 < len(words)
-        and words[index].rstrip(":") in (
-            "bnd",
-            "notrack",
-            "rep",
-            "repe",
-            "repz",
-            "repne",
-            "repnz",
-        )
-    ):
-        index += 1
-    return words[index].rstrip(":")
+def is_branch_like_insn(record) -> bool:
+    return record["is_branch"]
 
 
-def insn_kind(text: str) -> str:
-    op = get_mnemonic(text)
-
-    if op.startswith("ret"):
-        return "ret"
-
-    if op in BRANCH_LIKE_PREFIXES:
-        return "branch"
-
-    if op.startswith(BRANCH_LIKE_PREFIXES):
-        return "branch"
-
-    return "normal"
-
-
-def is_branch_like_insn(text: str) -> bool:
-    return insn_kind(text) == "branch"
-
-
-def is_control_flow_insn(text: str) -> bool:
-    return insn_kind(text) in ("branch", "ret")
+def is_control_flow_insn(record) -> bool:
+    return record["is_branch"] or record["is_ret"]
 
 
 def is_constant_section(sec_name: str) -> bool:
@@ -139,6 +94,9 @@ class DisAssembler:
         self.inferred_func_ranges = []
         self.elf_type = None
 
+        self.cs = Cs(CS_ARCH_X86, CS_MODE_64)
+        self.cs.detail = True
+
     def _same_symbol_name(self, sym_name: str) -> bool:
         return (
             sym_name == self.func_name
@@ -152,6 +110,11 @@ class DisAssembler:
         with open(fpath, "rb") as f:
             elf = ELFFile(f)
             self.elf_type = elf["e_type"]
+
+            if elf["e_machine"] != "EM_X86_64":
+                raise ValueError(
+                    f"unsupported architecture: {elf['e_machine']}"
+                )
 
             for index, sec in enumerate(elf.iter_sections()):
                 size = int(sec["sh_size"])
@@ -291,14 +254,8 @@ class DisAssembler:
         )
 
     def _merge_discovered_functions(self, fpath: str, functions):
-        """
-        Reconcile Ghidra recovery with authoritative ELF information.
-
-        Ghidra is still needed for stripped binaries and split function
-        bodies.  When a defined, sized ELF function is available, however,
-        its name and extent are more reliable than heuristic recovery.
-        """
         self._load_sections(fpath)
+
         if self.elf_type == "ET_REL":
             functions = [dict(fn) for fn in functions if fn["ranges"]]
             functions.sort(key=lambda fn: (fn["entry"], fn["name"]))
@@ -331,6 +288,7 @@ class DisAssembler:
                     self._normalize_function_symbol_name(symbol["name"])
                     or symbol["name"]
                 )
+
                 if end is not None and end > start:
                     existing["ranges"] = [(start, end)]
                     existing["size"] = end - start
@@ -368,14 +326,17 @@ class DisAssembler:
 
     def _get_func_range(self, fpath: str):
         funcs = self._collect_func_symbols(fpath)
+
         matches = [
-            fn for fn in funcs if self._same_symbol_name(fn["name"])
+            fn for fn in funcs
+            if self._same_symbol_name(fn["name"])
         ]
 
         if not matches:
             return None, None
 
         sized = [fn for fn in matches if fn["size"] > 0]
+
         if sized:
             sized.sort(key=lambda item: (item["size"], item["start"]))
             target = sized[0]
@@ -421,6 +382,7 @@ class DisAssembler:
             return None
 
         sec_off = target_addr - sec_addr
+
         if sec_off < 0 or sec_off >= len(data):
             return None
 
@@ -447,8 +409,10 @@ class DisAssembler:
             or sec_name.startswith(".data.rel.ro")
         ):
             value = try_decode_c_string(tail)
+
             if value is not None and len(value) >= 4:
                 nul = data.find(b"\x00", sec_off)
+
                 if nul != -1:
                     return {
                         "kind": "str",
@@ -458,12 +422,16 @@ class DisAssembler:
                     }
 
         cst_width = self._get_cst_width(sec_name)
+
         if cst_width is not None:
             base = (sec_off // cst_width) * cst_width
+
             return {
                 "kind": "cst",
                 "section_offset": base,
-                "raw": data[base:min(len(data), base + cst_width)],
+                "raw": data[
+                    base:min(len(data), base + cst_width)
+                ],
             }
 
         remain = len(data) - sec_off
@@ -483,260 +451,146 @@ class DisAssembler:
             return f"[str] {obj['str']!r}"
 
         if len(raw) >= 4:
-            output.append(f"[u32] {struct.unpack('<I', raw[:4])[0]}")
-            output.append(f"[i32] {struct.unpack('<i', raw[:4])[0]}")
-            output.append(f"[f32] {struct.unpack('<f', raw[:4])[0]}")
+            output.append(
+                f"[u32] {struct.unpack('<I', raw[:4])[0]}"
+            )
+            output.append(
+                f"[i32] {struct.unpack('<i', raw[:4])[0]}"
+            )
+            output.append(
+                f"[f32] {struct.unpack('<f', raw[:4])[0]}"
+            )
 
         if len(raw) >= 8:
-            output.append(f"[u64] {struct.unpack('<Q', raw[:8])[0]}")
-            output.append(f"[i64] {struct.unpack('<q', raw[:8])[0]}")
-            output.append(f"[f64] {struct.unpack('<d', raw[:8])[0]}")
+            output.append(
+                f"[u64] {struct.unpack('<Q', raw[:8])[0]}"
+            )
+            output.append(
+                f"[i64] {struct.unpack('<q', raw[:8])[0]}"
+            )
+            output.append(
+                f"[f64] {struct.unpack('<d', raw[:8])[0]}"
+            )
             output.append(
                 f"[u32_pair] {list(struct.unpack('<2I', raw[:8]))}"
             )
 
         return "\n".join(output)
 
-    def _objdump_pretty(self, fpath: str):
-        cmd = [
-            "llvm-objdump",
-            "-d",
-            "-l",
-            "--no-show-raw-insn",
-            fpath,
-        ]
-        return subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
+    def _read_range_bytes(self, start: int, end: int):
+        sec = self._addr_to_section(start)
 
-    def _objdump_raw(self, fpath: str):
-        cmd = ["llvm-objdump", "-d", fpath]
-        return subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
+        if sec is None or end > sec["end"]:
+            raise ValueError(
+                f"range {start:#x}-{end:#x} does not fit in one section"
+            )
 
-    def _parse_comment_target(self, comment: str):
-        if not comment:
-            return None
+        data = self.section_bytes.get(sec["name"])
 
-        match = re.search(r"0x([0-9a-fA-F]+)", comment)
-        return int(match.group(1), 16) if match else None
+        if data is None:
+            raise ValueError(
+                f"cannot read section {sec['name']}"
+            )
+
+        start_off = start - sec["addr"]
+        end_off = end - sec["addr"]
+
+        return data[start_off:end_off]
 
     @staticmethod
     def _normalize_function_symbol_name(name: str):
-        """
-        Normalize an ELF/objdump function symbol.
-    
-        External symbols such as memcpy and free are preserved.
-    
-        Synthetic benchmark functions other than func0, such as func1,
-        func2, func1.constprop.0, and func2.isra.1, are treated as unknown
-        functions and will later be represented as F_0, F_1, etc.
-        """
         name = name.strip()
+
         if not name:
             return None
-    
+
         name = re.sub(r"@(?:plt|PLT)$", "", name)
         name = re.sub(r"@@?[^+\-\s]+", "", name)
-    
-        if name.startswith(".") or name.startswith("_GLOBAL_OFFSET_TABLE_"):
+
+        if (
+            name.startswith(".")
+            or name.startswith("_GLOBAL_OFFSET_TABLE_")
+        ):
             return None
-    
-        # Keep func0, including compiler-generated variants of func0.
-        # Hide func1, func2, ... and their compiler-generated variants.
-        match = re.fullmatch(r"(func\d+)(?:[.$].*)?", name)
+
+        match = re.fullmatch(
+            r"(func\d+)(?:[.$].*)?",
+            name,
+        )
+
         if match and match.group(1) != "func0":
             return None
-    
+
         return name or None
 
-    def _parse_function_symbol_hint(self, text: str):
-        match = re.search(r"<([^>]+)>\s*$", text)
-        if not match:
-            return None
-        return self._normalize_function_symbol_name(match.group(1))
+    def _get_capstone_target(self, insn):
+        if (
+            insn.group(CS_GRP_CALL)
+            or insn.group(CS_GRP_JUMP)
+        ):
+            if (
+                len(insn.operands) == 1
+                and insn.operands[0].type == X86_OP_IMM
+            ):
+                return int(insn.operands[0].imm)
 
-    def _parse_pretty_records(self, asm_text: str):
-        insn_pattern = re.compile(
-            r"^\s*([0-9a-fA-F]+):\s*(.*?)\s*$"
-        )
-        section_pattern = re.compile(r"^Disassembly of section (.+):$")
+        for operand in insn.operands:
+            if (
+                operand.type == X86_OP_MEM
+                and operand.mem.base == X86_REG_RIP
+            ):
+                return (
+                    insn.address
+                    + insn.size
+                    + operand.mem.disp
+                )
+
+        return None
+
+    def _disassemble_range(self, start: int, end: int):
+        code = self._read_range_bytes(start, end)
         records = []
-        section_name = None
 
-        for line in asm_text.splitlines():
-            section_match = section_pattern.match(line.strip())
-            if section_match:
-                section_name = section_match.group(1)
-                continue
+        for insn in self.cs.disasm(code, start):
+            text = insn.mnemonic
 
-            match = insn_pattern.match(line.rstrip())
-            if not match:
-                continue
-
-            addr = int(match.group(1), 16)
-            body = match.group(2).rstrip()
-
-            if not body.strip():
-                continue
-
-            text = body
-            comment = ""
-
-            if "#" in body:
-                text, comment = body.split("#", 1)
-                text = text.rstrip()
-                comment = comment.strip()
+            if insn.op_str:
+                text += "\t" + insn.op_str
 
             records.append({
-                "addr": addr,
+                "addr": insn.address,
                 "text": text,
-                "comment": comment,
-                "target_comment": self._parse_comment_target(comment),
-                "function_symbol": (
-                    self._parse_function_symbol_hint(text)
-                    or self._parse_function_symbol_hint(comment)
+                "size": insn.size,
+                "target": self._get_capstone_target(insn),
+                "is_branch": bool(
+                    insn.group(CS_GRP_CALL)
+                    or insn.group(CS_GRP_JUMP)
                 ),
-                "section": section_name,
-                "size": 0,
+                "is_ret": bool(
+                    insn.group(CS_GRP_RET)
+                ),
+                "function_symbol": None,
             })
 
         return records
 
-    def _extract_func_pretty_by_range(
-        self,
-        asm_text: str,
-        func_start: int,
-        func_end: int,
-    ):
-        return [
-            record
-            for record in self._parse_pretty_records(asm_text)
-            if func_start <= record["addr"] < func_end
-        ]
-
-    def _extract_func_pretty_by_ranges(
-        self,
-        asm_text: str,
-        func_ranges,
-    ):
-        return [
-            record
-            for record in self._parse_pretty_records(asm_text)
-            if self._addr_in_ranges(record["addr"], func_ranges)
-        ]
-
-    def _extract_func_pretty_by_header_fallback(self, asm_text: str):
-        header_pattern = re.compile(
-            r"^\s*([0-9a-fA-F]+)\s+<([^>]+)>:\s*$"
-        )
-        insn_pattern = re.compile(
-            r"^\s*([0-9a-fA-F]+):\s*(.*?)\s*$"
-        )
-
-        in_func = False
-        func_start = None
+    def _disassemble_ranges(self, ranges):
         records = []
 
-        for line in asm_text.splitlines():
-            header_match = header_pattern.match(line)
-
-            if header_match:
-                name = header_match.group(2)
-
-                if in_func:
-                    break
-
-                if self._same_symbol_name(name):
-                    in_func = True
-                    func_start = int(header_match.group(1), 16)
-
-                continue
-
-            if not in_func:
-                continue
-
-            insn_match = insn_pattern.match(line.rstrip())
-            if not insn_match:
-                continue
-
-            addr = int(insn_match.group(1), 16)
-            body = insn_match.group(2).rstrip()
-
-            if not body.strip():
-                continue
-
-            text = body
-            comment = ""
-
-            if "#" in body:
-                text, comment = body.split("#", 1)
-                text = text.rstrip()
-                comment = comment.strip()
-
-            records.append({
-                "addr": addr,
-                "text": text,
-                "comment": comment,
-                "target_comment": self._parse_comment_target(comment),
-                "function_symbol": (
-                    self._parse_function_symbol_hint(text)
-                    or self._parse_function_symbol_hint(comment)
-                ),
-                "section": None,
-                "size": 0,
-            })
-
-        return func_start, records
-
-    def _extract_raw_sizes_all(self, asm_text: str):
-        insn_pattern = re.compile(
-            r"^\s*([0-9a-fA-F]+):\s*"
-            r"((?:[0-9a-fA-F]{2}\s+)*)"
-        )
-        sizes = {}
-
-        for line in asm_text.splitlines():
-            match = insn_pattern.match(line.rstrip())
-            if not match:
-                continue
-
-            addr = int(match.group(1), 16)
-            raw_hex = match.group(2).strip()
-            sizes[addr] = len(raw_hex.split()) if raw_hex else 0
-
-        return sizes
-
-    def _merge_sizes(self, records, size_map):
-        output = []
-
-        for record in records:
-            item = dict(record)
-            item["size"] = size_map.get(
-                record.get("elf_addr", record["addr"]),
-                0,
+        for start, end in ranges:
+            records.extend(
+                self._disassemble_range(start, end)
             )
-            output.append(item)
 
-        return output
+        records.sort(
+            key=lambda item: item["addr"]
+        )
+        return records
 
     def _collect_relocation_function_names(self, fpath: str):
-        """
-        Map relocation sites to their ELF symbol names.
-
-        This is what recovers names in relocatable objects, where objdump can
-        only render an unresolved call as (for example) ``callq 0x22``.  The
-        relocation at the call operand still names ``memcpy`` or ``free``.
-        """
         reloc_names = {}
         section_functions = {}
+
         for function in self._collect_func_symbols(fpath):
             section_functions.setdefault(
                 function["section_index"],
@@ -748,174 +602,212 @@ class DisAssembler:
             is_relocatable = elf["e_type"] == "ET_REL"
 
             for reloc_sec in elf.iter_sections():
-                if reloc_sec["sh_type"] not in ("SHT_REL", "SHT_RELA"):
+                if reloc_sec["sh_type"] not in (
+                    "SHT_REL",
+                    "SHT_RELA",
+                ):
                     continue
 
                 try:
-                    target_sec = elf.get_section(reloc_sec["sh_info"])
-                    symtab = elf.get_section(reloc_sec["sh_link"])
+                    target_sec = elf.get_section(
+                        reloc_sec["sh_info"]
+                    )
+                    symtab = elf.get_section(
+                        reloc_sec["sh_link"]
+                    )
                 except Exception:
                     continue
 
                 if target_sec is None or symtab is None:
                     continue
 
-                target_base = int(target_sec["sh_addr"])
+                target_base = int(
+                    target_sec["sh_addr"]
+                )
 
                 for reloc in reloc_sec.iter_relocations():
-                    symbol_index = int(reloc["r_info_sym"])
+                    symbol_index = int(
+                        reloc["r_info_sym"]
+                    )
+
                     if symbol_index == 0:
                         continue
 
                     try:
-                        symbol = symtab.get_symbol(symbol_index)
+                        symbol = symtab.get_symbol(
+                            symbol_index
+                        )
                     except Exception:
                         continue
 
                     try:
-                        symbol_type = symbol["st_info"]["type"]
+                        symbol_type = symbol[
+                            "st_info"
+                        ]["type"]
                     except Exception:
                         symbol_type = None
 
                     if symbol_type == "STT_SECTION":
                         section_index = symbol["st_shndx"]
+
                         candidates = section_functions.get(
                             section_index,
                             (),
                         )
+
                         if len(candidates) != 1:
                             continue
-                        name = self._normalize_function_symbol_name(
-                            candidates[0]["name"]
+
+                        name = (
+                            self._normalize_function_symbol_name(
+                                candidates[0]["name"]
+                            )
                         )
+
                     elif symbol_type in (
                         "STT_FUNC",
                         "STT_GNU_IFUNC",
                         "STT_NOTYPE",
                     ):
-                        name = self._normalize_function_symbol_name(
-                            symbol.name
+                        name = (
+                            self._normalize_function_symbol_name(
+                                symbol.name
+                            )
                         )
+
                     else:
                         continue
+
                     if not name:
                         continue
 
-                    reloc_addr = int(reloc["r_offset"])
+                    reloc_addr = int(
+                        reloc["r_offset"]
+                    )
+
                     if is_relocatable:
                         reloc_addr += target_base
-                    reloc_names.setdefault(reloc_addr, []).append(name)
+
+                    reloc_names.setdefault(
+                        reloc_addr,
+                        [],
+                    ).append(name)
 
         return reloc_names
 
     @staticmethod
-    def _relocation_function_for_record(record, reloc_names):
+    def _relocation_function_for_record(
+        record,
+        reloc_names,
+    ):
         size = record.get("size", 0)
+
         if size <= 0:
             return None
 
-        record_addr = record.get("elf_addr", record["addr"])
         names = []
-        for addr in range(record_addr, record_addr + size):
-            names.extend(reloc_names.get(addr, ()))
 
-        unique_names = list(dict.fromkeys(names))
+        for addr in range(
+            record["addr"],
+            record["addr"] + size,
+        ):
+            names.extend(
+                reloc_names.get(addr, ())
+            )
+
+        unique_names = list(
+            dict.fromkeys(names)
+        )
+
         if len(unique_names) == 1:
             return unique_names[0]
+
         return None
 
     @staticmethod
-    def _relocation_function_for_target(target, reloc_names):
+    def _relocation_function_for_target(
+        target,
+        reloc_names,
+    ):
         if target is None:
             return None
-        unique_names = list(dict.fromkeys(reloc_names.get(target, ())))
+
+        unique_names = list(
+            dict.fromkeys(
+                reloc_names.get(target, ())
+            )
+        )
+
         if len(unique_names) == 1:
             return unique_names[0]
+
         return None
 
-    def _build_linkage_function_map(self, records, reloc_names):
-        """
-        Resolve PLT/linkage stub addresses through their GOT relocations.
-
-        A direct call usually targets the PLT stub, while the symbol-bearing
-        dynamic relocation lives at the GOT slot referenced by that stub.
-        """
+    def _build_linkage_function_map(
+        self,
+        records,
+        reloc_names,
+    ):
         linkage_names = {}
-        for index, record in enumerate(records):
-            if not is_branch_like_insn(record["text"]):
+
+        for record in records:
+            if not is_branch_like_insn(record):
                 continue
 
             name = (
-                self._relocation_function_for_record(record, reloc_names)
+                self._relocation_function_for_record(
+                    record,
+                    reloc_names,
+                )
                 or self._relocation_function_for_target(
                     self._get_effective_target(record),
                     reloc_names,
                 )
             )
+
             if name:
-                linkage_names[record["addr"]] = name
-                # CET-enabled PLT slots begin with endbr64/endbr32, while the
-                # symbol-bearing indirect jump is the following instruction.
-                if index:
-                    previous = records[index - 1]
-                    if (
-                        previous["addr"] + previous.get("size", 0)
-                        == record["addr"]
-                        and get_mnemonic(previous["text"])
-                        in ("endbr64", "endbr32")
-                    ):
-                        linkage_names[previous["addr"]] = name
+                linkage_names[
+                    record["addr"]
+                ] = name
+
         return linkage_names
 
-    def _compute_rip_target(self, record):
-        match = re.search(
-            r"([-+]?(?:0x[0-9a-fA-F]+|\d+))"
-            r"\((?:%?rip)\)",
-            record["text"],
-        )
-
-        if not match or record["size"] <= 0:
-            return None
-
-        displacement_text = match.group(1)
-        displacement = (
-            int(displacement_text, 16)
-            if "0x" in displacement_text.lower()
-            else int(displacement_text, 10)
-        )
-
-        return record["addr"] + record["size"] + displacement
-
     def _get_effective_target(self, record):
-        if record["target_comment"] is not None:
-            return record["target_comment"]
-        return self._compute_rip_target(record)
+        return record.get("target")
 
-    def _build_bb_labels(self, records, reloc_names=None):
-        addr_set = {record["addr"] for record in records}
+    def _build_bb_labels(
+        self,
+        records,
+        reloc_names=None,
+    ):
+        addr_set = {
+            record["addr"]
+            for record in records
+        }
+
         targets = set()
         reloc_names = reloc_names or {}
 
         for record in records:
-            if not is_branch_like_insn(record["text"]):
-                continue
-            if self._relocation_function_for_record(record, reloc_names):
+            if not is_branch_like_insn(record):
                 continue
 
-            match = re.search(
-                r"\b0x([0-9a-fA-F]+)\b",
-                record["text"],
-            )
-            if not match:
+            if self._relocation_function_for_record(
+                record,
+                reloc_names,
+            ):
                 continue
 
-            target = int(match.group(1), 16)
+            target = self._get_effective_target(record)
+
             if target in addr_set:
                 targets.add(target)
 
         return {
             addr: f".LBB_{index}"
-            for index, addr in enumerate(sorted(targets))
+            for index, addr in enumerate(
+                sorted(targets)
+            )
         }
 
     def _collect_constant_candidates(self, records):
@@ -923,15 +815,20 @@ class DisAssembler:
         seen = set()
 
         for record in records:
-            if is_control_flow_insn(record["text"]):
+            if is_control_flow_insn(record):
                 continue
 
             target = self._get_effective_target(record)
+
             if target is None:
                 continue
 
             sec = self._addr_to_section(target)
-            if sec is None or not is_constant_section(sec["name"]):
+
+            if (
+                sec is None
+                or not is_constant_section(sec["name"])
+            ):
                 continue
 
             obj = self._get_const_object(
@@ -939,10 +836,15 @@ class DisAssembler:
                 sec["addr"],
                 target,
             )
+
             if obj is None:
                 continue
 
-            key = (sec["name"], obj["section_offset"])
+            key = (
+                sec["name"],
+                obj["section_offset"],
+            )
+
             if key in seen:
                 continue
 
@@ -963,10 +865,18 @@ class DisAssembler:
                 item["section_offset"],
             )
         )
+
         return candidates
 
-    def _build_const_map_and_slices(self, func_start: int, records):
-        candidates = self._collect_constant_candidates(records)
+    def _build_const_map_and_slices(
+        self,
+        func_start: int,
+        records,
+    ):
+        candidates = self._collect_constant_candidates(
+            records
+        )
+
         const_map = {}
         key_to_slice = {}
 
@@ -975,6 +885,7 @@ class DisAssembler:
             key = candidate["key"]
 
             const_map[key] = name
+
             key_to_slice[key] = {
                 "const_name": name,
                 "target_addr": candidate["target_addr"],
@@ -986,15 +897,20 @@ class DisAssembler:
             }
 
         for record in records:
-            if is_control_flow_insn(record["text"]):
+            if is_control_flow_insn(record):
                 continue
 
             target = self._get_effective_target(record)
+
             if target is None:
                 continue
 
             sec = self._addr_to_section(target)
-            if sec is None or not is_constant_section(sec["name"]):
+
+            if (
+                sec is None
+                or not is_constant_section(sec["name"])
+            ):
                 continue
 
             obj = self._get_const_object(
@@ -1002,17 +918,26 @@ class DisAssembler:
                 sec["addr"],
                 target,
             )
+
             if obj is None:
                 continue
 
-            key = (sec["name"], obj["section_offset"])
+            key = (
+                sec["name"],
+                obj["section_offset"],
+            )
 
             if (
                 key in key_to_slice
                 and key_to_slice[key]["use_site_addr"] is None
             ):
-                key_to_slice[key]["use_site_addr"] = record["addr"]
-                key_to_slice[key]["use_site_off"] = (
+                key_to_slice[key][
+                    "use_site_addr"
+                ] = record["addr"]
+
+                key_to_slice[key][
+                    "use_site_off"
+                ] = (
                     record["addr"] - func_start
                 )
 
@@ -1020,6 +945,7 @@ class DisAssembler:
             key_to_slice.values(),
             key=lambda item: item["target_addr"],
         )
+
         return slices, const_map
 
     def _build_addr_map_and_slices(self, records):
@@ -1027,19 +953,27 @@ class DisAssembler:
         seen = set()
 
         for record in records:
-            if is_control_flow_insn(record["text"]):
+            if is_control_flow_insn(record):
                 continue
 
             target = self._get_effective_target(record)
+
             if target is None:
                 continue
 
             sec = self._addr_to_section(target)
-            if sec is None or not is_addr_section(sec["name"]):
+
+            if (
+                sec is None
+                or not is_addr_section(sec["name"])
+            ):
                 continue
 
             offset = target - sec["addr"]
-            key = (sec["name"], offset)
+            key = (
+                sec["name"],
+                offset,
+            )
 
             if key in seen:
                 continue
@@ -1069,6 +1003,7 @@ class DisAssembler:
             key = candidate["key"]
 
             addr_map[key] = name
+
             addr_slices.append({
                 "addr_name": name,
                 "target_addr": candidate["target_addr"],
@@ -1082,32 +1017,43 @@ class DisAssembler:
 
         return addr_slices, addr_map
 
-    def _build_f_map(self, records, bb_label_map):
+    def _build_f_map(
+        self,
+        records,
+        bb_label_map,
+    ):
         targets = set()
 
         for record in records:
-            if not is_branch_like_insn(record["text"]):
+            if not is_branch_like_insn(record):
                 continue
 
-            match = re.search(
-                r"\b0x([0-9a-fA-F]+)\b",
-                record["text"],
-            )
-            if not match:
-                continue
+            target = self._get_effective_target(record)
 
-            target = int(match.group(1), 16)
-            if target not in bb_label_map:
+            if (
+                target is not None
+                and target not in bb_label_map
+            ):
                 targets.add(target)
 
         return {
-            target: f"F_{index}"
-            for index, target in enumerate(sorted(targets))
+            target: f"F_{index + 1}"
+            for index, target in enumerate(
+                sorted(targets)
+            )
         }
 
-    def _lookup_const_name_by_target(self, target, const_map):
+    def _lookup_const_name_by_target(
+        self,
+        target,
+        const_map,
+    ):
         sec = self._addr_to_section(target)
-        if sec is None or not is_constant_section(sec["name"]):
+
+        if (
+            sec is None
+            or not is_constant_section(sec["name"])
+        ):
             return None
 
         obj = self._get_const_object(
@@ -1115,61 +1061,71 @@ class DisAssembler:
             sec["addr"],
             target,
         )
+
         if obj is None:
             return None
 
         return const_map.get(
-            (sec["name"], obj["section_offset"])
+            (
+                sec["name"],
+                obj["section_offset"],
+            )
         )
 
-    def _lookup_addr_name_by_target(self, target, addr_map):
+    def _lookup_addr_name_by_target(
+        self,
+        target,
+        addr_map,
+    ):
         sec = self._addr_to_section(target)
-        if sec is None or not is_addr_section(sec["name"]):
+
+        if (
+            sec is None
+            or not is_addr_section(sec["name"])
+        ):
             return None
 
         return addr_map.get(
-            (sec["name"], target - sec["addr"])
+            (
+                sec["name"],
+                target - sec["addr"],
+            )
         )
 
-    def _replace_operand_with_name(self, text: str, name: str):
+    def _replace_operand_with_name(
+        self,
+        text: str,
+        name: str,
+    ):
         original = text
 
+        # Intel syntax:
+        #   xmmword ptr [rip + 0x123]
+        #   qword ptr [rip - 0x20]
+        #   [rip + 0x123]
         text = re.sub(
-            r"(?:[-+]?(?:0x[0-9a-fA-F]+|\d+))?"
-            r"\((?:%?rip)\)",
+            r"(?:(?:byte|word|dword|qword|xmmword|ymmword|zmmword)"
+            r"\s+ptr\s+)?"
+            r"\[\s*rip\s*(?:[+-]\s*(?:0x[0-9a-fA-F]+|\d+))?\s*\]",
+            name,
+            text,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+
+        if text != original:
+            return text
+
+        # Direct branch/call target.
+        text = re.sub(
+            r"\b0x[0-9a-fA-F]+\b",
             name,
             text,
             count=1,
         )
+
         if text != original:
             return text
-
-        newer = re.sub(
-            r"\$0x[0-9a-fA-F]+",
-            f"${name}",
-            text,
-            count=1,
-        )
-        if newer == text:
-            newer = re.sub(
-                r"\$\d+",
-                f"${name}",
-                text,
-                count=1,
-            )
-
-        if newer != text:
-            return newer
-
-        if is_branch_like_insn(text):
-            newer = re.sub(
-                r"\b0x([0-9a-fA-F]+)\b",
-                name,
-                text,
-                count=1,
-            )
-            if newer != text:
-                return newer
 
         return text
 
@@ -1190,50 +1146,51 @@ class DisAssembler:
 
             if (
                 target is not None
-                and not is_control_flow_insn(text)
+                and not is_control_flow_insn(record)
             ):
-                const_name = self._lookup_const_name_by_target(
-                    target,
-                    const_map,
+                const_name = (
+                    self._lookup_const_name_by_target(
+                        target,
+                        const_map,
+                    )
                 )
 
                 if const_name is not None:
-                    text = self._replace_operand_with_name(
-                        text,
-                        const_name,
-                    )
-                else:
-                    addr_name = self._lookup_addr_name_by_target(
-                        target,
-                        addr_map,
-                    )
-                    if addr_name is not None:
-                        text = self._replace_operand_with_name(
+                    text = (
+                        self._replace_operand_with_name(
                             text,
-                            addr_name,
+                            const_name,
+                        )
+                    )
+
+                else:
+                    addr_name = (
+                        self._lookup_addr_name_by_target(
+                            target,
+                            addr_map,
+                        )
+                    )
+
+                    if addr_name is not None:
+                        text = (
+                            self._replace_operand_with_name(
+                                text,
+                                addr_name,
+                            )
                         )
 
-            if is_branch_like_insn(text):
-                match = re.search(
-                    r"\b0x([0-9a-fA-F]+)\b",
-                    text,
-                )
-                direct_target = (
-                    int(match.group(1), 16)
-                    if match is not None
-                    else None
-                )
-                target = (
-                    record["target_comment"]
-                    if record["target_comment"] is not None
-                    else direct_target
-                )
-
-                if target is not None and target in self.bb_label_map:
-                    text = self._replace_operand_with_name(
-                        text,
-                        self.bb_label_map[target],
+            if is_branch_like_insn(record):
+                if (
+                    target is not None
+                    and target in self.bb_label_map
+                ):
+                    text = (
+                        self._replace_operand_with_name(
+                            text,
+                            self.bb_label_map[target],
+                        )
                     )
+
                 else:
                     function_name = (
                         self._relocation_function_for_record(
@@ -1254,12 +1211,12 @@ class DisAssembler:
                     )
 
                     if function_name is not None:
-                        text = self._replace_operand_with_name(
-                            text,
-                            function_name,
+                        text = (
+                            self._replace_operand_with_name(
+                                text,
+                                function_name,
+                            )
                         )
-
-            text = re.sub(r"\s*<[^>]+>$", "", text)
 
             output.append({
                 "addr": record["addr"],
@@ -1274,9 +1231,6 @@ class DisAssembler:
 
         self._load_sections(fpath)
 
-        pretty = self._objdump_pretty(fpath)
-        raw = self._objdump_raw(fpath)
-
         func_start = None
         func_end = None
 
@@ -1287,73 +1241,52 @@ class DisAssembler:
                     if self.func_entry is not None
                     else self.func_ranges[0][0]
                 )
+
                 func_ranges = self.func_ranges
                 inferred_name = self.func_name
+
             else:
                 (
                     func_entry,
                     func_ranges,
                     inferred_name,
-                ) = self._infer_func_ranges_with_ghidra(fpath)
+                ) = self._infer_func_ranges_with_ghidra(
+                    fpath
+                )
 
             self.inferred_func_entry = func_entry
             self.inferred_func_ranges = func_ranges
             self.inferred_func_name = inferred_name
 
             func_start = func_entry
-            if self.elf_type == "ET_REL" and self.func_ranges:
-                relative_start, records = (
-                    self._extract_func_pretty_by_header_fallback(pretty)
-                )
-                if relative_start is not None:
-                    adjusted = []
-                    for record in records:
-                        item = dict(record)
-                        item["elf_addr"] = record["addr"]
-                        item["addr"] = (
-                            func_entry
-                            + record["addr"]
-                            - relative_start
-                        )
-                        if self._addr_in_ranges(
-                            item["addr"],
-                            func_ranges,
-                        ):
-                            adjusted.append(item)
-                    records = adjusted
-                else:
-                    records = self._extract_func_pretty_by_ranges(
-                        pretty,
-                        func_ranges,
-                    )
-            else:
-                records = self._extract_func_pretty_by_ranges(
-                    pretty,
-                    func_ranges,
-                )
+
+            records = self._disassemble_ranges(
+                func_ranges
+            )
+
         else:
             self.inferred_func_entry = None
             self.inferred_func_ranges = []
             self.inferred_func_name = None
 
-            func_start, func_end = self._get_func_range(fpath)
+            (
+                func_start,
+                func_end,
+            ) = self._get_func_range(fpath)
 
             if (
                 func_start is not None
                 and func_end is not None
                 and func_end > func_start
             ):
-                records = self._extract_func_pretty_by_range(
-                    pretty,
+                records = self._disassemble_range(
                     func_start,
                     func_end,
                 )
             else:
-                (
-                    func_start,
-                    records,
-                ) = self._extract_func_pretty_by_header_fallback(
-                    pretty
+                raise ValueError(
+                    f"cannot find sized {self.func_name} "
+                    f"in {fpath}"
                 )
 
         if func_start is None:
@@ -1365,16 +1298,20 @@ class DisAssembler:
             if self.infer_bound:
                 range_text = ", ".join(
                     f"{start:#x}-{end:#x}"
-                    for start, end in self.inferred_func_ranges
+                    for start, end
+                    in self.inferred_func_ranges
                 )
+
                 source = "Ghidra function-body ranges"
+
             else:
                 range_text = (
                     f"{func_start:#x}-{func_end:#x}"
                     if func_end is not None
                     else f"{func_start:#x}-unknown"
                 )
-                source = "ELF symbols/objdump header"
+
+                source = "ELF symbols"
 
             raise ValueError(
                 "cannot extract instructions for "
@@ -1383,47 +1320,66 @@ class DisAssembler:
                 f"ranges={range_text}"
             )
 
-        records.sort(key=lambda item: item["addr"])
+        records.sort(
+            key=lambda item: item["addr"]
+        )
 
-        size_map = self._extract_raw_sizes_all(raw)
-        records = self._merge_sizes(records, size_map)
-        records = [
-            record
-            for record in records
-            if not (
-                record["addr"] == func_start
-                and get_mnemonic(record["text"])
-                in ("endbr64", "endbr32")
+        reloc_names = (
+            self._collect_relocation_function_names(
+                fpath
             )
-        ]
-
-        reloc_names = self._collect_relocation_function_names(fpath)
-        all_records = self._merge_sizes(
-            self._parse_pretty_records(pretty),
-            size_map,
-        )
-        linkage_names = self._build_linkage_function_map(
-            all_records,
-            reloc_names,
-        )
-        self.bb_label_map = self._build_bb_labels(
-            records,
-            reloc_names,
         )
 
-        const_slices, const_map = (
-            self._build_const_map_and_slices(
-                func_start,
+        all_records = []
+
+        for sec in self.sections:
+            if not sec.get("executable"):
+                continue
+
+            try:
+                all_records.extend(
+                    self._disassemble_range(
+                        sec["addr"],
+                        sec["end"],
+                    )
+                )
+            except Exception:
+                continue
+
+        linkage_names = (
+            self._build_linkage_function_map(
+                all_records,
+                reloc_names,
+            )
+        )
+
+        self.bb_label_map = (
+            self._build_bb_labels(
                 records,
+                reloc_names,
             )
         )
-        addr_slices, addr_map = (
-            self._build_addr_map_and_slices(records)
+
+        (
+            const_slices,
+            const_map,
+        ) = self._build_const_map_and_slices(
+            func_start,
+            records,
         )
+
+        (
+            addr_slices,
+            addr_map,
+        ) = self._build_addr_map_and_slices(
+            records
+        )
+
         f_map = self._build_f_map(
             records,
             self.bb_label_map,
         )
+
         records = self._symbolize_records(
             records,
             const_map,
@@ -1435,16 +1391,27 @@ class DisAssembler:
 
         output_func_name = (
             self.inferred_func_name
-            if self.infer_bound and self.inferred_func_name
+            if (
+                self.infer_bound
+                and self.inferred_func_name
+            )
             else self.func_name
         )
 
-        lines = [output_func_name, ".LBB_start"]
+        lines = [
+            output_func_name,
+            ".LBB_start",
+        ]
 
         for record in records:
-            if record["addr"] in self.bb_label_map:
+            if (
+                record["addr"]
+                in self.bb_label_map
+            ):
                 lines.append(
-                    self.bb_label_map[record["addr"]] + ":"
+                    self.bb_label_map[
+                        record["addr"]
+                    ] + ":"
                 )
 
             text = record["text"]
@@ -1457,21 +1424,29 @@ class DisAssembler:
         self.asm = "\n".join(lines)
 
         if self.data_info:
-            self.asm += "\n\nCONSTANT VIEWS:\n"
+            self.asm += (
+                "\n\nCONSTANT VIEWS:\n"
+            )
 
             if const_slices:
                 for const_slice in const_slices:
                     self.asm += (
                         f"{const_slice['const_name']}:\n"
                     )
+
                     for line in self._format_const_obj(
                         const_slice["obj"]
                     ).splitlines():
-                        self.asm += f"    {line}\n"
+                        self.asm += (
+                            f"    {line}\n"
+                        )
+
             else:
                 self.asm += "[none]\n"
 
-            self.asm += "\nADDRESS VIEWS:\n"
+            self.asm += (
+                "\nADDRESS VIEWS:\n"
+            )
 
             if addr_slices:
                 for addr_slice in addr_slices:
@@ -1479,6 +1454,7 @@ class DisAssembler:
                         f"{addr_slice['addr_name']}: "
                         f"{addr_slice['relative_expr']}\n"
                     )
+
             else:
                 self.asm += "[none]\n"
 
@@ -1489,9 +1465,25 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--inp", type=str, required=True)
-    parser.add_argument("--out", type=str, required=True)
-    parser.add_argument("--func", type=str, default="func0")
+
+    parser.add_argument(
+        "--inp",
+        type=str,
+        required=True,
+    )
+
+    parser.add_argument(
+        "--out",
+        type=str,
+        required=True,
+    )
+
+    parser.add_argument(
+        "--func",
+        type=str,
+        default="func0",
+    )
+
     parser.add_argument(
         "--infer_bound",
         action="store_true",
@@ -1500,51 +1492,86 @@ def main():
             "function-body ranges for the named function."
         ),
     )
+
     parser.add_argument(
         "--ghidra-root",
         type=str,
         default="../../thirdparty/ghidra_11.4.2_PUBLIC",
         help="Path to the Ghidra installation root.",
     )
+
     args = parser.parse_args()
 
-    def run_one(in_path: Path, out_path: Path):
+    def run_one(
+        in_path: Path,
+        out_path: Path,
+    ):
         disasm = DisAssembler(
             data_info=True,
             func_name=args.func,
             infer_bound=args.infer_bound,
             ghidra_root=args.ghidra_root,
         )
-        asm = disasm.apply(str(in_path))
 
-        out_path.parent.mkdir(parents=True, exist_ok=True)
+        asm = disasm.apply(
+            str(in_path)
+        )
 
-        with open(out_path, "w", encoding="utf-8") as f:
+        out_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        with open(
+            out_path,
+            "w",
+            encoding="utf-8",
+        ) as f:
             f.write(asm)
 
     inp = Path(args.inp)
     out = Path(args.out)
 
     if inp.is_dir():
-        out.mkdir(parents=True, exist_ok=True)
-        files = sorted(inp.glob("*.o"))
+        out.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        files = sorted(
+            inp.glob("*.o")
+        )
 
         ok = 0
         fail = 0
 
         for fp in tqdm(files):
-            output_path = out / f"{fp.stem}.s"
+            output_path = (
+                out / f"{fp.stem}.s"
+            )
 
             try:
-                run_one(fp, output_path)
+                run_one(
+                    fp,
+                    output_path,
+                )
                 ok += 1
+
             except Exception as exc:
                 fail += 1
-                print(f"[FAIL] {fp}: {exc}")
+                print(
+                    f"[FAIL] {fp}: {exc}"
+                )
 
-        print(f"done: ok={ok}, fail={fail}")
+        print(
+            f"done: ok={ok}, fail={fail}"
+        )
+
     else:
-        run_one(inp, out)
+        run_one(
+            inp,
+            out,
+        )
 
 
 if __name__ == "__main__":
