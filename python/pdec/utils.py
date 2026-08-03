@@ -216,7 +216,7 @@ def safe_run(
     killed_cnt = 0
 
     with mp_ctx.Pool(processes=n_parallel) as pool:
-        # 保序：记录 index
+        # Preserve ordering by retaining each index.
         async_results = [
             (idx, pool.apply_async(run_func, (arg,)))
             for idx, arg in enumerate(args)

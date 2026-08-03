@@ -3,7 +3,7 @@ set -e
 set -o pipefail
 
 ############################################
-# 配置区
+# Configuration
 ############################################
 PREFIX="$PWD"
 SRC="$PREFIX/src"
@@ -29,7 +29,7 @@ CLANG_VERSIONS=(
 )
 
 ############################################
-# 日志函数：必须输出到 stderr
+# Logging functions: output must go to stderr.
 ############################################
 log() {
   echo -e "\n\033[1;34m[INFO]\033[0m $1" >&2
@@ -44,7 +44,7 @@ err() {
 }
 
 ############################################
-# 目录解析
+# Directory resolution
 ############################################
 resolve_dir() {
   local path="$1"
@@ -60,7 +60,7 @@ resolve_dir() {
 }
 
 ############################################
-# 基础依赖检查
+# Basic dependency checks
 ############################################
 need_cmd() {
   local cmd="$1"
@@ -96,7 +96,7 @@ check_basic_deps() {
 }
 
 ############################################
-# GCC：源码编译 + 安装 + 清理源码
+# GCC: build from source, install, and clean up sources.
 ############################################
 install_gcc() {
   local ver="$1"
@@ -122,8 +122,8 @@ install_gcc() {
 
   cd "gcc-$ver"
 
-  # 如果你已经手动解决 gmp/mpfr/mpc/isl，可以保持注释。
-  # 如果没有解决，可以取消下一行注释。
+  # Keep this commented out if gmp/mpfr/mpc/isl were resolved manually.
+  # Otherwise, uncomment the next line.
   # ./contrib/download_prerequisites
 
   rm -rf build
@@ -148,7 +148,7 @@ install_gcc() {
 }
 
 ############################################
-# Clang prebuilt asset 自动查找
+# Automatic discovery of prebuilt Clang assets
 ############################################
 find_clang_prebuilt_asset() {
   local ver="$1"
@@ -157,7 +157,7 @@ find_clang_prebuilt_asset() {
 
   log "Fetching GitHub release asset list for llvmorg-$ver"
 
-  # 每次强制刷新，避免之前缓存到错误/不完整 json
+  # Always refresh to avoid reusing an incorrect or incomplete cached JSON file.
   rm -f "$json_file"
 
   wget -q -O "$json_file" "$api_url" || {
@@ -188,8 +188,8 @@ for a in assets:
     if name and url:
         names.append((name, url))
 
-# 选择 clang+llvm 的 Linux x86_64 tarball。
-# 不选 source / macOS / Windows / ARM / 签名文件。
+# Select the clang+llvm Linux x86_64 tarball.
+# Exclude sources, macOS, Windows, ARM, and signature files.
 candidates = []
 
 for name, url in names:
@@ -227,8 +227,8 @@ for name, url in names:
 
     score = 0
 
-    # 越贴近 Ubuntu 22.04 越优先；没有就退到旧版。
-    # 这只是选择 binary 的启发式，不要求当前机器就是 Ubuntu。
+    # Prefer assets closest to Ubuntu 22.04, then fall back to older versions.
+    # This is only a binary-selection heuristic; the host need not run Ubuntu.
     if "ubuntu-22.04" in lname:
         score += 60
     elif "ubuntu-20.04" in lname:
@@ -256,16 +256,16 @@ if not candidates:
 candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
 _, name, url = candidates[0]
 
-# stdout 只输出两行：
-# 第 1 行 asset name
-# 第 2 行 download url
+# stdout contains exactly two lines:
+# Line 1: asset name
+# Line 2: download URL
 print(name)
 print(url)
 PY
 }
 
 ############################################
-# Clang prebuilt 平台链接 / 运行检查
+# Link and runtime checks for the prebuilt Clang platform
 ############################################
 check_one_binary_linkage() {
   local bin="$1"
@@ -359,7 +359,8 @@ EOF
 }
 
 ############################################
-# Clang：prebuilt 下载 + 临时解压 + 自动检测目录 + 安装 + 检查
+# Clang: download prebuilt archive, extract temporarily, detect its directory,
+# install, and verify.
 ############################################
 install_clang_prebuilt() {
   local ver="$1"
@@ -467,7 +468,7 @@ install_clang_prebuilt() {
 }
 
 ############################################
-# 清理异常下载残留和半成品目录
+# Clean up failed downloads and partial directories.
 ############################################
 cleanup_bad_download_names() {
   log "Cleaning possible bad wget residue files"
@@ -488,12 +489,12 @@ cleanup_partial_clang_dirs() {
 }
 
 ############################################
-# 主流程
+# Main flow
 ############################################
 log "Creating directories"
 mkdir -p "$PREFIX" "$SRC" "$PREFIX/gcc"
 
-# 不强行 mkdir "$PREFIX/clang"，因为它可能本来就是 symlink。
+# Do not force mkdir "$PREFIX/clang" because it may already be a symlink.
 resolve_dir "$PREFIX/clang" >/dev/null
 
 cleanup_bad_download_names

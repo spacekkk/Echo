@@ -36,12 +36,14 @@ if __name__ == "__main__":
     print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")
     print(f"[config] parsed flags    = {default_cc_flags}")
 
+    failures = []
+
     for _, row in tqdm(enumerate(data), total=len(data)):
         fname = row["task_name"]
         c_path = f".c/{fname}.c"
         o_path = f".binary/{fname}.o"
 
-        func_dep = row.get("synth_deps", "")
+        func_dep = row.get("real_deps", "")
         func_body = row.get("func_def", "")
 
         code = (func_dep + "\n" + func_body) if func_dep else func_body
@@ -53,7 +55,10 @@ if __name__ == "__main__":
 
         asm = compiler.apply(code, config, out_path=o_path)
         if asm is None:
-            raise RuntimeError(
-                f"failed to build binary for {fname} "
-                f"with compiler={default_cc}, flags={default_cc_flags}"
-            )
+            failures.append(fname)
+
+    if failures:
+        print(
+            f"[warn] failed to build {len(failures)}/{len(data)} binaries: "
+            + ", ".join(failures)
+        )

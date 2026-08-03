@@ -6,12 +6,24 @@ import subprocess
 import tempfile
 import sys
 
+
 config_end_token = "\n// <|end_of_config|>\n"
+
 
 # ------------------------------------------------------------
 # Configuration
 # ------------------------------------------------------------
-cc_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../scripts/cc")
+
+cc_path = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "../../scripts/cc",
+)
+
+# Probability of sampling a basic optimization configuration.
+# Common configurations are sampled with probability:
+# 1.0 - BASIC_FLAGS_PROBABILITY
+BASIC_FLAGS_PROBABILITY = 0.5
+
 
 # ------------------------------------------------------------
 # Compilers
@@ -19,13 +31,12 @@ cc_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../script
 
 # GCC
 gcc_compilers = {
-    "gcc-9" : os.path.join(cc_path, "gcc/9/bin/gcc"),
+    "gcc-9": os.path.join(cc_path, "gcc/9/bin/gcc"),
     "gcc-10": os.path.join(cc_path, "gcc/10/bin/gcc"),
     "gcc-11": os.path.join(cc_path, "gcc/11/bin/gcc"),
     "gcc-12": os.path.join(cc_path, "gcc/12/bin/gcc"),
     "gcc-13": os.path.join(cc_path, "gcc/13/bin/gcc"),
 }
-gcc_flags = ["-O1", "-O2", "-O3", "-Os"]
 
 # Clang
 clang_compilers = {
@@ -37,84 +48,215 @@ clang_compilers = {
     "clang-15": os.path.join(cc_path, "clang/15/bin/clang"),
     "clang-16": os.path.join(cc_path, "clang/16/bin/clang"),
 }
-clang_flags = ["-O1", "-O2", "-O3", "-Os", "-Oz"]
-
 
 name2compiler = gcc_compilers | clang_compilers
 
-cc_info = {
-           "clang": (list(clang_compilers), clang_flags),
-           "gcc"  : (list(gcc_compilers), gcc_flags), 
-        }
 
-def get_cc_type(compiler: str):
-    cc_type = compiler.split("-")[0]
-    assert cc_type in cc_info
+# ------------------------------------------------------------
+# Basic optimization configurations
+# ------------------------------------------------------------
+
+# GCC 9–13 do not uniformly support -Oz, so it is omitted here.
+gcc_basic_flags = [
+    ["-O0"],
+    ["-O1"],
+    ["-O2"],
+    ["-O3"],
+    ["-Os"],
+]
+
+clang_basic_flags = [
+    ["-O0"],
+    ["-O1"],
+    ["-O2"],
+    ["-O3"],
+    ["-Os"],
+    ["-Oz"],
+]
+
+
+# ------------------------------------------------------------
+# Representative real-world configurations
+# ------------------------------------------------------------
+
+# Every entry below is a complete flag sequence.
+# Do not combine these entries with gcc_basic_flags or
+# clang_basic_flags.
+
+gcc_common_flags = [
+    ["-O2", "-fPIC"],
+    ["-O3", "-fPIC"],
+    ["-O2", "-fno-omit-frame-pointer"],
+    ["-O3", "-fno-omit-frame-pointer"],
+    ["-O2", "-fPIC", "-fno-omit-frame-pointer"],
+    ["-O3", "-fPIC", "-fno-omit-frame-pointer"],
+    ["-O2", "-fno-strict-aliasing"],
+    ["-O3", "-fno-strict-aliasing"],
+    ["-O2", "-fwrapv"],
+    ["-O3", "-fwrapv"],
+    ["-O3", "-fwrapv", "-fPIC"],
+    ["-O3", "-funroll-loops"],
+    ["-O3", "-funroll-loops", "-fvisibility=hidden"],
+    ["-O2", "-fstack-protector-strong"],
+    ["-O2", "-fPIC", "-fstack-protector-strong"],
+    ["-O2", "-fstack-protector-all"],
+    ["-Os", "-fno-stack-protector", "-fomit-frame-pointer", "-fno-ident"],
+]
+
+clang_common_flags = [
+    ["-O2", "-fPIC"],
+    ["-O3", "-fPIC"],
+    ["-O2", "-fno-omit-frame-pointer"],
+    ["-O3", "-fno-omit-frame-pointer"],
+    ["-O2", "-fPIC", "-fno-omit-frame-pointer"],
+    ["-O3", "-fPIC", "-fno-omit-frame-pointer"],
+    ["-O2", "-fno-strict-aliasing"],
+    ["-O3", "-fno-strict-aliasing"],
+    ["-O2", "-fwrapv"],
+    ["-O3", "-fwrapv"],
+    ["-O3", "-fwrapv", "-fPIC"],
+    ["-O3", "-funroll-loops"],
+    ["-O3", "-funroll-loops", "-fvisibility=hidden"],
+    ["-O2", "-fstack-protector-strong"],
+    ["-O2", "-fPIC", "-fstack-protector-strong"],
+    ["-O2", "-fstack-protector-all"],
+    ["-Os", "-fno-stack-protector", "-fomit-frame-pointer", "-fno-ident"],
+    ["-Oz", "-fno-stack-protector", "-fomit-frame-pointer", "-fno-ident"],
+]
+
+
+cc_info = {
+    "gcc": {
+        "compilers": list(gcc_compilers),
+        "basic_flags": gcc_basic_flags,
+        "common_flags": gcc_common_flags,
+    },
+    "clang": {
+        "compilers": list(clang_compilers),
+        "basic_flags": clang_basic_flags,
+        "common_flags": clang_common_flags,
+    },
+}
+
+
+def get_cc_type(compiler: str) -> str:
+    cc_type = compiler.split("-", maxsplit=1)[0]
+    assert cc_type in cc_info, f"Unsupported compiler type: {cc_type}"
     return cc_type
 
-def rm_config(code: str):
+
+def rm_config(code: str) -> str:
     lines = code.split("\n")
-    lines = [x for x in lines if not x.startswith("//")]
+    lines = [line for line in lines if not line.startswith("//")]
     return "\n".join(lines)
 
 
 class Config:
-    def __init__(self, compiler = None, flags = None):
+    def __init__(
+        self,
+        compiler: str | None = None,
+        flags: list[str] | None = None,
+    ):
         self.compiler = compiler
         self.flags = flags
         self.sep = " || "
         self.tag = "// Config: "
-    
-    def to_str(self):
+
+    def to_str(self) -> str:
+        if self.compiler is None:
+            raise ValueError("Compiler is not set")
+
+        if self.flags is None:
+            raise ValueError("Compiler flags are not set")
+
         return self.tag + self.compiler + self.sep + " ".join(self.flags)
-    
-    def __str__(self):
+
+    def __str__(self) -> str:
         return self.to_str()
 
-    def __repr__(self):
-        return self.__str__()
+    def __repr__(self) -> str:
+        return self.to_str()
 
-    def from_str(self, ss: str):
-        assert self.tag in ss
-        ss = ss.replace(self.tag, "")
-        self.compiler, flags = ss.split(self.sep)
-        self.flags = flags.split(" ")
-    
-    def get_compiler_bin(self):
-        assert self.compiler != None
-        return name2compiler[self.compiler]
-    
-    def get_flags(self):
-        assert self.flags != None
+    def from_str(self, ss: str) -> None:
+        if self.tag not in ss:
+            raise ValueError(f"Invalid configuration string: {ss!r}")
+
+        ss = ss.replace(self.tag, "", 1)
+
+        try:
+            compiler, flags = ss.split(self.sep, maxsplit=1)
+        except ValueError as exc:
+            raise ValueError(
+                f"Invalid configuration string: {ss!r}"
+            ) from exc
+
+        compiler = compiler.strip()
+
+        if compiler not in name2compiler:
+            raise ValueError(f"Unknown compiler: {compiler}")
+
+        self.compiler = compiler
+        self.flags = flags.split()
+
+    def get_compiler_bin(self) -> str:
+        if self.compiler is None:
+            raise ValueError("Compiler is not set")
+
+        try:
+            return name2compiler[self.compiler]
+        except KeyError as exc:
+            raise ValueError(
+                f"Unknown compiler: {self.compiler}"
+            ) from exc
+
+    def get_flags(self) -> list[str]:
+        if self.flags is None:
+            raise ValueError("Compiler flags are not set")
+
         return self.flags
 
-    def from_code(self, code: str):
-        lines = code.split("\n")
-        compiler, flags = None, None
-        for line in lines:
+    def from_code(self, code: str) -> None:
+        for line in code.splitlines():
             if self.tag in line:
                 self.from_str(line)
-                break
-    
-    def change_code(self, code: str):
-        lines = code.split("\n")
-        ss = self.to_str()
-        all_lines = []
-        for line in lines:
+                return
+
+        raise ValueError("No compiler configuration found in code")
+
+    def change_code(self, code: str) -> str:
+        config_string = self.to_str()
+        output_lines = []
+        replaced = False
+
+        for line in code.split("\n"):
             if self.tag in line:
-                line = ss
-            all_lines.append(line)
-        return "\n".join(all_lines)
+                line = config_string
+                replaced = True
 
-    def sample(self):
-        cc_type = random.choice(list(cc_info.keys()))
-        cc_names, flags = cc_info[cc_type]
-        cc_name = random.choice(cc_names)
-        flag = random.choice(flags)
-        self.compiler = cc_name
-        self.flags = [flag]
+            output_lines.append(line)
 
-def make_config_from_code(code: str):
+        if not replaced:
+            raise ValueError("No compiler configuration found in code")
+
+        return "\n".join(output_lines)
+
+    def sample(self) -> None:
+        cc_type = random.choice(list(cc_info))
+        compiler_info = cc_info[cc_type]
+
+        self.compiler = random.choice(compiler_info["compilers"])
+
+        if random.random() < BASIC_FLAGS_PROBABILITY:
+            flag_pool = compiler_info["basic_flags"]
+        else:
+            flag_pool = compiler_info["common_flags"]
+
+        # Copy the selected list so later modifications to self.flags do not
+        # modify the global configuration table.
+        self.flags = list(random.choice(flag_pool))
+
+
+def make_config_from_code(code: str) -> Config:
     config = Config()
     config.from_code(code)
     return config

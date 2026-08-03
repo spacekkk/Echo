@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>PDec Workbench</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20260802-5">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/">
+          <span class="brand-mark"><span></span><span></span><span></span></span>
+          <span>PDec <b>Workbench</b></span>
+        </a>
+        <button class="sidebar-toggle" id="sidebarToggle" title="Hide sidebar">
+          <span>☰</span><b>Sidebar</b>
+        </button>
+        <div class="topbar-center">
+          <span class="project-pill"><i></i> LOCAL SESSION</span>
+        </div>
+        <div class="health" id="health">
+          <span class="health-dot"></span>
+          <span>Checking environment…</span>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="sidebar">
+          <section class="source-section">
+            <div class="section-heading">
+              <span class="step-number">01</span>
+              <div>
+                <h2>Load Target</h2>
+                <p>ELF binary or directory</p>
+              </div>
+              <button class="collapse-toggle" data-collapse="source-section" title="Collapse target loader" aria-expanded="true">⌃</button>
+            </div>
+
+            <div class="collapsible-content">
+              <div class="upload-actions">
+                <button class="source-button active" id="pickBinary">
+                  <span class="source-icon">⬡</span>
+                  <span><b>Select Binary</b><small>Executable or object file</small></span>
+                </button>
+                <button class="source-button" id="pickFolder">
+                  <span class="source-icon">▱</span>
+                  <span><b>Select Directory</b><small>Find ELF files recursively</small></span>
+                </button>
+                <input id="binaryInput" type="file" hidden>
+                <input id="folderInput" type="file" webkitdirectory multiple hidden>
+              </div>
+
+              <div class="path-row">
+                <input id="localPath" placeholder="/path/to/binary or folder">
+                <button id="loadPath" title="Load a local server path">↵</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="binary-section">
+            <div class="list-title">
+              <span>BINARIES</span>
+              <span class="list-title-actions">
+                <em id="binaryCount">0</em>
+                <button class="collapse-toggle" data-collapse="binary-section" title="Collapse binaries" aria-expanded="true">⌃</button>
+              </span>
+            </div>
+            <div class="binary-list" id="binaryList">
+              <div class="empty-list">No targets loaded</div>
+            </div>
+          </section>
+
+          <section class="function-section">
+            <div class="section-heading compact">
+              <span class="step-number">02</span>
+              <div>
+                <h2>Select Functions</h2>
+                <p id="functionHint">Select a binary first</p>
+              </div>
+            </div>
+            <label class="search-box">
+              <span>⌕</span>
+              <input id="functionSearch" placeholder="Search by name or address">
+              <kbd id="visibleCount">0</kbd>
+            </label>
+            <div class="select-toolbar">
+              <label><input type="checkbox" id="selectAll"> Select all visible</label>
+              <div class="function-tools">
+                <select id="functionSort" title="Sort functions">
+                  <option value="address">By address</option>
+                  <option value="name">By name</option>
+                  <option value="size-desc">By size ↓</option>
+                  <option value="size-asc">By size ↑</option>
+                </select>
+                <span id="selectedCount">0 selected</span>
+              </div>
+            </div>
+            <div class="function-list" id="functionList">
+              <div class="empty-list tall">Ghidra functions will appear here</div>
+            </div>
+          </section>
+
+          <div class="run-wrap">
+            <button class="run-button" id="runButton" disabled>
+              <span class="run-icon">▶</span>
+              <span><b>Start Decompilation</b><small id="runCaption">Select a function</small></span>
+              <span class="run-arrow">→</span>
+            </button>
+            <button class="settings-toggle" id="settingsToggle">Runtime Settings <span>⌄</span></button>
+          </div>
+        </aside>
+        <div class="resize-handle sidebar-resizer" id="sidebarResizer" title="Drag to resize the sidebar"></div>
+
+        <section class="main-panel">
+          <div class="main-content">
+          <div class="result-toolbar">
+            <div class="result-tabs">
+              <button class="tab active">RESULT</button>
+              <span class="function-current" id="currentFunction">NO FUNCTION SELECTED</span>
+            </div>
+            <div class="result-nav">
+              <select id="resultSelect" disabled>
+                <option>Waiting for results</option>
+              </select>
+              <button id="recompileCode" disabled>Recompile & Compare</button>
+              <button id="copyCode" disabled>Copy Code</button>
+            </div>
+          </div>
+
+          <div class="status-strip" id="statusStrip">
+            <div class="status-copy">
+              <span class="pulse"></span>
+              <span id="statusText">Load a binary, then select targets from the Ghidra function list</span>
+            </div>
+            <div class="progress-track"><span id="progressBar"></span></div>
+            <strong id="progressText">READY</strong>
+            <button class="cancel-job" id="cancelJob" hidden title="Cancel current decompilation">■ Cancel</button>
+          </div>
+
+          <div class="split-view" id="splitView">
+            <article class="code-pane">
+              <header class="pane-header">
+                <div>
+                  <span class="pane-kicker">BEST CANDIDATE</span>
+                  <h3>Decompiled code</h3>
+                </div>
+                <div class="metric-badge" id="codeMetric">—</div>
+              </header>
+              <section class="compile-error" id="compileError" hidden>
+                <header>
+                  <span><b>Compilation Failed</b><em id="compileErrorStage">COMPILE</em></span>
+                  <span>
+                    <button id="copyCompileError">Copy Error</button>
+                    <button id="closeCompileError" title="Close">×</button>
+                  </span>
+                </header>
+                <pre id="compileErrorText"></pre>
+              </section>
+              <div class="editor">
+                <div class="line-numbers" id="codeLines"><span>1</span></div>
+                <div class="code-editor">
+                  <pre class="code-highlight" id="codeHighlight" aria-hidden="true"><code></code></pre>
+                  <textarea id="codeOutput" spellcheck="false" aria-label="Editable decompiled code" placeholder="// The best decompiled candidate will appear here
+// Edit it, then click “Recompile & Compare” to refresh the assembly difference"></textarea>
+                </div>
+              </div>
+            </article>
+
+            <div class="resize-handle split-resizer" id="splitResizer" title="Drag to resize the panels"></div>
+
+            <article class="diff-pane" id="diffPane">
+              <header class="pane-header">
+                <div>
+                  <span class="pane-kicker" id="assemblyKicker">SELECTED ASSEMBLY</span>
+                  <h3 id="assemblyTitle">Target assembly</h3>
+                </div>
+                <div class="diff-legend">
+                  <select id="rightViewMode" title="Select the right-side view">
+                    <option value="assembly">Assembly / Diff</option>
+                    <option value="ghidra">Ghidra Pseudocode</option>
+                  </select>
+                  <strong id="assemblyLineCount">0 LINES</strong>
+                  <span hidden><i class="added"></i>+ Target</span>
+                  <span hidden><i class="removed"></i>- Recompiled</span>
+                </div>
+              </header>
+              <div class="diff-head assembly-head" id="diffHead">
+                <span id="targetHead">Select a function to inspect its assembly</span>
+                <span id="recompiledHead"></span>
+              </div>
+              <div class="diff-editor" id="diffOutput">
+                <div class="diff-placeholder">
+                  <div class="diff-glyph">⌁</div>
+                  <b>Select a function</b>
+                  <span>Its target assembly will appear here immediately</span>
+                </div>
+              </div>
+            </article>
+          </div>
+          </div>
+
+          <aside class="settings-panel" id="settingsPanel">
+            <label>Configuration
+              <select id="configurationMode">
+                <option value="unknown" selected>Unknown (infer automatically)</option>
+                <option value="known">Known (use specified configuration)</option>
+              </select>
+            </label>
+            <label>Model server<input id="server" value="http://localhost:8000"></label>
+            <label>Model<input id="modelName" value="pdec-1.3b"></label>
+            <label>Compiler<input id="compiler" value="gcc-12"></label>
+            <label>Flags<input id="compilerFlags" value="-O3"></label>
+            <label>Generations<input id="initRepeat" type="number" min="1" value="2"></label>
+            <label>Generation rounds<input id="initRounds" type="number" min="1" value="2"></label>
+            <label>Repair rounds<input id="repairRounds" type="number" min="0" value="1"></label>
+            <label>GPU count<input id="nGpus" type="number" min="1" value="1"></label>
+          </aside>
+        </section>
+      </main>
+      <div class="toast" id="toast"></div>
+    </div>
+    <script src="/static/app.js?v=20260802-5"></script>
+  </body>
+</html>

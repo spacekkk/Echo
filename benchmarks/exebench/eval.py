@@ -2,12 +2,13 @@ import os
 import re
 import json
 import glob
+import sys
 import shlex
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from multiprocessing import Pool, cpu_count
+from multiprocessing import get_context
 
 from pdec.compiler import Compiler
 from pdec.utils import edit_dist
@@ -18,13 +19,6 @@ from deps import *
 # ---------------------------------------------------------------------------
 # Environment-based compiler config
 # ---------------------------------------------------------------------------
-
-def get_bool_env(name, default=False):
-    value = os.environ.get(name)
-    if value is None:
-        return default
-    return value.strip().lower() in ("1", "true", "yes", "y", "on")
-
 
 DEFAULT_CC = os.environ.get("DEFAULT_CC", "gcc-12")
 DEFAULT_CC_FLAG = os.environ.get("DEFAULT_CC_FLAG", "-O3")
@@ -51,8 +45,12 @@ _CXX = (
     or "g++"
 )
 
+NUM_WORKERS = int(os.environ.get("NUM_WORKERS", "8"))
+
+NUM_WORKERS = int(os.environ.get("NUM_WORKERS", "8"))
+
 # Turn this on for llm4dec / slade
-need_header = get_bool_env("NEED_HEADER", default=False)
+need_header = False
 
 
 def _prediction_paths(decompile_dir, task_name, ext):
@@ -80,20 +78,24 @@ class _ClangLLAssembler:
             c_path = os.path.join(workdir, "deps.c")
             cpp_path = os.path.join(workdir, "wrapper.cpp")
 
-            with open(ll_path, "w") as f:
+            with open(ll_path, "w", encoding="utf-8") as f:
                 f.write(func_assembly)
 
-            subprocess.run(
+            result = subprocess.run(
                 [_CLANG, "-O0", "-c", ll_path, "-o", obj_path],
                 capture_output=True,
+                text=True,
                 timeout=30,
             )
 
-            if not os.path.exists(obj_path):
-                raise RuntimeError("clang .ll -> .o failed")
+            if result.returncode != 0 or not os.path.exists(obj_path):
+                raise RuntimeError(
+                    "clang .ll -> .o failed\n"
+                    + result.stderr
+                )
 
-            with open(c_path, "w") as f:
-                f.write(c_deps + f'\nextern {func_c_signature};\n')
+            with open(c_path, "w", encoding="utf-8") as f:
+                f.write(c_deps + f"\nextern {func_c_signature};\n")
 
             cpp_src = re.sub(
                 r'extern\s"C"\s\{\s.*\s\}',
@@ -101,20 +103,33 @@ class _ClangLLAssembler:
                 cpp_wrapper,
             )
 
-            with open(cpp_path, "w") as f:
+            with open(cpp_path, "w", encoding="utf-8") as f:
                 f.write(cpp_src)
 
-            subprocess.run(
-                [_CXX, "-fpermissive", "-O0", "-o", exe_path, cpp_path, obj_path, f"-I{self._ROOT}"],
+            result = subprocess.run(
+                [
+                    _CXX,
+                    "-fpermissive",
+                    "-O0",
+                    "-o",
+                    exe_path,
+                    cpp_path,
+                    obj_path,
+                    f"-I{self._ROOT}",
+                ],
                 capture_output=True,
+                text=True,
                 timeout=30,
-                check=True,
             )
 
+            if result.returncode != 0 or not os.path.exists(exe_path):
+                raise RuntimeError(
+                    f"{_CXX} wrapper compile/link failed\n"
+                    + result.stderr
+                )
+
             stable = tempfile.NamedTemporaryFile(
-                prefix="exebench_forklift_",
-                suffix=".x",
-                delete=False,
+                prefix="exebench_forklift_", suffix=".x", delete=False
             )
             stable.close()
 
@@ -129,19 +144,46 @@ def _clang_asm_from_ll(ll_src, disassembler):
         ll_path = os.path.join(workdir, "task.ll")
         bin_path = os.path.join(workdir, "task.o")
 
-        with open(ll_path, "w") as f:
+        with open(ll_path, "w", encoding="utf-8") as f:
             f.write(ll_src)
 
-        subprocess.run(
+        result = subprocess.run(
             [_CLANG, *DEFAULT_CC_FLAGS, "-c", ll_path, "-o", bin_path],
             capture_output=True,
+            text=True,
             timeout=30,
         )
 
-        if not os.path.exists(bin_path):
+        if result.returncode != 0 or not os.path.exists(bin_path):
             return None
 
-        return disassembler.apply(bin_path)
+        try:
+            return disassembler.apply(bin_path)
+        except Exception:
+            return None
+
+
+def _load_forklift_symbols():
+    repo_root = Path(__file__).resolve().parents[3]
+    forklift_root = repo_root / "forklift"
+
+    if not forklift_root.exists():
+        return None, None
+
+    added_path = False
+    if str(forklift_root) not in sys.path:
+        sys.path.insert(0, str(forklift_root))
+        added_path = True
+
+    try:
+        from forklift.asm import Clang as ForkliftClang
+        from forklift.utils import InferenceDataset
+        return ForkliftClang, InferenceDataset
+    except Exception:
+        return None, None
+    finally:
+        if added_path and sys.path and sys.path[0] == str(forklift_root):
+            sys.path.pop(0)
 
 
 def _clang_asm_from_c(c_src, disassembler):
@@ -149,19 +191,85 @@ def _clang_asm_from_c(c_src, disassembler):
         c_path = os.path.join(workdir, "task.c")
         bin_path = os.path.join(workdir, "task.o")
 
-        with open(c_path, "w") as f:
+        with open(c_path, "w", encoding="utf-8") as f:
             f.write(c_src)
 
-        subprocess.run(
+        result = subprocess.run(
             [_CLANG, *DEFAULT_CC_FLAGS, "-c", c_path, "-o", bin_path],
             capture_output=True,
+            text=True,
             timeout=30,
         )
 
-        if not os.path.exists(bin_path):
+        if result.returncode != 0 or not os.path.exists(bin_path):
             return None
 
-        return disassembler.apply(bin_path)
+        try:
+            return disassembler.apply(bin_path)
+        except Exception:
+            return None
+
+
+def _forklift_gt_asm_from_row(row):
+    ForkliftClang, InferenceDataset = _load_forklift_symbols()
+    if ForkliftClang is None or InferenceDataset is None:
+        return None
+
+    sample = {
+        "func_def": row.get("func_def", ""),
+        "deps": row.get("real_deps") or "",
+        "fname": row["fname"],
+    }
+
+    try:
+        rows = list(InferenceDataset([sample], compilers_keys=["clang_x86_O3"]))
+    except Exception:
+        return None
+
+    if not rows:
+        return None
+
+    asm = rows[0].get("asm") or {}
+    targets = asm.get("target") or []
+    codes = asm.get("code") or []
+
+    try:
+        idx = targets.index("real_clang_x86_O3")
+    except ValueError:
+        return None
+
+    return codes[idx]
+
+
+def _forklift_pred_asm_from_ll(ll_src, fname):
+    ForkliftClang, _ = _load_forklift_symbols()
+    if ForkliftClang is None:
+        return None
+
+    compiler = ForkliftClang(arch="x86", o="3")
+
+    with tempfile.TemporaryDirectory() as workdir:
+        ll_path = os.path.join(workdir, "task.ll")
+        with open(ll_path, "w", encoding="utf-8") as f:
+            f.write(ll_src)
+
+        result = subprocess.run(
+            [_CLANG, "-S", "-O3", "-x", "ir", ll_path, "-o", "/dev/stdout"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        if result.returncode != 0:
+            return None
+
+        all_asm = result.stdout
+
+    try:
+        _, func_asm, _ = compiler._gas_get_func_asm_from_all_asm(all_asm=all_asm, fname=fname)
+        return compiler._asm_replace_constants_with_literals(all_asm=all_asm, func_asm=func_asm)
+    except Exception:
+        return None
 
 
 psychec_gen_path = "../../../psychec/psychecgen"
@@ -197,8 +305,8 @@ def infer_header(c_path: str) -> str:
 
 
 def _run_all_io_pairs(row, pred, is_forklift):
-    io_pairs = row.get("synth_io_pairs") or {}
-    synth_deps = row.get("synth_deps") or ""
+    io_pairs = row.get("real_io_pairs") or {}
+    real_deps = row.get("real_deps") or ""
     dummy_funcs = io_pairs.get("dummy_funcs") or []
     inputs = io_pairs.get("input") or []
     outputs = io_pairs.get("output") or []
@@ -218,24 +326,35 @@ def _run_all_io_pairs(row, pred, is_forklift):
         try:
             if dummy_funcs_src not in wrappers:
                 if is_forklift:
+                    if dummy_funcs_src is not None:
+                        c_deps = real_deps + "\n" + dummy_funcs_src
+                    else:
+                        c_deps = real_deps
+
                     wrappers[dummy_funcs_src] = Wrapper(
-                        c_deps=synth_deps + "\n" + dummy_funcs_src,
+                        c_deps=c_deps,
                         func_c_signature=row["func_head_types"].replace("extern", ""),
                         func_assembly=pred,
-                        cpp_wrapper=row["synth_exe_wrapper"],
+                        cpp_wrapper=row["real_exe_wrapper"],
                         assembler_backend=_ClangLLAssembler(),
                     )
+
                 else:
                     pred_deps = pred
 
-                    if row.get("_include_synth_deps_for_c", False):
-                        pred_deps = synth_deps + "\n" + pred_deps
+                    if row.get("_include_real_deps_for_c", False):
+                        pred_deps = real_deps + "\n" + pred_deps
+
+                    if dummy_funcs_src is not None:
+                        c_deps = pred_deps + "\n" + dummy_funcs_src
+                    else:
+                        c_deps = pred_deps
 
                     wrappers[dummy_funcs_src] = Wrapper(
-                        c_deps=pred_deps + "\n" + dummy_funcs_src,
+                        c_deps=c_deps,
                         func_c_signature=row["func_head_types"].replace("extern", ""),
                         func_assembly=None,
-                        cpp_wrapper=row["synth_exe_wrapper"],
+                        cpp_wrapper=row["real_exe_wrapper"],
                     )
 
             observed_output = wrappers[dummy_funcs_src](
@@ -248,7 +367,8 @@ def _run_all_io_pairs(row, pred, is_forklift):
             ):
                 return False
 
-        except Exception:
+        except Exception as ex:
+            print(f"IO ERR {row.get('task_name')}: {ex}", flush=True)
             return False
 
     return True
@@ -275,16 +395,23 @@ def worker(row):
 
         # --- assembly comparison ---
         if is_forklift:
-            synth_deps = row.get("synth_deps") or ""
+            real_deps = row.get("real_deps") or ""
             func_def = row.get("func_def", "")
-            gt_src = (
-                synth_deps.rstrip() + "\n" + func_def
-                if synth_deps.strip()
-                else func_def
-            )
+
+            if real_deps.strip():
+                gt_src = real_deps.rstrip() + "\n" + func_def
+            else:
+                gt_src = func_def
+
             gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
+            use_forklift_style_asm = False
 
             if gt_asm is None:
+                gt_asm = _forklift_gt_asm_from_row(row)
+                use_forklift_style_asm = gt_asm is not None
+
+            if gt_asm is None:
+                print(f"ERR {task_name} clang compile failed", flush=True)
                 return None
 
         else:
@@ -293,11 +420,14 @@ def worker(row):
         best_dist = None
 
         for pred_path in pred_paths:
-            with open(pred_path, "r") as f:
+            with open(pred_path, "r", encoding="utf-8") as f:
                 pred = f.read()
 
             if is_forklift:
-                asm = _clang_asm_from_ll(pred, cc.disassembler)
+                if use_forklift_style_asm:
+                    asm = _forklift_pred_asm_from_ll(pred, row["fname"])
+                else:
+                    asm = _clang_asm_from_ll(pred, cc.disassembler)
 
                 if asm is None:
                     continue
@@ -316,18 +446,45 @@ def worker(row):
             best_dist = dist if best_dist is None else min(best_dist, dist)
 
             if dist == 0:
-                return task_name, dist, True, True
+                res = (task_name, dist, True, True)
+                print(res, flush=True)
+                return res
 
             if _run_all_io_pairs(row, pred, is_forklift):
-                return task_name, dist, True, False
+                res = (task_name, dist, True, False)
+                print(res, flush=True)
+                return res
 
         if best_dist is None:
+            print(f"ERR {task_name} compile failed", flush=True)
             return None
 
-        return task_name, best_dist, False, False
+        res = (task_name, best_dist, False, False)
+        print(res, flush=True)
+        return res
 
-    except Exception:
+    except Exception as e:
+        print("ERR", task_name, e, flush=True)
         return None
+
+
+def run_parallel(data):
+    """
+    Safer multiprocessing:
+    - use spawn instead of fork
+    - limit worker count
+    - collect results incrementally
+    """
+    ctx = get_context("spawn")
+
+    results = []
+
+    with ctx.Pool(processes=NUM_WORKERS, maxtasksperchild=1) as pool:
+        for i, result in enumerate(pool.imap_unordered(worker, data, chunksize=1), start=1):
+            print(f"[progress] {i}/{len(data)} done", flush=True)
+            results.append(result)
+
+    return results
 
 
 if __name__ == "__main__":
@@ -340,12 +497,21 @@ if __name__ == "__main__":
         default="pdec",
         help="Model name: 'pdec' -> .decompile/, 'slade' -> .decompile_slade/, etc.",
     )
+    parser.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=NUM_WORKERS,
+        help="Number of worker processes. Default: env NUM_WORKERS or 4.",
+    )
 
     args = parser.parse_args()
 
+    NUM_WORKERS = args.jobs
+
     decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
 
-    with open("data.json") as f:
+    with open("data.json", encoding="utf-8") as f:
         data = json.load(f)
 
     is_forklift = args.model.startswith("forklift")
@@ -355,7 +521,7 @@ if __name__ == "__main__":
         row["_decompile_dir"] = decompile_dir
         row["_is_forklift"] = is_forklift
         row["_needs_header"] = need_header and not is_slade
-        row["_include_synth_deps_for_c"] = is_slade
+        row["_include_real_deps_for_c"] = is_slade
         row["_io_limit"] = 10 if is_slade else None
 
     print(f"[config] DEFAULT_CC      = {DEFAULT_CC}")
@@ -363,10 +529,9 @@ if __name__ == "__main__":
     print(f"[config] DEFAULT_CC_FLAG = {DEFAULT_CC_FLAG}")
     print(f"[config] parsed flags    = {DEFAULT_CC_FLAGS}")
     print(f"[config] DEFAULT_CLANG   = {_CLANG}")
-    print(f"[config] NEED_HEADER     = {need_header}")
+    print(f"[config] workers         = {NUM_WORKERS}")
 
-    with Pool(cpu_count()) as p:
-        results = list(p.map(worker, data))
+    results = run_parallel(data)
 
     valid_tasks = []
     matches = []
@@ -392,6 +557,7 @@ if __name__ == "__main__":
         f"\n[exebench/{args.model}] Evaluated {len(dists)}/{len(data)} tasks "
         f"({len(data) - len(dists)} missing from {decompile_dir}/)"
     )
+
     print("exe ratio    : %.4f" % (len(valid_tasks) / len(data)))
     print("match ratio  : %.4f" % (len(matches) / len(data)))
     print("avg dist     : %.4f" % (sum(dists) / len(dists) if dists else float("nan")))
