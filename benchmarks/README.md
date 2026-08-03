@@ -1,9 +1,14 @@
 # Benchmarks
 
-We have three benchmarks currently, including:
+The function-level benchmarks include:
 - Synthesis benchmark : 112 C programs
 - Exebench : 200 C programs from real-world projects, 100 from test_real and 100 from test_synth
 - Human Eval : 164 C programs from DecompileBench
+
+The `libssl` real-world benchmark builds a stripped OpenSSL shared library and
+uses `functions.tsv` to isolate all Ghidra-named `FUN_xxx`/`FUNC_xxx`
+functions from the same ELF image. See `libssl/README.md` for build and PDec
+commands.
 
 All binaries are stripped using strip --strip-all -K
 
@@ -19,6 +24,5 @@ Each `eval.py` accepts a `--model` flag that controls which predictions director
 - `--model <name>` → reads from `.decompile_<name>/`
 
 This was added to support running multiple decompilers without overwriting each other's outputs.
-
 
 

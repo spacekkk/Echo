@@ -7,7 +7,7 @@ from typing import List, Optional, Tuple
 from openai import OpenAI
 from transformers import AutoTokenizer
 
-# 只有在本地运行 vLLM 时才需要这些包。
+# These packages are only required when vLLM runs locally.
 try:
     from vllm import LLM, SamplingParams
 except ImportError:
@@ -19,10 +19,10 @@ def _process_chunk(
     args: Tuple[str, List[Optional[str]], int, int]
 ) -> List[Tuple[int, str]]:
     """
-    对一部分 prompt 做 token 截断。
+    Truncate tokens for one chunk of prompts.
 
-    返回：
-        [(原始索引, 截断后的文本), ...]
+    Returns:
+        [(original index, truncated text), ...]
     """
     tokenizer_path, chunk, offset, max_num = args
 
@@ -61,9 +61,9 @@ def trunc_prompts(
     num_workers: Optional[int] = None,
 ) -> List[Tuple[int, str]]:
     """
-    并行截断 prompts，使每条 prompt 不超过 max_num 个 token。
+    Truncate prompts in parallel so each has at most max_num tokens.
 
-    返回值保留每条 prompt 在原始列表中的索引。
+    Each result retains its prompt's index in the original list.
     """
     if not prompts:
         return []
@@ -71,7 +71,7 @@ def trunc_prompts(
     if num_workers is None:
         num_workers = min(32, cpu_count(), len(prompts))
 
-    # 单条或明确指定为 1 时，不启动 multiprocessing。
+    # Avoid multiprocessing for one prompt or one explicit worker.
     if num_workers <= 1:
         return _process_chunk(
             (tokenizer_path, prompts, 0, max_num)
@@ -104,8 +104,8 @@ def trunc_prompts(
     for chunk_result in chunk_results:
         output.extend(chunk_result)
 
-    # multiprocessing 返回顺序通常与 tasks 一致，
-    # 这里仍显式按原始索引排序，更稳妥。
+    # multiprocessing normally preserves task order, but sort explicitly by
+    # original index for robustness.
     output.sort(key=lambda item: item[0])
 
     return output
@@ -122,20 +122,20 @@ class PDecModel:
         """
         Args:
             server:
-                远程 vLLM 地址，例如：
+                Remote vLLM address, for example:
                 "http://129.215.164.100:8000"
 
-                如果为 None，则在本地通过 vLLM 加载模型。
+                If None, load the model locally through vLLM.
 
             model_name:
-                模型名称，例如 "pdec-1.3b"。
+                Model name, for example "pdec-1.3b".
 
             n_gpus:
-                本地 vLLM 模式使用的 GPU 数量。
+                Number of GPUs used in local vLLM mode.
 
             request_batch_size:
-                远程调用时每个 HTTP 请求包含的 prompt 数量。
-                建议使用 128、256 或 512。
+                Number of prompts in each remote HTTP request.
+                Recommended values are 128, 256, or 512.
         """
         self.base_dir = os.path.dirname(os.path.abspath(__file__))
         self.model_name = model_name
@@ -295,7 +295,7 @@ class PDecModel:
         temperature: float,
     ) -> List[str]:
         """
-        分批调用远程 vLLM /v1/completions。
+        Call the remote vLLM /v1/completions endpoint in batches.
         """
         all_results: List[str] = []
         total = len(inputs)
@@ -324,7 +324,7 @@ class PDecModel:
                 max_tokens=self.max_new_tokens,
             )
 
-            # choice.index 是当前请求内的 prompt 索引。
+            # choice.index is the prompt index within the current request.
             batch_results: List[Optional[str]] = [
                 None
             ] * len(batch)
@@ -387,9 +387,9 @@ class PDecModel:
         truncation_workers: Optional[int] = None,
     ) -> List[Optional[str]]:
         """
-        对一组 prompt 生成结果。
+        Generate results for a list of prompts.
 
-        输入中的 None 会被跳过，返回列表中对应位置仍为 None。
+        None inputs are skipped and remain None in the returned list.
         """
         if not isinstance(prompts, list):
             raise TypeError("prompts must be a list")

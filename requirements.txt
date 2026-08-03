@@ -6,3 +6,4 @@ openai
 tokenizers
 pyelftools
 tqdm
+flask

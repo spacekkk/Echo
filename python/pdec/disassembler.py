@@ -2,11 +2,12 @@ import os
 import re
 import struct
 import subprocess
-import tempfile
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
 from tqdm import tqdm
+
+from pdec.func_isolation import FunctionIsolation
 
 
 CONTROL_FLOW_PREFIXES = (
@@ -44,10 +45,24 @@ def try_decode_c_string(data: bytes, max_len: int = 4096):
 
 
 def get_mnemonic(text: str) -> str:
-    text = text.strip()
-    if not text:
+    words = text.strip().lower().split()
+    if not words:
         return ""
-    return text.split(None, 1)[0].lower()
+    index = 0
+    while (
+        index + 1 < len(words)
+        and words[index].rstrip(":") in (
+            "bnd",
+            "notrack",
+            "rep",
+            "repe",
+            "repz",
+            "repne",
+            "repnz",
+        )
+    ):
+        index += 1
+    return words[index].rstrip(":")
 
 
 def insn_kind(text: str) -> str:
@@ -104,11 +119,15 @@ class DisAssembler:
         func_name: str = "func0",
         infer_bound: bool = False,
         ghidra_root: str = "../../thirdparty/ghidra_11.4.2_PUBLIC",
+        func_entry: int = None,
+        func_ranges=None,
     ):
         self.data_info = data_info
         self.func_name = func_name
         self.infer_bound = infer_bound
         self.ghidra_root = Path(ghidra_root).expanduser().resolve()
+        self.func_entry = func_entry
+        self.func_ranges = list(func_ranges) if func_ranges else None
 
         self.sections = []
         self.section_bytes = {}
@@ -117,6 +136,7 @@ class DisAssembler:
         self.inferred_func_name = None
         self.inferred_func_entry = None
         self.inferred_func_ranges = []
+        self.elf_type = None
 
     def _same_symbol_name(self, sym_name: str) -> bool:
         return (
@@ -130,6 +150,7 @@ class DisAssembler:
 
         with open(fpath, "rb") as f:
             elf = ELFFile(f)
+            self.elf_type = elf["e_type"]
 
             for index, sec in enumerate(elf.iter_sections()):
                 size = int(sec["sh_size"])
@@ -146,12 +167,50 @@ class DisAssembler:
                     "addr": addr,
                     "end": end,
                     "size": size,
+                    "executable": bool(int(sec["sh_flags"]) & 0x4),
                 })
 
                 try:
                     self.section_bytes[name] = sec.data()
                 except Exception:
                     pass
+
+    def _function_isolation(self):
+        return FunctionIsolation(
+            ghidra_root=str(self.ghidra_root),
+            func_name=self.func_name,
+            func_entry=self.func_entry,
+        )
+
+    def _infer_func_ranges_with_ghidra(self, fpath: str):
+        return self._function_isolation().infer_func_ranges(fpath)
+
+    def discover_functions(self, fpath: str):
+        functions = self._function_isolation().discover_functions(fpath)
+        return self._merge_discovered_functions(fpath, functions)
+
+    def decompile_function(
+        self,
+        fpath: str,
+        func_name: str,
+        func_entry: int,
+    ) -> str:
+        return FunctionIsolation(
+            ghidra_root=str(self.ghidra_root),
+        ).decompile_function(
+            fpath,
+            func_name,
+            func_entry,
+        )
+
+    def decompile_functions(self, fpath: str, functions, timeout: int = None):
+        return FunctionIsolation(
+            ghidra_root=str(self.ghidra_root),
+        ).decompile_functions(
+            fpath,
+            functions,
+            timeout=timeout,
+        )
 
     def _addr_to_section(self, addr: int):
         for sec in self.sections:
@@ -216,6 +275,96 @@ class DisAssembler:
         )
         return funcs
 
+    def _executable_section_ranges(self):
+        return [
+            (sec["addr"], sec["end"])
+            for sec in self.sections
+            if sec.get("executable")
+        ]
+
+    @staticmethod
+    def _range_is_executable(start: int, end: int, exec_ranges) -> bool:
+        return any(
+            section_start <= start < end <= section_end
+            for section_start, section_end in exec_ranges
+        )
+
+    def _merge_discovered_functions(self, fpath: str, functions):
+        """
+        Reconcile Ghidra recovery with authoritative ELF information.
+
+        Ghidra is still needed for stripped binaries and split function
+        bodies.  When a defined, sized ELF function is available, however,
+        its name and extent are more reliable than heuristic recovery.
+        """
+        self._load_sections(fpath)
+        if self.elf_type == "ET_REL":
+            functions = [dict(fn) for fn in functions if fn["ranges"]]
+            functions.sort(key=lambda fn: (fn["entry"], fn["name"]))
+            return functions
+
+        exec_ranges = self._executable_section_ranges()
+        merged_by_entry = {}
+
+        for fn in functions:
+            ranges = [
+                (start, end)
+                for start, end in fn["ranges"]
+                if self._range_is_executable(start, end, exec_ranges)
+            ]
+            if not ranges:
+                continue
+
+            item = dict(fn)
+            item["ranges"] = ranges
+            item["size"] = sum(end - start for start, end in ranges)
+            merged_by_entry[item["entry"]] = item
+
+        for symbol in self._collect_func_symbols(fpath):
+            start = symbol["start"]
+            end = symbol["end"]
+            existing = merged_by_entry.get(start)
+
+            if existing is not None:
+                existing["name"] = (
+                    self._normalize_function_symbol_name(symbol["name"])
+                    or symbol["name"]
+                )
+                if end is not None and end > start:
+                    existing["ranges"] = [(start, end)]
+                    existing["size"] = end - start
+                    existing["boundary_source"] = "elf"
+                else:
+                    existing["boundary_source"] = "ghidra"
+                continue
+
+            if (
+                end is None
+                or end <= start
+                or not self._range_is_executable(
+                    start,
+                    end,
+                    exec_ranges,
+                )
+            ):
+                continue
+
+            merged_by_entry[start] = {
+                "name": (
+                    self._normalize_function_symbol_name(symbol["name"])
+                    or symbol["name"]
+                ),
+                "entry": start,
+                "size": end - start,
+                "is_thunk": False,
+                "ranges": [(start, end)],
+                "boundary_source": "elf",
+            }
+
+        merged = list(merged_by_entry.values())
+        merged.sort(key=lambda fn: (fn["entry"], fn["name"]))
+        return merged
+
     def _get_func_range(self, fpath: str):
         funcs = self._collect_func_symbols(fpath)
         matches = [
@@ -247,248 +396,6 @@ class DisAssembler:
             return start, min(later)
 
         return start, target["section_end"]
-
-    def _get_ghidra_headless_path(self) -> Path:
-        candidates = [
-            self.ghidra_root / "support" / "analyzeHeadless",
-            self.ghidra_root / "support" / "analyzeHeadless.bat",
-        ]
-
-        for path in candidates:
-            if path.exists():
-                return path
-
-        raise FileNotFoundError(
-            "cannot find Ghidra analyzeHeadless under "
-            f"{self.ghidra_root / 'support'}"
-        )
-
-    def _infer_func_ranges_with_ghidra(self, fpath: str):
-        headless = self._get_ghidra_headless_path()
-        binary_path = Path(fpath).resolve()
-
-        if not binary_path.is_file():
-            raise FileNotFoundError(binary_path)
-
-        java_source = r'''
-// InferNamedFunctionRanges.java
-//@category PDec
-
-import java.io.BufferedWriter;
-import java.io.FileWriter;
-
-import ghidra.app.script.GhidraScript;
-import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressRange;
-import ghidra.program.model.address.AddressRangeIterator;
-import ghidra.program.model.address.AddressSetView;
-import ghidra.program.model.listing.Function;
-import ghidra.program.model.listing.FunctionIterator;
-import ghidra.program.model.listing.FunctionManager;
-
-public class InferNamedFunctionRanges extends GhidraScript {
-    @Override
-    public void run() throws Exception {
-        String[] args = getScriptArgs();
-
-        if (args.length != 2) {
-            throw new IllegalArgumentException(
-                "usage: InferNamedFunctionRanges.java " +
-                "<output-file> <function-name>"
-            );
-        }
-
-        String outputPath = args[0];
-        String targetName = args[1];
-
-        FunctionManager manager = currentProgram.getFunctionManager();
-        FunctionIterator functions = manager.getFunctions(true);
-
-        Function selected = null;
-
-        while (functions.hasNext()) {
-            Function function = functions.next();
-
-            if (function == null || function.isExternal()) {
-                continue;
-            }
-
-            if (!function.getName().equals(targetName)) {
-                continue;
-            }
-
-            AddressSetView body = function.getBody();
-            if (body == null || body.isEmpty()) {
-                continue;
-            }
-
-            selected = function;
-            break;
-        }
-
-        try (BufferedWriter writer =
-                 new BufferedWriter(new FileWriter(outputPath))) {
-            if (selected == null) {
-                writer.write("NONE\n");
-                return;
-            }
-
-            writer.write(
-                "FUNC\t" +
-                selected.getName() + "\t" +
-                selected.getEntryPoint().toString() + "\n"
-            );
-
-            AddressRangeIterator ranges =
-                selected.getBody().getAddressRanges(true);
-
-            while (ranges.hasNext()) {
-                AddressRange range = ranges.next();
-                Address start = range.getMinAddress();
-                Address maxAddress = range.getMaxAddress();
-                Address endExclusive = maxAddress.next();
-
-                if (endExclusive == null) {
-                    throw new IllegalStateException(
-                        "cannot construct exclusive range end"
-                    );
-                }
-
-                writer.write(
-                    "RANGE\t" +
-                    start.toString() + "\t" +
-                    endExclusive.toString() + "\n"
-                );
-            }
-        }
-    }
-}
-'''
-
-        with tempfile.TemporaryDirectory(prefix="pdec_ghidra_") as temp_dir:
-            temp_path = Path(temp_dir)
-            project_dir = temp_path / "project"
-            script_dir = temp_path / "scripts"
-            result_path = temp_path / "function_ranges.txt"
-            log_path = temp_path / "ghidra.log"
-            script_log_path = temp_path / "script.log"
-
-            project_dir.mkdir(parents=True, exist_ok=True)
-            script_dir.mkdir(parents=True, exist_ok=True)
-
-            script_path = script_dir / "InferNamedFunctionRanges.java"
-            script_path.write_text(java_source, encoding="utf-8")
-
-            cmd = [
-                str(headless),
-                str(project_dir),
-                "PDecBoundaryProject",
-                "-import",
-                str(binary_path),
-                "-overwrite",
-                "-analysisTimeoutPerFile",
-                "300",
-                "-scriptPath",
-                str(script_dir),
-                "-postScript",
-                "InferNamedFunctionRanges.java",
-                str(result_path),
-                self.func_name,
-                "-log",
-                str(log_path),
-                "-scriptlog",
-                str(script_log_path),
-                "-deleteProject",
-            ]
-
-            try:
-                proc = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    timeout=360,
-                )
-            except subprocess.TimeoutExpired as exc:
-                raise RuntimeError(
-                    f"Ghidra analysis timed out for {binary_path}"
-                ) from exc
-
-            if proc.returncode != 0:
-                raise RuntimeError(
-                    "Ghidra headless analysis failed\n"
-                    f"command: {' '.join(cmd)}\n"
-                    f"stdout:\n{proc.stdout[-4000:]}\n"
-                    f"stderr:\n{proc.stderr[-4000:]}"
-                )
-
-            if not result_path.exists():
-                raise RuntimeError(
-                    "Ghidra completed without producing a function-range "
-                    f"result for {binary_path}\n"
-                    f"stdout:\n{proc.stdout[-4000:]}\n"
-                    f"stderr:\n{proc.stderr[-4000:]}"
-                )
-
-            lines = result_path.read_text(
-                encoding="utf-8",
-                errors="replace",
-            ).splitlines()
-
-            if not lines or lines[0].strip() == "NONE":
-                raise ValueError(
-                    "Ghidra did not identify a non-external function named "
-                    f"{self.func_name!r} in {binary_path}"
-                )
-
-            header = lines[0].split("\t")
-            if len(header) != 3 or header[0] != "FUNC":
-                raise RuntimeError(
-                    f"unexpected Ghidra function header: {lines[0]!r}"
-                )
-
-            _, function_name, entry_text = header
-
-            try:
-                entry = int(entry_text, 16)
-            except ValueError as exc:
-                raise RuntimeError(
-                    f"invalid Ghidra entry address: {entry_text!r}"
-                ) from exc
-
-            ranges = []
-
-            for line in lines[1:]:
-                fields = line.split("\t")
-                if len(fields) != 3 or fields[0] != "RANGE":
-                    raise RuntimeError(
-                        f"unexpected Ghidra range output: {line!r}"
-                    )
-
-                _, start_text, end_text = fields
-
-                try:
-                    start = int(start_text, 16)
-                    end = int(end_text, 16)
-                except ValueError as exc:
-                    raise RuntimeError(
-                        "invalid Ghidra range: "
-                        f"start={start_text!r}, end={end_text!r}"
-                    ) from exc
-
-                if end <= start:
-                    raise RuntimeError(
-                        f"invalid Ghidra range: {start:#x}-{end:#x}"
-                    )
-
-                ranges.append((start, end))
-
-            if not ranges:
-                raise RuntimeError(
-                    f"Ghidra returned no body ranges for {function_name!r}"
-                )
-
-            ranges.sort()
-            return entry, ranges, function_name
 
     @staticmethod
     def _addr_in_ranges(addr: int, ranges) -> bool:
@@ -620,13 +527,55 @@ public class InferNamedFunctionRanges extends GhidraScript {
         match = re.search(r"0x([0-9a-fA-F]+)", comment)
         return int(match.group(1), 16) if match else None
 
+    @staticmethod
+    def _normalize_function_symbol_name(name: str):
+        """
+        Normalize an ELF/objdump function symbol.
+    
+        External symbols such as memcpy and free are preserved.
+    
+        Synthetic benchmark functions other than func0, such as func1,
+        func2, func1.constprop.0, and func2.isra.1, are treated as unknown
+        functions and will later be represented as F_0, F_1, etc.
+        """
+        name = name.strip()
+        if not name:
+            return None
+    
+        name = re.sub(r"@(?:plt|PLT)$", "", name)
+        name = re.sub(r"@@?[^+\-\s]+", "", name)
+    
+        if name.startswith(".") or name.startswith("_GLOBAL_OFFSET_TABLE_"):
+            return None
+    
+        # Keep func0, including compiler-generated variants of func0.
+        # Hide func1, func2, ... and their compiler-generated variants.
+        match = re.fullmatch(r"(func\d+)(?:[.$].*)?", name)
+        if match and match.group(1) != "func0":
+            return None
+    
+        return name or None
+
+    def _parse_function_symbol_hint(self, text: str):
+        match = re.search(r"<([^>]+)>\s*$", text)
+        if not match:
+            return None
+        return self._normalize_function_symbol_name(match.group(1))
+
     def _parse_pretty_records(self, asm_text: str):
         insn_pattern = re.compile(
             r"^\s*([0-9a-fA-F]+):\s*(.*?)\s*$"
         )
+        section_pattern = re.compile(r"^Disassembly of section (.+):$")
         records = []
+        section_name = None
 
         for line in asm_text.splitlines():
+            section_match = section_pattern.match(line.strip())
+            if section_match:
+                section_name = section_match.group(1)
+                continue
+
             match = insn_pattern.match(line.rstrip())
             if not match:
                 continue
@@ -650,6 +599,11 @@ public class InferNamedFunctionRanges extends GhidraScript {
                 "text": text,
                 "comment": comment,
                 "target_comment": self._parse_comment_target(comment),
+                "function_symbol": (
+                    self._parse_function_symbol_hint(text)
+                    or self._parse_function_symbol_hint(comment)
+                ),
+                "section": section_name,
                 "size": 0,
             })
 
@@ -731,6 +685,11 @@ public class InferNamedFunctionRanges extends GhidraScript {
                 "text": text,
                 "comment": comment,
                 "target_comment": self._parse_comment_target(comment),
+                "function_symbol": (
+                    self._parse_function_symbol_hint(text)
+                    or self._parse_function_symbol_hint(comment)
+                ),
+                "section": None,
                 "size": 0,
             })
 
@@ -759,10 +718,153 @@ public class InferNamedFunctionRanges extends GhidraScript {
 
         for record in records:
             item = dict(record)
-            item["size"] = size_map.get(record["addr"], 0)
+            item["size"] = size_map.get(
+                record.get("elf_addr", record["addr"]),
+                0,
+            )
             output.append(item)
 
         return output
+
+    def _collect_relocation_function_names(self, fpath: str):
+        """
+        Map relocation sites to their ELF symbol names.
+
+        This is what recovers names in relocatable objects, where objdump can
+        only render an unresolved call as (for example) ``callq 0x22``.  The
+        relocation at the call operand still names ``memcpy`` or ``free``.
+        """
+        reloc_names = {}
+        section_functions = {}
+        for function in self._collect_func_symbols(fpath):
+            section_functions.setdefault(
+                function["section_index"],
+                [],
+            ).append(function)
+
+        with open(fpath, "rb") as f:
+            elf = ELFFile(f)
+            is_relocatable = elf["e_type"] == "ET_REL"
+
+            for reloc_sec in elf.iter_sections():
+                if reloc_sec["sh_type"] not in ("SHT_REL", "SHT_RELA"):
+                    continue
+
+                try:
+                    target_sec = elf.get_section(reloc_sec["sh_info"])
+                    symtab = elf.get_section(reloc_sec["sh_link"])
+                except Exception:
+                    continue
+
+                if target_sec is None or symtab is None:
+                    continue
+
+                target_base = int(target_sec["sh_addr"])
+
+                for reloc in reloc_sec.iter_relocations():
+                    symbol_index = int(reloc["r_info_sym"])
+                    if symbol_index == 0:
+                        continue
+
+                    try:
+                        symbol = symtab.get_symbol(symbol_index)
+                    except Exception:
+                        continue
+
+                    try:
+                        symbol_type = symbol["st_info"]["type"]
+                    except Exception:
+                        symbol_type = None
+
+                    if symbol_type == "STT_SECTION":
+                        section_index = symbol["st_shndx"]
+                        candidates = section_functions.get(
+                            section_index,
+                            (),
+                        )
+                        if len(candidates) != 1:
+                            continue
+                        name = self._normalize_function_symbol_name(
+                            candidates[0]["name"]
+                        )
+                    elif symbol_type in (
+                        "STT_FUNC",
+                        "STT_GNU_IFUNC",
+                        "STT_NOTYPE",
+                    ):
+                        name = self._normalize_function_symbol_name(
+                            symbol.name
+                        )
+                    else:
+                        continue
+                    if not name:
+                        continue
+
+                    reloc_addr = int(reloc["r_offset"])
+                    if is_relocatable:
+                        reloc_addr += target_base
+                    reloc_names.setdefault(reloc_addr, []).append(name)
+
+        return reloc_names
+
+    @staticmethod
+    def _relocation_function_for_record(record, reloc_names):
+        size = record.get("size", 0)
+        if size <= 0:
+            return None
+
+        record_addr = record.get("elf_addr", record["addr"])
+        names = []
+        for addr in range(record_addr, record_addr + size):
+            names.extend(reloc_names.get(addr, ()))
+
+        unique_names = list(dict.fromkeys(names))
+        if len(unique_names) == 1:
+            return unique_names[0]
+        return None
+
+    @staticmethod
+    def _relocation_function_for_target(target, reloc_names):
+        if target is None:
+            return None
+        unique_names = list(dict.fromkeys(reloc_names.get(target, ())))
+        if len(unique_names) == 1:
+            return unique_names[0]
+        return None
+
+    def _build_linkage_function_map(self, records, reloc_names):
+        """
+        Resolve PLT/linkage stub addresses through their GOT relocations.
+
+        A direct call usually targets the PLT stub, while the symbol-bearing
+        dynamic relocation lives at the GOT slot referenced by that stub.
+        """
+        linkage_names = {}
+        for index, record in enumerate(records):
+            if not is_branch_like_insn(record["text"]):
+                continue
+
+            name = (
+                self._relocation_function_for_record(record, reloc_names)
+                or self._relocation_function_for_target(
+                    self._get_effective_target(record),
+                    reloc_names,
+                )
+            )
+            if name:
+                linkage_names[record["addr"]] = name
+                # CET-enabled PLT slots begin with endbr64/endbr32, while the
+                # symbol-bearing indirect jump is the following instruction.
+                if index:
+                    previous = records[index - 1]
+                    if (
+                        previous["addr"] + previous.get("size", 0)
+                        == record["addr"]
+                        and get_mnemonic(previous["text"])
+                        in ("endbr64", "endbr32")
+                    ):
+                        linkage_names[previous["addr"]] = name
+        return linkage_names
 
     def _compute_rip_target(self, record):
         match = re.search(
@@ -788,12 +890,15 @@ public class InferNamedFunctionRanges extends GhidraScript {
             return record["target_comment"]
         return self._compute_rip_target(record)
 
-    def _build_bb_labels(self, records):
+    def _build_bb_labels(self, records, reloc_names=None):
         addr_set = {record["addr"] for record in records}
         targets = set()
+        reloc_names = reloc_names or {}
 
         for record in records:
             if not is_branch_like_insn(record["text"]):
+                continue
+            if self._relocation_function_for_record(record, reloc_names):
                 continue
 
             match = re.search(
@@ -1029,7 +1134,7 @@ public class InferNamedFunctionRanges extends GhidraScript {
         original = text
 
         text = re.sub(
-            r"[-+]?(?:0x[0-9a-fA-F]+|\d+)"
+            r"(?:[-+]?(?:0x[0-9a-fA-F]+|\d+))?"
             r"\((?:%?rip)\)",
             name,
             text,
@@ -1073,6 +1178,8 @@ public class InferNamedFunctionRanges extends GhidraScript {
         const_map,
         addr_map,
         f_map,
+        reloc_names,
+        linkage_names,
     ):
         output = []
 
@@ -1110,23 +1217,45 @@ public class InferNamedFunctionRanges extends GhidraScript {
                     r"\b0x([0-9a-fA-F]+)\b",
                     text,
                 )
+                direct_target = (
+                    int(match.group(1), 16)
+                    if match is not None
+                    else None
+                )
+                target = (
+                    record["target_comment"]
+                    if record["target_comment"] is not None
+                    else direct_target
+                )
 
-                if match:
-                    target = int(match.group(1), 16)
-
-                    if target in self.bb_label_map:
-                        text = re.sub(
-                            r"\b0x([0-9a-fA-F]+)\b",
-                            self.bb_label_map[target],
-                            text,
-                            count=1,
+                if target is not None and target in self.bb_label_map:
+                    text = self._replace_operand_with_name(
+                        text,
+                        self.bb_label_map[target],
+                    )
+                else:
+                    function_name = (
+                        self._relocation_function_for_record(
+                            record,
+                            reloc_names,
                         )
-                    elif target in f_map:
-                        text = re.sub(
-                            r"\b0x([0-9a-fA-F]+)\b",
-                            f_map[target],
+                        or self._relocation_function_for_target(
+                            target,
+                            reloc_names,
+                        )
+                        or linkage_names.get(target)
+                        or record.get("function_symbol")
+                        or (
+                            f_map.get(target)
+                            if target is not None
+                            else None
+                        )
+                    )
+
+                    if function_name is not None:
+                        text = self._replace_operand_with_name(
                             text,
-                            count=1,
+                            function_name,
                         )
 
             text = re.sub(r"\s*<[^>]+>$", "", text)
@@ -1151,21 +1280,56 @@ public class InferNamedFunctionRanges extends GhidraScript {
         func_end = None
 
         if self.infer_bound:
-            (
-                func_entry,
-                func_ranges,
-                inferred_name,
-            ) = self._infer_func_ranges_with_ghidra(fpath)
+            if self.func_ranges:
+                func_entry = (
+                    self.func_entry
+                    if self.func_entry is not None
+                    else self.func_ranges[0][0]
+                )
+                func_ranges = self.func_ranges
+                inferred_name = self.func_name
+            else:
+                (
+                    func_entry,
+                    func_ranges,
+                    inferred_name,
+                ) = self._infer_func_ranges_with_ghidra(fpath)
 
             self.inferred_func_entry = func_entry
             self.inferred_func_ranges = func_ranges
             self.inferred_func_name = inferred_name
 
             func_start = func_entry
-            records = self._extract_func_pretty_by_ranges(
-                pretty,
-                func_ranges,
-            )
+            if self.elf_type == "ET_REL" and self.func_ranges:
+                relative_start, records = (
+                    self._extract_func_pretty_by_header_fallback(pretty)
+                )
+                if relative_start is not None:
+                    adjusted = []
+                    for record in records:
+                        item = dict(record)
+                        item["elf_addr"] = record["addr"]
+                        item["addr"] = (
+                            func_entry
+                            + record["addr"]
+                            - relative_start
+                        )
+                        if self._addr_in_ranges(
+                            item["addr"],
+                            func_ranges,
+                        ):
+                            adjusted.append(item)
+                    records = adjusted
+                else:
+                    records = self._extract_func_pretty_by_ranges(
+                        pretty,
+                        func_ranges,
+                    )
+            else:
+                records = self._extract_func_pretty_by_ranges(
+                    pretty,
+                    func_ranges,
+                )
         else:
             self.inferred_func_entry = None
             self.inferred_func_ranges = []
@@ -1222,8 +1386,29 @@ public class InferNamedFunctionRanges extends GhidraScript {
 
         size_map = self._extract_raw_sizes_all(raw)
         records = self._merge_sizes(records, size_map)
+        records = [
+            record
+            for record in records
+            if not (
+                record["addr"] == func_start
+                and get_mnemonic(record["text"])
+                in ("endbr64", "endbr32")
+            )
+        ]
 
-        self.bb_label_map = self._build_bb_labels(records)
+        reloc_names = self._collect_relocation_function_names(fpath)
+        all_records = self._merge_sizes(
+            self._parse_pretty_records(pretty),
+            size_map,
+        )
+        linkage_names = self._build_linkage_function_map(
+            all_records,
+            reloc_names,
+        )
+        self.bb_label_map = self._build_bb_labels(
+            records,
+            reloc_names,
+        )
 
         const_slices, const_map = (
             self._build_const_map_and_slices(
@@ -1238,12 +1423,13 @@ public class InferNamedFunctionRanges extends GhidraScript {
             records,
             self.bb_label_map,
         )
-
         records = self._symbolize_records(
             records,
             const_map,
             addr_map,
             f_map,
+            reloc_names,
+            linkage_names,
         )
 
         output_func_name = (
@@ -1362,4 +1548,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-import os

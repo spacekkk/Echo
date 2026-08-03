@@ -72,6 +72,134 @@ def _disasm_one(bin_path: str):
         return bin_path, None, repr(exc)
 
 
+def _disasm_manifest_function(task):
+    """
+    Disassemble one function selected from a larger ELF image.
+
+    The manifest supplies Ghidra's entry point and complete body ranges, so
+    every worker can isolate a function without repeating Ghidra analysis.
+    """
+    disasm = DisAssembler(
+        data_info=True,
+        func_name=task["func_name"],
+        func_entry=task["entry"],
+        func_ranges=task["ranges"],
+        infer_bound=True,
+    )
+
+    try:
+        asm = disasm.apply(task["binary_path"])
+        if asm is None:
+            return (
+                task["task_name"],
+                None,
+                "DisAssembler.apply returned None",
+            )
+        lines = asm.splitlines()
+        if lines:
+            lines[0] = "func0"
+            asm = "\n".join(lines).rstrip("\n")
+        return task["task_name"], asm, None
+    except Exception as exc:
+        return task["task_name"], None, repr(exc)
+
+
+def load_function_manifest(bench_dir):
+    manifest_path = os.path.join(bench_dir, "functions.tsv")
+    if not os.path.isfile(manifest_path):
+        return None
+
+    tasks = []
+    seen = set()
+    with open(manifest_path, encoding="utf-8") as stream:
+        for line_number, raw_line in enumerate(stream, 1):
+            line = raw_line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+
+            fields = line.split("\t")
+            if len(fields) != 5:
+                raise ValueError(
+                    f"{manifest_path}:{line_number}: expected 5 "
+                    "tab-separated fields"
+                )
+
+            task_name, binary_rel, func_name, entry_text, ranges_text = fields
+            if task_name in seen:
+                raise ValueError(
+                    f"{manifest_path}:{line_number}: duplicate task "
+                    f"name {task_name!r}"
+                )
+            seen.add(task_name)
+
+            binary_path = os.path.abspath(
+                os.path.join(bench_dir, binary_rel)
+            )
+            if not os.path.isfile(binary_path):
+                raise FileNotFoundError(
+                    f"{manifest_path}:{line_number}: binary does not "
+                    f"exist: {binary_path}"
+                )
+
+            ranges = []
+            for range_text in ranges_text.split(","):
+                start_text, end_text = range_text.split("-", 1)
+                ranges.append(
+                    (int(start_text, 0), int(end_text, 0))
+                )
+            if not ranges:
+                raise ValueError(
+                    f"{manifest_path}:{line_number}: no function ranges"
+                )
+
+            tasks.append(
+                {
+                    "task_name": task_name,
+                    "binary_path": binary_path,
+                    "func_name": func_name,
+                    "entry": int(entry_text, 0),
+                    "ranges": ranges,
+                }
+            )
+
+    if not tasks:
+        raise RuntimeError(f"No function tasks found in {manifest_path}")
+    return tasks
+
+
+def parallel_disassemble_manifest(
+    tasks,
+    num_workers=None,
+    chunksize=1,
+):
+    results = {}
+    errors = {}
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
+        iterator = executor.map(
+            _disasm_manifest_function,
+            tasks,
+            chunksize=chunksize,
+        )
+        for task_name, asm, err in tqdm(
+            iterator,
+            total=len(tasks),
+            desc="Disassembling functions",
+        ):
+            results[task_name] = asm
+            if err is not None:
+                errors[task_name] = err
+
+    if errors:
+        print(f"[WARN] {len(errors)} function disassembly failures:")
+        for task_name, err in errors.items():
+            print(f"  - {task_name}: {err}")
+
+    return [
+        results.get(task["task_name"])
+        for task in tasks
+    ]
+
+
 def parallel_disassemble(
     bin_paths,
     num_workers=None,
@@ -129,6 +257,7 @@ def collect_tasks(
     bench_name,
     num_workers=None,
     disasm_chunksize=1,
+    limit=0,
 ):
     """
     Collect benchmark binaries and disassemble them.
@@ -136,6 +265,40 @@ def collect_tasks(
     Any task whose assembly is None is removed before returning.
     """
     bench_dir = f"../../benchmarks/{bench_name}"
+    manifest_tasks = load_function_manifest(bench_dir)
+    if manifest_tasks is not None:
+        if limit:
+            manifest_tasks = manifest_tasks[:limit]
+        print(
+            f"Disassembling {len(manifest_tasks)} functions "
+            "from functions.tsv ..."
+        )
+        all_asms = parallel_disassemble_manifest(
+            manifest_tasks,
+            num_workers=num_workers,
+            chunksize=disasm_chunksize,
+        )
+        task_names = []
+        asms = []
+        for task, asm in zip(manifest_tasks, all_asms):
+            if asm is None:
+                continue
+            task_names.append(task["task_name"])
+            asms.append(asm)
+
+        print(f"[INFO] manifest functions  : {len(manifest_tasks)}")
+        print(f"[INFO] valid assemblies    : {len(asms)}")
+        print(
+            f"[INFO] skipped functions   : "
+            f"{len(manifest_tasks) - len(asms)}"
+        )
+        if not asms:
+            raise RuntimeError(
+                f"No valid assembly was produced for benchmark "
+                f"{bench_name}."
+            )
+        return bench_dir, task_names, asms
+
     bin_dir = os.path.join(bench_dir, ".binary")
 
     if not os.path.isdir(bin_dir):
@@ -149,6 +312,8 @@ def collect_tasks(
         if filename.endswith(".o")
     ]
     bin_fnames.sort()
+    if limit:
+        bin_fnames = bin_fnames[:limit]
 
     if not bin_fnames:
         raise RuntimeError(
@@ -258,7 +423,7 @@ def reset_directory(path: str):
     os.makedirs(path, exist_ok=True)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
@@ -277,7 +442,7 @@ def main():
     parser.add_argument(
         "--init-rounds",
         type=int,
-        default=10,
+        default=1,
     )
 
     parser.add_argument(
@@ -319,17 +484,27 @@ def main():
     )
 
     parser.add_argument(
+        "--limit",
+        type=int,
+        default=0,
+        help="Only decompile the first K tasks (0 means all).",
+    )
+
+    parser.add_argument(
         "--unknown-configs",
         action="store_true",
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.limit < 0:
+        parser.error("--limit must be zero or greater")
     print(args)
 
     bench_dir, task_names, asms = collect_tasks(
         args.bench,
         num_workers=args.jobs,
         disasm_chunksize=args.disasm_chunksize,
+        limit=args.limit,
     )
 
     print(

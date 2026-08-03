@@ -329,6 +329,22 @@ def zero_elf_symbol_size(
     return modified
 
 
+class CompilationError(RuntimeError):
+    def __init__(
+        self,
+        stage: str,
+        message: str,
+        command=None,
+        stdout: str = "",
+        stderr: str = "",
+    ):
+        super().__init__(message)
+        self.stage = stage
+        self.command = list(command) if command else []
+        self.stdout = stdout or ""
+        self.stderr = stderr or ""
+
+
 class Compiler:
     def __init__(
         self,
@@ -352,10 +368,23 @@ class Compiler:
         config: Config,
         out_path: str = None,
         strip_all: bool = False,
+        raise_on_error: bool = False,
     ):
+        def fail(stage, message, command=None, result=None):
+            error = CompilationError(
+                stage=stage,
+                message=message,
+                command=command,
+                stdout=getattr(result, "stdout", ""),
+                stderr=getattr(result, "stderr", ""),
+            )
+            if raise_on_error:
+                raise error
+            return None
+
         if code is None:
             print("[Compiler] code is None")
-            return None
+            return fail("input", "code is None")
 
         compiler = config.get_compiler_bin()
         flags = (
@@ -409,7 +438,10 @@ class Compiler:
                 )
                 return cmd, res
 
-            cmd, res = try_link(missing_funcs)
+            try:
+                cmd, res = try_link(missing_funcs)
+            except Exception as exc:
+                return fail("compile", str(exc))
 
             if res.returncode != 0:
                 extra = extract_undefined_func_names(
@@ -430,13 +462,21 @@ class Compiler:
                         set(missing_funcs),
                         key=lambda x: int(x[4:]),
                     )
-                    cmd, res = try_link(missing_funcs)
+                    try:
+                        cmd, res = try_link(missing_funcs)
+                    except Exception as exc:
+                        return fail("compile", str(exc))
 
             if (
                 res.returncode != 0
                 or not os.path.exists(bin_path)
             ):
-                return None
+                return fail(
+                    "compile",
+                    f"compiler exited with status {res.returncode}",
+                    command=cmd,
+                    result=res,
+                )
 
             strip_cmd = [
                 "strip",
@@ -470,7 +510,12 @@ class Compiler:
             )
 
             if strip_res.returncode != 0:
-                return None
+                return fail(
+                    "strip",
+                    f"strip exited with status {strip_res.returncode}",
+                    command=strip_cmd,
+                    result=strip_res,
+                )
 
             if strip_all:
                 try:
@@ -484,7 +529,10 @@ class Compiler:
                         "func0.st_size"
                     )
                     print(ex)
-                    return None
+                    return fail(
+                        "elf",
+                        f"failed to clear func0.st_size: {ex}",
+                    )
 
             if out_path is not None:
                 out_dir = os.path.dirname(
@@ -505,8 +553,11 @@ class Compiler:
                 asm = self.disassembler.apply(
                     bin_path
                 )
-            except Exception:
-                return None
+            except Exception as exc:
+                return fail(
+                    "disassemble",
+                    f"failed to disassemble recompiled binary: {exc}",
+                )
 
         return asm
 
@@ -649,4 +700,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
