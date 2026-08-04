@@ -99,3 +99,6 @@ output_models
 *.tar.gz
 datas
 results
+*.csv
+*.txt
+*.tsv

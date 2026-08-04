@@ -1,0 +1,46 @@
+# coreutils exact-decompilation experiment
+
+This benchmark uses GNU coreutils 9.11, builds every program with
+`gcc-12 -O2`, copies the ELF executables, and runs `strip --strip-all`.
+Only Ghidra-generated names matching `FUN_[0-9A-Fa-f]+` are candidates.
+
+Build all programs:
+
+```bash
+cd benchmarks/coreutils
+./build.sh
+```
+
+Discover every `FUN_*`, generate one assembly file per unique assembly text,
+report the exact line-count distribution, keep the inclusive interval 10--200,
+and select 200 functions approximately uniformly over that length interval:
+
+```bash
+PYTHONPATH=../../python python prepare_functions.py \
+  --min-lines 10 \
+  --max-lines 200 \
+  --sample-count 200
+```
+
+The line count is the number of non-empty lines returned by
+`pdec.disassembler.DisAssembler.apply()`, including its first `func0` label.
+Selection is deterministic: it chooses a unique nearest function for each of
+200 evenly spaced target lengths. If multiple functions produce identical
+assembly text, only the first function in deterministic task order is kept;
+statistics and sampling therefore contain no duplicate assembly.
+
+Important outputs:
+
+- `.asm_all/`: deduplicated assembly for successfully disassembled `FUN_*`
+- `all_functions.tsv`: all discovered `FUN_*` functions
+- `asm_stats.tsv`: per-function byte size and assembly line count
+- `line_distribution.tsv`: exact line-count frequency distribution
+- `distribution_summary.txt`: percentile summary
+- `selected_functions.tsv`: selected sample with target and actual lengths
+- `functions.tsv`: selected manifest consumed by PDec
+
+Run PDec only on the selected manifest:
+
+```bash
+./run_pdec.sh --jobs 16 --n-gpus 8
+```
