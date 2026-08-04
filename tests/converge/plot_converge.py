@@ -955,25 +955,25 @@ def build_arg_parser() -> argparse.ArgumentParser:
     # Outputs.
     parser.add_argument(
         "--output_a",
-        default="human_eval_match_rate_llm4dec_ours_500.pdf",
+        default="converge_a.pdf",
         help="Output path for Figure A.",
     )
 
     parser.add_argument(
         "--output_b",
-        default="human_eval_nd_nr_ablation_mr_curves.pdf",
+        default="converge_b.pdf",
         help="Output path for Figure B.",
     )
 
     parser.add_argument(
         "--output_c",
-        default="human_eval_dist_vs_nd.pdf",
+        default="converge_c.pdf",
         help="Output path for Figure C.",
     )
 
     parser.add_argument(
         "--output_d",
-        default="human_eval_repair_comparison_mr_curves.pdf",
+        default="converge_d.pdf",
         help="Output path for Figure D.",
     )
 

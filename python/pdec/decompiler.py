@@ -14,7 +14,8 @@ from pdec.compiler import *
 from pdec.utils import *
 from pdec.configs import *
 from pdec.model import PDecModel
-from pdec.config_synth import ConfigSynthesizer
+from pdec.synth.repair import SynthRepairer
+from pdec.synth.synth_configs import ConfigSynthesizer
 
 
 class Decompiler:
@@ -347,6 +348,29 @@ class Decompiler:
 
         self.save()
 
+    def apply_synth_repair(
+        self,
+        topk: int = 5,
+        num_workers: int = None,
+        max_steps: int = 800,
+        timeout_s: int = 300,
+        seed: int = 1234,
+        pass_probs: dict = None,
+    ):
+        repairer = SynthRepairer(
+            self.instances,
+            seed=seed,
+            pass_probs=pass_probs,
+        )
+        results = repairer.apply(
+            topk=topk,
+            num_workers=num_workers,
+            max_steps=max_steps,
+            timeout_s=timeout_s,
+        )
+        self.save()
+        return results
+
     def get_bests(self, with_dist: bool = False):
         res = {}
         for key, instance in self.instances.items():
@@ -397,11 +421,11 @@ class Decompiler:
             asms = info.get("asms", [])
             dists = info.get("dists", [])
 
-           #if self.instances[task_name].asm != gt_asm:
-           #    raise ValueError(f"gt_asm mismatch for task {task_name}")
+            if self.instances[task_name].asm != gt_asm:
+                raise ValueError(f"gt_asm mismatch for task {task_name}")
 
-           #if not (len(preds) == len(asms) == len(dists)):
-           #    raise ValueError(f"Invalid record length for task {task_name}")
+            if not (len(preds) == len(asms) == len(dists)):
+                raise ValueError(f"Invalid record length for task {task_name}")
 
             instance = self.instances[task_name]
 

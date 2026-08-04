@@ -413,7 +413,14 @@ def build_paths(
         f"{repair_rounds}_repair.json"
     )
 
-    return nd_json, repair_json
+    synth_json = (
+        f"records/{bench}_{ND_MODEL_NAME}_"
+        f"{init_repeat}_{init_rounds}_"
+        f"{NR_MODEL_NAME}_{repair_repeat}_"
+        f"{repair_rounds}_repair_synth.json"
+    )
+
+    return nd_json, repair_json, synth_json
 
 
 def reset_directory(path: str):
@@ -495,6 +502,26 @@ def main(argv=None):
         action="store_true",
     )
 
+    parser.add_argument(
+        "--synth-max-steps",
+        type=int,
+        default=800,
+        help="Maximum mutation attempts per Phase 3 seed.",
+    )
+
+    parser.add_argument(
+        "--synth-timeout",
+        type=int,
+        default=300,
+        help="Phase 3 timeout in seconds per seed.",
+    )
+
+    parser.add_argument(
+        "--synth-seed",
+        type=int,
+        default=1234,
+    )
+
     args = parser.parse_args(argv)
     if args.limit < 0:
         parser.error("--limit must be zero or greater")
@@ -517,7 +544,7 @@ def main(argv=None):
         ".decompile",
     )
 
-    nd_json, repair_json = build_paths(
+    nd_json, repair_json, synth_json = build_paths(
         bench=args.bench,
         init_repeat=args.init_repeat,
         init_rounds=args.init_rounds,
@@ -611,6 +638,27 @@ def main(argv=None):
 
     repair_decompiler.export_records_json(
         repair_json
+    )
+
+    reset_directory(decompile_path)
+
+    repair_decompiler.dump_best_to_decompile(
+        decompile_path
+    )
+
+    # ---------------------------------------------------------
+    # Phase 3: synthesis repair
+    # ---------------------------------------------------------
+    repair_decompiler.apply_synth_repair(
+        topk=args.topk,
+        num_workers=args.jobs,
+        max_steps=args.synth_max_steps,
+        timeout_s=args.synth_timeout,
+        seed=args.synth_seed,
+    )
+
+    repair_decompiler.export_records_json(
+        synth_json
     )
 
     reset_directory(decompile_path)
