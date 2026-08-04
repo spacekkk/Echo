@@ -25,15 +25,19 @@ class Decompiler:
         model_name: str = "pdec-1.3b-sft",
         n_gpus: int = 1,
         save_dir: str = ".tmp",
+        model=None,
     ):
         self.server = server
         self.model_name = model_name
         self.n_gpus = n_gpus
 
-        if server != None:
+        if model is not None:
+            self.model = model
+        elif server != None:
             self.model = PDecModel(server, model_name, n_gpus)
         else:
             self.model = None
+
 
         self.save_dir = save_dir
         if os.path.exists(save_dir):

@@ -1,97 +1,165 @@
-import os
-import logging
-logging.disable(logging.INFO)
-import warnings
-warnings.simplefilter(action='ignore', category=FutureWarning)
-import json
-import time
 import argparse
-import subprocess
-from tqdm import tqdm
-import shutil
+import os
+import re
 
-from pdec.disassembler import DisAssembler
-from pdec.utils import *
-from pdec.model import PDecModel
-from pdec.configs import Config
-from pdec.compiler import *
+from decompile_pdec import (
+    collect_tasks,
+    get_default_config,
+    reset_directory,
+)
 from pdec.decompiler import Decompiler
-from pdec.prior.ghidra_prior import gen_ghidra_priors
-from pdec.llm_query import call_llm
+from pdec.llm_query import OfficialLLMModel
 
 
-disasm = DisAssembler()
-def gen_prompts(name, bin_paths):
-    print("Generating Prompts ...")
-    asms = [disasm.apply(p) for p in tqdm(bin_paths)]
-    print(asms[0])
-    inst = "What's the source code of the following assembly code:\n"
-    add = """
-Please include necessary headers.
-Your code should consist of only one function.
-Return the corrected program wrapped with ```c  ```.
-    """
-    prompts = [inst + p.strip() + add for p in asms]
-    return prompts
+def _record_tag(value):
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", value)
 
 
-def dec(bench_dir, name, repeat):
-    assert repeat == 1
-
-    bin_dir = os.path.join(bench_dir, ".binary")
-    bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
-    task_names = [x.replace(".o", "") for x in bin_fnames]
-    bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
-    bench_name = bench_dir.split("/")[-1]
-
-    # Generate prompts
-    bin_fnames = bin_fnames * repeat
-    prompts = gen_prompts(name, bin_paths)
-
-    # Call Model
-    print("Querying model ...")
-    prompts = prompts * repeat
-    args = [(x, "openai_official", name) for x in prompts]
-    results = safe_run(64, call_llm, args, timeout = 60 * 4)
-    res = {}
-    for idx, out in enumerate(results):
-        task = bin_fnames[idx].replace(".o", "")
-        res[task] = [out]
-
-    # Save results
+def build_paths(
+    bench,
+    provider,
+    model,
+    init_repeat,
+    init_rounds,
+    repair_repeat,
+    repair_rounds,
+):
     os.makedirs("records", exist_ok=True)
-    out_file = f"records/.{bench_name}_{name}_{repeat}.json"
-    with open(out_file, "w") as f:
-        json.dump(res, f, indent=2)
-    print(f"Saved to {out_file}")
+    tag = f"{provider}-{_record_tag(model)}"
+    prefix = (
+        f"records/{bench}_{tag}_"
+        f"{init_repeat}_{init_rounds}"
+    )
+    nd_json = f"{prefix}_nd.json"
+    repair_json = (
+        f"{prefix}_{repair_repeat}_{repair_rounds}_repair.json"
+    )
+    synth_json = (
+        f"{prefix}_{repair_repeat}_{repair_rounds}_"
+        "repair_synth.json"
+    )
+    return nd_json, repair_json, synth_json
 
 
-    decompile_path = os.path.join(bench_dir, ".decompile")
-    if os.path.exists(decompile_path):
-        shutil.rmtree(decompile_path)
-    os.makedirs(decompile_path, exist_ok=True)
-    
-    for name, preds in res.items():
-        fpath = os.path.join(decompile_path, f"{name}.c")
-        pred = preds[0]
-        if pred == None:
-            continue
-        with open(fpath, "w") as f:
-            f.write(pred)
-    print(f"Saved to {decompile_path}, run python eval.py under {bench_dir} for evaluation.")
-
-
-# -------------------------
-# main
-# -------------------------
-if __name__ == "__main__":
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("-n", "--name", type=str, default = "gpt-5.4")
-  # parser.add_argument("-n", "--name", type=str, default = "DeepSeek-R1-0528")
-    parser.add_argument("-b", "--bench", type=str, default="human_eval")
-  # parser.add_argument("-b", "--bench", type=str, default="synthesis")
-   #parser.add_argument("-b", "--bench", type=str, default="exebench")
-    args = parser.parse_args()
+    parser.add_argument(
+        "-b",
+        "--bench",
+        default="human_eval",
+    )
+    parser.add_argument(
+        "-n",
+        "--model",
+        default="gpt-5.4",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=["openai", "deepseek"],
+        default="openai",
+    )
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help="Optional OpenAI-compatible API base URL override.",
+    )
+    parser.add_argument("--init-repeat", type=int, default=2)
+    parser.add_argument("--init-rounds", type=int, default=1)
+    parser.add_argument("--repair-repeat", type=int, default=1)
+    parser.add_argument("--repair-rounds", type=int, default=2)
+    parser.add_argument("-k", "--topk", type=int, default=2)
+    parser.add_argument("-j", "--jobs", type=int, default=None)
+    parser.add_argument("--api-workers", type=int, default=8)
+    parser.add_argument("--disasm-chunksize", type=int, default=1)
+    parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--synth-max-steps", type=int, default=200)
+    parser.add_argument("--synth-timeout", type=int, default=60)
+    parser.add_argument("--synth-seed", type=int, default=1234)
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    if args.limit < 0:
+        raise ValueError("--limit must be zero or greater")
     print(args)
 
-    dec("../../benchmarks/%s"%args.bench, args.name, 1)
+    bench_dir, task_names, asms = collect_tasks(
+        args.bench,
+        num_workers=args.jobs,
+        disasm_chunksize=args.disasm_chunksize,
+        limit=args.limit,
+    )
+    decompile_path = os.path.join(bench_dir, ".decompile")
+
+    nd_json, repair_json, synth_json = build_paths(
+        bench=args.bench,
+        provider=args.provider,
+        model=args.model,
+        init_repeat=args.init_repeat,
+        init_rounds=args.init_rounds,
+        repair_repeat=args.repair_repeat,
+        repair_rounds=args.repair_rounds,
+    )
+    config, default_cc, default_cc_flag, default_cc_flags = (
+        get_default_config()
+    )
+    print(f"[config] DEFAULT_CC      = {default_cc}")
+    print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")
+    print(f"[config] parsed flags    = {default_cc_flags}")
+
+    llm = OfficialLLMModel(
+        model_name=args.model,
+        provider=args.provider,
+        base_url=args.base_url,
+        max_workers=args.api_workers,
+    )
+    decompiler = Decompiler(
+        server=None,
+        model_name=args.model,
+        model=llm,
+    )
+    decompiler.set_tasks(task_names, asms, config=config)
+
+    # Phase 1: LLM decompilation
+    decompiler.apply_neural_decompile(
+        n_repeats=args.init_repeat,
+        rounds=args.init_rounds,
+    )
+    decompiler.export_records_json(nd_json)
+
+    reset_directory(decompile_path)
+    decompiler.dump_best_to_decompile(decompile_path)
+
+    # Phase 2: LLM repair
+    decompiler.apply_neural_repair(
+        topk=args.topk,
+        n_repeats=args.repair_repeat,
+        rounds=args.repair_rounds,
+    )
+    decompiler.export_records_json(repair_json)
+
+    reset_directory(decompile_path)
+    decompiler.dump_best_to_decompile(decompile_path)
+
+    # Phase 3: synthesis repair
+    decompiler.apply_synth_repair(
+        topk=args.topk,
+        num_workers=args.jobs,
+        max_steps=args.synth_max_steps,
+        timeout_s=args.synth_timeout,
+        seed=args.synth_seed,
+    )
+    decompiler.export_records_json(synth_json)
+
+    reset_directory(decompile_path)
+    decompiler.dump_best_to_decompile(decompile_path)
+
+    print(
+        f"Saved to {decompile_path}, run python eval.py under "
+        f"{bench_dir} for evaluation."
+    )
+
+
+if __name__ == "__main__":
+    main()

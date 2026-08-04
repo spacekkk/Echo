@@ -206,7 +206,6 @@ class PDecModel:
     def gen_prompt(
         self,
         inp: str,
-        sketch: Optional[str] = None,
         prev: Optional[str] = None,
     ) -> str:
         prefix = (
@@ -214,10 +213,7 @@ class PDecModel:
             "following assembly code:\n"
         )
 
-        if sketch is None:
-            content = prefix + inp
-        else:
-            content = prefix + sketch + inp
+        content = prefix + inp
 
         messages = [
             {

@@ -9,7 +9,7 @@ from multiprocessing import Pool, cpu_count
 from pdec.configs import config_end_token
 
 from pdec.utils import *
-from pdec.utils import filter_code, simplify_asm, gen_sketch
+from pdec.utils import filter_code, simplify_asm
 
 asm_inst = "\n# What's the source code of the following assembly code:\n"
 def process_file(args):

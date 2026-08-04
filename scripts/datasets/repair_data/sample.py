@@ -61,7 +61,7 @@ if __name__ == "__main__":
     for i in range(num_chunks):
         print("------ chunk %d / %d ------" % (i, num_chunks))
         datas = local_datas[i * N: (i + 1) * N]
-        prompts = [model.gen_prompt(x[1], None) for x in datas]
+        prompts = [model.gen_prompt(x[1]) for x in datas]
         results += model.predict(prompts)
 
     to_save = []

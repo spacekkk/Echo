@@ -52,40 +52,6 @@ def format_c_code(code: str, style='Google'):
     return code
 
 
-CONTROL_WORDS = [
-    'if', 'else', 'for', 'while', 'do',
-    'switch', 'case', 'break', 'continue',
-    'goto', 'return'
-]
-
-WORD_RE = r'\b(?:' + '|'.join(CONTROL_WORDS) + r')\b'
-KEYWORD_RE = re.compile(WORD_RE)
-
-STRING_RE = re.compile(
-    r'"(?:\\.|[^"\\])*"'     # "..."
-    r"|\'(?:\\.|[^\'\\])*\'"  # '...'
-)
-
-
-sketch_prefix = '<Sketch Start>'
-sketch_post = "<Sketch End>\n"
-def gen_sketch(code: str, unknown: bool = False) -> str:
-    if unknown:
-        return ''
-    if code == None:
-        return None
-    sketch_lines = []
-    for line in code.splitlines():
-        if line.startswith('//'):
-            continue
-        clean = STRING_RE.sub('""', line)
-        keywords = KEYWORD_RE.findall(clean)
-        if not keywords:
-            continue
-        indent = ' ' * (len(line) - len(line.lstrip()))
-        sketch_lines.append(f"{indent} {' '.join(keywords)}")
-    return sketch_prefix + "\n" + '\n'.join(sketch_lines) + "\n" + sketch_post 
-
 sec_tag = "CONSTANT VIEWS:\n"
 def simplify_asm(asm : str):
     text, data = asm.split(sec_tag)
@@ -94,22 +60,6 @@ def simplify_asm(asm : str):
     asm = asm.replace(", ", ",")
     asm = asm.replace(".LBB_", "L")
     return asm + sec_tag + data
-
-BB_TAG = ".LBB_"
-def asm_sketch(asm: str):
-    assert asm != None
-    asm_text, _ = asm.split(sec_tag)
-    asm_text = asm_text.replace("\t", " ")
-    lines = asm_text.split("\n")
-    ops = []
-    for line in lines:
-        if line.startswith(BB_TAG) or BB_TAG in line:
-            ops.append(line)
-        else:
-            op = line.lstrip().split(" ")[0]
-            ops.append(op)
-    return "\n".join(ops)
-
 
 def get_asm_name(asm: str):
     name_line = asm.split("\n")[0]
