@@ -1,4 +1,5 @@
 transformers
+ddisasm
 editdistance
 huggingface-hub
 numpy

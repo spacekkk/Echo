@@ -1,6 +1,5 @@
-import random
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from tqdm import tqdm
@@ -9,32 +8,6 @@ from pdec.compiler import Compiler
 from pdec.configs import Config
 from pdec.synth.synthesizer import Synthesizer
 from pdec.utils import edit_dist
-
-
-DEFAULT_PASS_PROBS = {
-    "branch_structure_mutation": 0.1,
-    "branch_condition_mutation": 0.4,
-    "loop_mutation": 0.1,
-    "peephole_mutation": 0.0,
-    "variable_assignment_mutation": 0.2,
-    "mutate_constant": 0.4,
-    "shuffle_inblock": 0.1,
-}
-
-
-def _normalize_probs(prob_dict):
-    probabilities = {
-        name: float(value)
-        for name, value in prob_dict.items()
-        if float(value) > 0
-    }
-    total = sum(probabilities.values())
-    if total <= 0:
-        raise ValueError("All mutation probabilities are zero.")
-    return {
-        name: value / total
-        for name, value in probabilities.items()
-    }
 
 
 def _compile_and_dist(code, target_asm, compiler, config):
@@ -55,13 +28,11 @@ def _compile_and_dist(code, target_asm, compiler, config):
 
 
 def _search_one_seed(job):
-    rng = random.Random(job["rng_seed"])
     config = Config()
     config.from_str(job["config"])
 
     compiler = Compiler()
     synthesizer = Synthesizer()
-    synthesizer.analyze_donors(job["donor_codes"])
 
     started_at = time.time()
     seed_code = job["seed_code"]
@@ -83,47 +54,75 @@ def _search_one_seed(job):
             "time_spent": time.time() - started_at,
             "timed_out": False,
             "steps_done": 0,
+            "rules_applied": [],
         }
 
     timed_out = False
-    pass_names = list(job["pass_probs"])
-    pass_weights = list(job["pass_probs"].values())
+    seen = {seed_code}
+    rules_applied = []
+    frontier = deque([
+        {
+            "code": seed_code,
+            "asm": best_asm,
+            "dist": best_dist,
+            "rules": [],
+        }
+    ])
 
-    for _ in range(job["max_steps"]):
-        if best_dist == 0:
-            break
+    # Keep equal-distance states as stepping stones.  At -O2 many source-level
+    # equivalents compile to the same normalized distance, but a second rewrite
+    # from that shape can expose a materially different CFG.  Worse states are
+    # still rejected and max_steps remains a hard compile budget.
+    while frontier and steps_done < job["max_steps"] and best_dist > 0:
         if time.time() - started_at > job["timeout_s"]:
             timed_out = True
             break
 
-        pass_name = rng.choices(
-            pass_names,
-            weights=pass_weights,
-            k=1,
-        )[0]
-        mutation_pass = getattr(synthesizer, pass_name, None)
-        if mutation_pass is None:
+        state = frontier.popleft()
+        if state["dist"] > best_dist + 1e-12:
             continue
-
-        try:
-            mutated = mutation_pass(best_code)
-        except Exception:
-            continue
-
-        steps_done += 1
-        if not mutated or mutated == best_code:
-            continue
-
-        pred_asm, distance = _compile_and_dist(
-            mutated,
-            job["target_asm"],
-            compiler,
-            config,
+        remaining = job["max_steps"] - steps_done
+        candidates = synthesizer.rewrite_candidates(
+            state["code"],
+            limit=min(job["candidates_per_round"], remaining),
         )
-        if pred_asm is not None and distance < best_dist:
-            best_code = mutated
-            best_asm = pred_asm
-            best_dist = distance
+        candidates = [
+            (rule, code)
+            for rule, code in candidates
+            if code not in seen
+        ]
+        if not candidates:
+            break
+
+        for rule, mutated in candidates:
+            if steps_done >= job["max_steps"]:
+                break
+            if time.time() - started_at > job["timeout_s"]:
+                timed_out = True
+                break
+            seen.add(mutated)
+            steps_done += 1
+            pred_asm, distance = _compile_and_dist(
+                mutated,
+                job["target_asm"],
+                compiler,
+                config,
+            )
+            if pred_asm is None or distance > best_dist + 1e-12:
+                continue
+            path = state["rules"] + [rule]
+            next_state = {
+                "code": mutated,
+                "asm": pred_asm,
+                "dist": distance,
+                "rules": path,
+            }
+            frontier.append(next_state)
+            if distance < best_dist:
+                best_code = mutated
+                best_asm = pred_asm
+                best_dist = distance
+                rules_applied = path
 
     return {
         "name": job["name"],
@@ -133,6 +132,7 @@ def _search_one_seed(job):
         "time_spent": time.time() - started_at,
         "timed_out": timed_out,
         "steps_done": steps_done,
+        "rules_applied": rules_applied,
     }
 
 
@@ -142,11 +142,17 @@ class SynthRepairer:
     def __init__(self, instances, seed=1234, pass_probs=None):
         self.instances = instances
         self.seed = seed
-        self.pass_probs = _normalize_probs(
-            pass_probs or DEFAULT_PASS_PROBS
-        )
+        # Retain these arguments for API compatibility. The search is now
+        # deterministic and has exactly one semantics-preserving pass.
+        self.pass_probs = pass_probs
 
-    def _build_jobs(self, topk, max_steps, timeout_s):
+    def _build_jobs(
+        self,
+        topk,
+        max_steps,
+        timeout_s,
+        candidates_per_round,
+    ):
         jobs = []
         original_dists = {}
 
@@ -166,29 +172,16 @@ class SynthRepairer:
 
             _, original_dist = instance.find_best()
             original_dists[name] = original_dist
-            donor_codes = instance.get_topk_codes(
-                len(instance.code_order)
-            )
-
             for index, seed_code in enumerate(seed_codes):
-                job_seed = None
-                if self.seed is not None:
-                    job_seed = (
-                        self.seed
-                        + abs(hash((name, index))) % 10**9
-                    )
-
                 jobs.append(
                     {
                         "name": name,
                         "target_asm": instance.asm,
                         "seed_code": seed_code,
-                        "donor_codes": donor_codes,
                         "config": config.to_str(),
-                        "pass_probs": self.pass_probs,
                         "max_steps": max_steps,
                         "timeout_s": timeout_s,
-                        "rng_seed": job_seed,
+                        "candidates_per_round": candidates_per_round,
                     }
                 )
 
@@ -220,13 +213,15 @@ class SynthRepairer:
         self,
         topk=5,
         num_workers=None,
-        max_steps=800,
+        max_steps=128,
         timeout_s=300,
+        candidates_per_round=32,
     ):
         jobs, original_dists = self._build_jobs(
             topk=topk,
             max_steps=max_steps,
             timeout_s=timeout_s,
+            candidates_per_round=candidates_per_round,
         )
         if not jobs:
             print("[INFO] no unsolved candidates for synth repair.")
@@ -239,7 +234,11 @@ class SynthRepairer:
         for name, result in results.items():
             old_dist = original_dists[name]
             new_dist = result["best_dist"]
-            if new_dist < old_dist:
+            # A compiler re-run can differ minutely from the rounded distance
+            # stored in old JSON files. Never accept an unchanged seed merely
+            # because of that rounding; a real rewrite must have been selected.
+            accepted = bool(result["rules_applied"]) and new_dist < old_dist
+            if accepted:
                 self.instances[name].add_serialized_record(
                     pred=result["best_pred"],
                     pred_asm=result["best_pred_asm"],
@@ -249,10 +248,12 @@ class SynthRepairer:
                 if new_dist == 0:
                     solved += 1
 
+            displayed_dist = new_dist if accepted else old_dist
             print(
-                f"{name} | {old_dist} -> {new_dist} | "
+                f"{name} | {old_dist} -> {displayed_dist} | "
                 f"time {result['time_spent']:.4f}s | "
                 f"steps {result['steps_done']} | "
+                f"rules {','.join(result['rules_applied']) or '-'} | "
                 f"timeout {result['timed_out']}"
             )
 

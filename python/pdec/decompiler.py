@@ -356,10 +356,11 @@ class Decompiler:
         self,
         topk: int = 5,
         num_workers: int = None,
-        max_steps: int = 800,
+        max_steps: int = 128,
         timeout_s: int = 300,
         seed: int = 1234,
         pass_probs: dict = None,
+        candidates_per_round: int = 32,
     ):
         repairer = SynthRepairer(
             self.instances,
@@ -371,6 +372,7 @@ class Decompiler:
             num_workers=num_workers,
             max_steps=max_steps,
             timeout_s=timeout_s,
+            candidates_per_round=candidates_per_round,
         )
         self.save()
         return results

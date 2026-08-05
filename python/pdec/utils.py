@@ -77,7 +77,7 @@ def gen_diff(truth:str, wrong:str):
 def edit_dist(ground_truth, pred):
     if ground_truth == None or pred == None:
         return 1
-    ed = editdistance.eval(ground_truth, pred)
+    ed = editdistance.eval(ground_truth.rstrip(), pred.rstrip())
     normalized = ed / (max(len(ground_truth), len(pred)) + 1)
     return normalized
 

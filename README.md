@@ -1,5 +1,29 @@
 # PDec: Towards Perfect Decompilation
 
+## Installation
+
+Install the Python dependencies in the environment used to run PDec:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+The disassembler uses the prebuilt DDisasm wheel from PyPI. To install only
+the disassembly dependency:
+
+```bash
+python -m pip install ddisasm
+ddisasm --version
+```
+
+Load the project environment after activating the Python or Conda
+environment:
+
+```bash
+source env.sh
+```
+
+
 ## Project structure
 - python : all python files, currently only support lifting to C
 - scripts: scripts for training. Run install.sh under scripts/cc to install and compile all versions of compilers.
@@ -35,5 +59,3 @@ cd models/
 cd tests/main
 python decompile_pdec.py  -r 10 -b ../../benchmarks/human_eval
 ```
-
-

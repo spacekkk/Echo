@@ -2,7 +2,27 @@
 
 This benchmark uses GNU coreutils 9.11, builds every program with
 `gcc-12 -O2`, copies the ELF executables, and runs `strip --strip-all`.
-Only Ghidra-generated names matching `FUN_[0-9A-Fa-f]+` are candidates.
+DDisasm recovers the functions from each stripped binary. Only anonymous
+function names matching `FUN_[0-9A-Fa-f]+` are candidates.
+
+Install DDisasm in the active Python or Conda environment and load the
+project environment:
+
+```bash
+cd ../..
+python -m pip install ddisasm
+source env.sh
+cd benchmarks/coreutils
+ddisasm --version
+```
+
+Installing into `thirdparty/` is not required: PyPI provides a prebuilt
+manylinux wheel containing the DDisasm executable. To use a custom DDisasm
+build instead, set its absolute path:
+
+```bash
+export DDISASM=/absolute/path/to/ddisasm
+```
 
 Build all programs:
 
@@ -16,7 +36,8 @@ report the exact line-count distribution, keep the inclusive interval 10--200,
 and select 200 functions approximately uniformly over that length interval:
 
 ```bash
-PYTHONPATH=../../python python prepare_functions.py \
+source ../../env.sh
+python prepare_functions.py \
   --min-lines 10 \
   --max-lines 200 \
   --sample-count 200

@@ -8,7 +8,12 @@ import math
 import os
 import re
 import sys
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import (
+    FIRST_COMPLETED,
+    ProcessPoolExecutor,
+    as_completed,
+    wait,
+)
 from pathlib import Path
 
 
@@ -253,19 +258,36 @@ def main() -> None:
     asm_by_name = {}
     disasm_failures = {}
     with ProcessPoolExecutor(max_workers=args.disasm_jobs) as executor:
-        futures = {
-            executor.submit(disassemble_one, task): task
-            for task in tasks
-        }
-        for index, future in enumerate(as_completed(futures), 1):
-            task = futures[future]
-            try:
-                task_name, asm = future.result()
-                asm_by_name[task_name] = asm
-            except Exception as exc:
-                disasm_failures[task["task_name"]] = repr(exc)
-            if index % 250 == 0 or index == len(tasks):
-                print(f"[disasm {index}/{len(tasks)}]")
+        task_iter = iter(tasks)
+        pending = {}
+        max_pending = max(args.disasm_jobs * 4, 1)
+
+        def fill_pending():
+            while len(pending) < max_pending:
+                try:
+                    task = next(task_iter)
+                except StopIteration:
+                    break
+                pending[executor.submit(disassemble_one, task)] = task
+
+        fill_pending()
+        completed = 0
+        while pending:
+            done, _ = wait(
+                pending,
+                return_when=FIRST_COMPLETED,
+            )
+            for future in done:
+                task = pending.pop(future)
+                completed += 1
+                try:
+                    task_name, asm = future.result()
+                    asm_by_name[task_name] = asm
+                except Exception as exc:
+                    disasm_failures[task["task_name"]] = repr(exc)
+                if completed % 250 == 0 or completed == len(tasks):
+                    print(f"[disasm {completed}/{len(tasks)}]")
+            fill_pending()
     if disasm_failures:
         failure_path = SCRIPT_DIR / "disassembly_failures.tsv"
         with failure_path.open("w", encoding="utf-8") as stream:

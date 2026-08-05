@@ -20,7 +20,7 @@ from pdec.configs import Config
 ND_MODEL_NAME = "pdec-1.3b"
 NR_MODEL_NAME = ND_MODEL_NAME
 
-ND_SERVER = "http://0.0.0.0:8000"
+ND_SERVER = "http://10.200.80.12:8000"
 NR_SERVER = ND_SERVER
 
 infer_bound = False
@@ -437,7 +437,7 @@ def main(argv=None):
         "-b",
         "--bench",
         type=str,
-        default="exebench_real",
+        default="exebench",
     )
 
     parser.add_argument(
@@ -449,7 +449,7 @@ def main(argv=None):
     parser.add_argument(
         "--init-rounds",
         type=int,
-        default=1,
+        default=2,
     )
 
     parser.add_argument(
@@ -461,7 +461,7 @@ def main(argv=None):
     parser.add_argument(
         "--repair-rounds",
         type=int,
-        default=10,
+        default=2,
     )
 
     parser.add_argument(
@@ -491,15 +491,35 @@ def main(argv=None):
     )
 
     parser.add_argument(
+        "--server",
+        type=str,
+        default=ND_SERVER,
+        help=(
+            "Decompiler server used for both neural decompilation "
+            "and repair."
+        ),
+    )
+
+    parser.add_argument(
         "--limit",
         type=int,
         default=0,
         help="Only decompile the first K tasks (0 means all).",
     )
 
-    parser.add_argument(
+    config_group = parser.add_mutually_exclusive_group()
+    config_group.add_argument(
         "--unknown-configs",
+        dest="unknown_configs",
         action="store_true",
+        default=True,
+        help="Do not provide compiler configuration (default).",
+    )
+    config_group.add_argument(
+        "--known-configs",
+        dest="unknown_configs",
+        action="store_false",
+        help="Provide the compiler configuration to the decompiler.",
     )
 
     parser.add_argument(
@@ -573,11 +593,10 @@ def main(argv=None):
     # Phase 1: neural decompilation
     # ---------------------------------------------------------
     nd_decompiler = Decompiler(
-        server=ND_SERVER,
+        server=args.server,
         model_name=ND_MODEL_NAME,
         n_gpus=args.n_gpus,
     )
-
     if args.unknown_configs:
         nd_decompiler.set_tasks(
             task_names,
@@ -609,11 +628,10 @@ def main(argv=None):
     # Phase 2: neural repair
     # ---------------------------------------------------------
     repair_decompiler = Decompiler(
-        server=NR_SERVER,
+        server=args.server,
         model_name=NR_MODEL_NAME,
         n_gpus=args.n_gpus,
     )
-
     if args.unknown_configs:
         repair_decompiler.set_tasks(
             task_names,
@@ -646,26 +664,26 @@ def main(argv=None):
         decompile_path
     )
 
-    # ---------------------------------------------------------
-    # Phase 3: synthesis repair
-    # ---------------------------------------------------------
-    repair_decompiler.apply_synth_repair(
-        topk=args.topk,
-        num_workers=args.jobs,
-        max_steps=args.synth_max_steps,
-        timeout_s=args.synth_timeout,
-        seed=args.synth_seed,
-    )
+### # ---------------------------------------------------------
+### # Phase 3: synthesis repair
+### # ---------------------------------------------------------
+### repair_decompiler.apply_synth_repair(
+###     topk=args.topk,
+###     num_workers=args.jobs,
+###     max_steps=args.synth_max_steps,
+###     timeout_s=args.synth_timeout,
+###     seed=args.synth_seed,
+### )
 
-    repair_decompiler.export_records_json(
-        synth_json
-    )
+### repair_decompiler.export_records_json(
+###     synth_json
+### )
 
-    reset_directory(decompile_path)
+### reset_directory(decompile_path)
 
-    repair_decompiler.dump_best_to_decompile(
-        decompile_path
-    )
+### repair_decompiler.dump_best_to_decompile(
+###     decompile_path
+### )
 
     print(
         f"Saved to {decompile_path}, "

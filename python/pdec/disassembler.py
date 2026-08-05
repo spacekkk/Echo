@@ -1,1577 +1,829 @@
+"""Function-oriented normalization of DDisasm assembly output.
+
+DDisasm recovers the functions and data objects for the complete binary in
+one pass.  This module splits that output into functions and presents the
+selected function using stable, address-independent names:
+
+* the selected function is ``func0``;
+* its basic blocks are ``BB_1``, ``BB_2``, ...;
+* referenced anonymous functions are ``F_1``, ``F_2``, ...; and
+* referenced read-only data objects are ``CONST_1``, ``CONST_2``, ....
+
+The data objects are copied from DDisasm's assembly.  No attempt is made to
+guess whether their bytes represent strings, integers, floats, or pointers.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
 import os
 import re
-import struct
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
-from capstone import (
-    Cs,
-    CS_ARCH_X86,
-    CS_MODE_64,
-    CS_GRP_CALL,
-    CS_GRP_JUMP,
-    CS_GRP_RET,
-)
-from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_REG_RIP
-from elftools.elf.elffile import ELFFile
 from tqdm import tqdm
 
-from pdec.func_isolation import FunctionIsolation
+
+_TYPE_FUNCTION_RE = re.compile(
+    r"^\s*\.type\s+([^,\s]+)\s*,\s*@function\s*$",
+    re.IGNORECASE,
+)
+_SIZE_RE = re.compile(r"^\s*\.size\s+([^,\s]+)\s*,")
+_LABEL_RE = re.compile(r"^\s*([A-Za-z_.$][\w.$@-]*):\s*(?:#.*)?$")
+_SECTION_RE = re.compile(r"^\s*\.section\s+([^,\s]+)")
+_SYMBOL_RE = re.compile(
+    r"(?<![\w.@])\$?([A-Za-z_.][\w.$@-]*)(?![\w.$@])"
+)
+_ANONYMOUS_FUNCTION_RE = re.compile(
+    r"^(?:FUN_[0-9A-Fa-f]+|\.L_[0-9A-Fa-f]+)$"
+)
+_ADDRESS_SUFFIX_RE = re.compile(r"(?:FUN_|\.L_)([0-9A-Fa-f]+)$")
+_CFI_RE = re.compile(r"^\s*\.cfi_", re.IGNORECASE)
+_NOP_RE = re.compile(
+    r"^\s*(?:(?:rep|repe|repz)\s+)?nop(?:[bwlq])?\b",
+    re.IGNORECASE,
+)
+_BYTE_RE = re.compile(
+    r"^\s*\.byte\s+(0x[0-9A-Fa-f]+|\d+)\s*(?:#.*)?$"
+)
+_CALL_OR_JUMP_RE = re.compile(
+    r"^\s*(?:call|callq|jmp|jmpq|ljmp)\b",
+    re.IGNORECASE,
+)
+_AUXILIARY_DIRECTIVE_RE = re.compile(
+    r"^\s*\.(?:align|balign|p2align|type|size|globl|global|local|hidden|"
+    r"protected|weak)\b",
+    re.IGNORECASE,
+)
 
 
-def try_decode_c_string(data: bytes, max_len: int = 4096):
-    end = data.find(b"\x00")
-    if end == -1:
-        return None
-
-    raw = data[: min(end, max_len)]
-    if not raw:
-        return ""
-
-    if all(b in (9, 10, 13) or 32 <= b < 127 for b in raw):
-        try:
-            return raw.decode("utf-8")
-        except Exception:
-            return None
-
-    return None
+def _strip_plt(text: str) -> str:
+    return re.sub(r"@PLT\b", "", text, flags=re.IGNORECASE)
 
 
-def is_branch_like_insn(record) -> bool:
-    return record["is_branch"]
+def _symbol_tokens(text: str):
+    """Yield symbol-like operands, excluding assembler mnemonics/directives."""
+    code = text.split("#", 1)[0]
+    for match in _SYMBOL_RE.finditer(code):
+        token = match.group(1)
+        if match.start() > 0 and code[match.start() - 1] == "%":
+            continue
+        yield token
 
 
-def is_control_flow_insn(record) -> bool:
-    return record["is_branch"] or record["is_ret"]
+def _replace_symbol(text: str, old: str, new: str) -> str:
+    pattern = (
+        r"(?<![\w.@])"
+        + re.escape(old)
+        + r"(?![\w.])"
+    )
+    return re.sub(pattern, new, text)
 
 
-def is_constant_section(sec_name: str) -> bool:
+def _base_symbol(symbol: str) -> str:
+    return symbol.split("@", 1)[0]
+
+
+def _section_is_read_only_data(name: str | None) -> bool:
+    if not name:
+        return False
+    name = name.strip('"')
     return (
-        sec_name == ".rodata"
-        or sec_name.startswith(".rodata.")
-        or sec_name == ".data.rel.ro"
-        or sec_name.startswith(".data.rel.ro.")
+        name == ".rodata"
+        or name.startswith(".rodata.")
+        or name == ".data.rel.ro"
+        or name.startswith(".data.rel.ro.")
     )
 
 
-def is_addr_section(sec_name: str) -> bool:
+def _section_is_writable_data(name: str | None) -> bool:
+    if not name:
+        return False
+    name = name.strip('"')
     return (
-        sec_name == ".data"
-        or sec_name.startswith(".data.")
-        or sec_name == ".bss"
-        or sec_name.startswith(".bss.")
-        or sec_name == ".got"
-        or sec_name.startswith(".got.")
-        or sec_name == ".data.rel"
-        or sec_name.startswith(".data.rel.")
-        or sec_name == ".data.rel.local"
-        or sec_name.startswith(".data.rel.local.")
+        name == ".data"
+        or name.startswith(".data.")
+        or name == ".bss"
+        or name.startswith(".bss.")
+        or name == ".got"
+        or name.startswith(".got.")
+        or name == ".tdata"
+        or name.startswith(".tdata.")
+        or name == ".tbss"
+        or name.startswith(".tbss.")
     )
+
+
+def _is_nop_bytes(data: list[int]) -> bool:
+    """Return true when a byte-directive run consists only of x86 NOPs."""
+    canonical = {
+        bytes.fromhex("90"),
+        bytes.fromhex("66 90"),
+        bytes.fromhex("0f 1f 00"),
+        bytes.fromhex("0f 1f 40 00"),
+        bytes.fromhex("0f 1f 44 00 00"),
+        bytes.fromhex("66 0f 1f 44 00 00"),
+        bytes.fromhex("0f 1f 80 00 00 00 00"),
+        bytes.fromhex("0f 1f 84 00 00 00 00 00"),
+    }
+    long_base = bytes.fromhex("0f 1f 84 00 00 00 00 00")
+    for length in range(9, 16):
+        canonical.add(
+            b"\x66" * (length - len(long_base)) + long_base
+        )
+        if length >= 10:
+            canonical.add(
+                b"\x66" * (length - len(long_base) - 1)
+                + b"\x2e"
+                + long_base
+            )
+
+    payload = bytes(data)
+    offset = 0
+    ordered = sorted(canonical, key=len, reverse=True)
+    while offset < len(payload):
+        match = next(
+            (
+                encoding
+                for encoding in ordered
+                if payload.startswith(encoding, offset)
+            ),
+            None,
+        )
+        if match is None:
+            return False
+        offset += len(match)
+    return bool(payload)
+
+
+def _remove_nops(lines: list[str]):
+    output = []
+    index = 0
+    while index < len(lines):
+        if _NOP_RE.match(lines[index]):
+            index += 1
+            continue
+
+        byte_match = _BYTE_RE.match(lines[index])
+        if not byte_match:
+            output.append(lines[index])
+            index += 1
+            continue
+
+        end = index
+        values = []
+        while end < len(lines):
+            match = _BYTE_RE.match(lines[end])
+            if not match:
+                break
+            value = int(match.group(1), 0)
+            if not 0 <= value <= 0xFF:
+                break
+            values.append(value)
+            end += 1
+
+        if end == index:
+            output.append(lines[index])
+            index += 1
+            continue
+
+        if not _is_nop_bytes(values):
+            output.extend(lines[index:end])
+        index = end
+    return output
+
+
+@dataclass(frozen=True)
+class _Function:
+    name: str
+    start: int
+    body_start: int
+    end: int
+    section: str | None
+    entry: int | None
+
+
+class _DDisasmImage:
+    """Parsed representation of one complete DDisasm assembly file."""
+
+    def __init__(self, assembly: str):
+        self.lines = assembly.splitlines()
+        self.line_sections = self._find_line_sections()
+        self.functions = self._find_functions()
+        self.function_by_name = {
+            function.name: function for function in self.functions
+        }
+        self.function_by_entry = {
+            function.entry: function
+            for function in self.functions
+            if function.entry is not None
+        }
+        self.labels = self._find_labels()
+        self.label_owners = self._find_label_owners()
+
+    def _find_line_sections(self):
+        sections = []
+        current = None
+        shorthand = {
+            ".text": ".text",
+            ".data": ".data",
+            ".bss": ".bss",
+            ".rodata": ".rodata",
+        }
+
+        for line in self.lines:
+            match = _SECTION_RE.match(line)
+            if match:
+                current = match.group(1).strip('"')
+            else:
+                token = line.strip()
+                if token in shorthand:
+                    current = shorthand[token]
+                elif token.startswith("# end section "):
+                    current = None
+            sections.append(current)
+        return sections
+
+    def _find_functions(self):
+        functions = []
+        index = 0
+
+        while index < len(self.lines):
+            match = _TYPE_FUNCTION_RE.match(self.lines[index])
+            if not match:
+                index += 1
+                continue
+
+            name = match.group(1)
+            label_index = index + 1
+            while label_index < len(self.lines):
+                label = _LABEL_RE.match(self.lines[label_index])
+                if label and label.group(1) == name:
+                    break
+                if _TYPE_FUNCTION_RE.match(self.lines[label_index]):
+                    break
+                label_index += 1
+
+            if (
+                label_index >= len(self.lines)
+                or not (
+                    (label := _LABEL_RE.match(self.lines[label_index]))
+                    and label.group(1) == name
+                )
+            ):
+                index += 1
+                continue
+
+            end = label_index + 1
+            while end < len(self.lines):
+                size_match = _SIZE_RE.match(self.lines[end])
+                if size_match and size_match.group(1) == name:
+                    break
+                if _TYPE_FUNCTION_RE.match(self.lines[end]):
+                    break
+                end += 1
+
+            address_match = _ADDRESS_SUFFIX_RE.search(name)
+            entry = (
+                int(address_match.group(1), 16)
+                if address_match
+                else None
+            )
+            functions.append(
+                _Function(
+                    name=name,
+                    start=index,
+                    body_start=label_index + 1,
+                    end=end,
+                    section=self.line_sections[label_index],
+                    entry=entry,
+                )
+            )
+            index = max(end + 1, index + 1)
+
+        return functions
+
+    def _find_labels(self):
+        labels = {}
+        for index, line in enumerate(self.lines):
+            match = _LABEL_RE.match(line)
+            if match:
+                labels[match.group(1)] = index
+        return labels
+
+    def _find_label_owners(self):
+        owners = {}
+        for function in self.functions:
+            for index in range(function.body_start - 1, function.end):
+                match = _LABEL_RE.match(self.lines[index])
+                if match:
+                    owners[match.group(1)] = function.name
+        return owners
+
+    def select_function(
+        self,
+        name: str,
+        entry: int | None,
+    ) -> _Function:
+        if entry is not None and entry in self.function_by_entry:
+            return self.function_by_entry[entry]
+        if name in self.function_by_name:
+            return self.function_by_name[name]
+
+        normalized = _strip_plt(name)
+        if normalized in self.function_by_name:
+            return self.function_by_name[normalized]
+
+        raise ValueError(
+            f"DDisasm did not recover function {name!r}"
+            + (
+                f" at {entry:#x}"
+                if entry is not None
+                else ""
+            )
+        )
+
+    def _data_block(self, label: str):
+        start = self.labels[label]
+        section = self.line_sections[start]
+        end = start + 1
+
+        while end < len(self.lines):
+            if self.line_sections[end] != section:
+                break
+            if _LABEL_RE.match(self.lines[end]):
+                break
+            if _TYPE_FUNCTION_RE.match(self.lines[end]):
+                break
+            end += 1
+
+        body = []
+        for line in self.lines[start + 1:end]:
+            stripped = line.strip()
+            if (
+                not stripped
+                or stripped.startswith("#")
+                or _CFI_RE.match(line)
+                or _AUXILIARY_DIRECTIVE_RE.match(line)
+            ):
+                continue
+            body.append(stripped)
+        return body
+
+    def normalize(
+        self,
+        function: _Function,
+        include_constants: bool,
+    ):
+        raw_body = _remove_nops(
+            self.lines[function.body_start:function.end]
+        )
+        local_labels = []
+        aliases = {function.name}
+
+        for line in raw_body:
+            match = _LABEL_RE.match(line)
+            if not match:
+                continue
+            label = match.group(1)
+            if label.startswith(".L_") and label not in local_labels:
+                local_labels.append(label)
+            elif self.label_owners.get(label) == function.name:
+                aliases.add(label)
+
+        bb_map = {
+            label: f"BB_{index}"
+            for index, label in enumerate(local_labels, 1)
+        }
+
+        function_map = {alias: "func0" for alias in aliases}
+        next_function = 1
+        constant_order = []
+        data_order = []
+        address_order = []
+
+        def add_function(symbol: str):
+            nonlocal next_function
+            if symbol not in function_map:
+                function_map[symbol] = f"F_{next_function}"
+                next_function += 1
+
+        # Anonymous direct call/tail-call targets are numbered by first use.
+        for line in raw_body:
+            if not _CALL_OR_JUMP_RE.match(line):
+                continue
+            for token in _symbol_tokens(line):
+                clean = _strip_plt(token)
+                if clean in self.function_by_name:
+                    target = self.function_by_name[clean]
+                    if (
+                        target.name == function.name
+                        or target.name in aliases
+                    ):
+                        function_map[target.name] = "func0"
+                    elif _ANONYMOUS_FUNCTION_RE.fullmatch(target.name):
+                        add_function(target.name)
+
+        # Data objects are numbered by first reference. Dependencies between
+        # objects are followed without interpreting their bytes.
+        pending_lines = list(raw_body)
+        scanned_symbols = set()
+        while pending_lines:
+            line = pending_lines.pop(0)
+            for token in _symbol_tokens(line):
+                token = _base_symbol(token)
+                if (
+                    token in scanned_symbols
+                    or token in bb_map
+                    or token in function_map
+                ):
+                    continue
+                scanned_symbols.add(token)
+
+                label_index = self.labels.get(token)
+                if label_index is None:
+                    if re.fullmatch(
+                        r"\.L_[0-9A-Fa-f]+(?:_[A-Za-z0-9_]+)?",
+                        token,
+                    ):
+                        address_order.append(token)
+                    continue
+
+                owner = self.label_owners.get(token)
+                if owner is not None:
+                    if owner == function.name:
+                        if token not in bb_map:
+                            address_order.append(token)
+                    else:
+                        add_function(token)
+                    continue
+
+                section = self.line_sections[label_index]
+                if _section_is_read_only_data(section):
+                    target_order = constant_order
+                elif token.startswith(".L_"):
+                    target_order = data_order
+                else:
+                    continue
+
+                target_order.append(token)
+                pending_lines.extend(self._data_block(token))
+
+        const_map = {
+            label: f"CONST_{index}"
+            for index, label in enumerate(constant_order, 1)
+        }
+        data_map = {
+            label: f"DATA_{index}"
+            for index, label in enumerate(data_order, 1)
+        }
+        address_map = {
+            label: f"ADDR_{index}"
+            for index, label in enumerate(address_order, 1)
+        }
+
+        def rewrite(line: str):
+            line = _strip_plt(line)
+            replacements = {}
+            replacements.update(bb_map)
+            replacements.update(function_map)
+            replacements.update(const_map)
+            replacements.update(data_map)
+            replacements.update(address_map)
+            for old in sorted(replacements, key=len, reverse=True):
+                line = _replace_symbol(line, old, replacements[old])
+            return line
+
+        output = ["func0"]
+        for line in raw_body:
+            stripped = line.strip()
+            if (
+                not stripped
+                or stripped.startswith("#")
+                or _CFI_RE.match(line)
+                or _AUXILIARY_DIRECTIVE_RE.match(line)
+            ):
+                continue
+
+            label_match = _LABEL_RE.match(line)
+            if label_match:
+                label = label_match.group(1)
+                if label in aliases:
+                    continue
+                if label in bb_map:
+                    output.append(f"{bb_map[label]}:")
+                continue
+
+            output.append("\t" + rewrite(stripped))
+
+        if include_constants and constant_order:
+            output.extend(["", "CONSTANTS:"])
+            for label in constant_order:
+                output.append(f"{const_map[label]}:")
+                for line in self._data_block(label):
+                    output.append("\t" + rewrite(line))
+
+        if include_constants and data_order:
+            output.extend(["", "DATA:"])
+            for label in data_order:
+                output.append(f"{data_map[label]}:")
+                for line in self._data_block(label):
+                    output.append("\t" + rewrite(line))
+
+        key_map = {
+            "basic_blocks": dict(bb_map),
+            "functions": dict(function_map),
+            "constants": dict(const_map),
+            "data": dict(data_map),
+            "addresses": dict(address_map),
+        }
+        return "\n".join(output), key_map
 
 
 class DisAssembler:
+    """Run DDisasm once per binary and return one normalized function."""
+
+    _memory_cache = {}
+
     def __init__(
         self,
         data_info: bool = True,
         func_name: str = "func0",
         infer_bound: bool = False,
-        ghidra_root: str = "../../thirdparty/ghidra_11.4.2_PUBLIC",
-        func_entry: int = None,
+        ghidra_root: str | None = None,
+        func_entry: int | None = None,
         func_ranges=None,
+        ddisasm_path: str | None = None,
+        cache_dir: str | None = None,
     ):
         self.data_info = data_info
         self.func_name = func_name
         self.infer_bound = infer_bound
-        self.ghidra_root = Path(ghidra_root).expanduser().resolve()
         self.func_entry = func_entry
         self.func_ranges = list(func_ranges) if func_ranges else None
+        self.ddisasm_path = ddisasm_path
+        self.cache_dir = Path(
+            cache_dir
+            or os.environ.get("PDEC_DDISASM_CACHE_DIR", "")
+            or (
+                Path(tempfile.gettempdir())
+                / f"pdec-ddisasm-{os.getuid()}"
+            )
+        )
 
-        self.sections = []
-        self.section_bytes = {}
+        # Kept as public attributes for callers that inspected the old class.
         self.asm = ""
         self.bb_label_map = {}
+        self.key_map = {
+            "basic_blocks": {},
+            "functions": {},
+            "constants": {},
+            "data": {},
+            "addresses": {},
+        }
         self.inferred_func_name = None
         self.inferred_func_entry = None
         self.inferred_func_ranges = []
-        self.elf_type = None
 
-        self.cs = Cs(CS_ARCH_X86, CS_MODE_64)
-        self.cs.detail = True
+        # ghidra_root/infer_bound/func_ranges remain accepted so old manifests
+        # keep working.  DDisasm owns function recovery and boundaries now.
+        del ghidra_root
 
-    def _same_symbol_name(self, sym_name: str) -> bool:
-        return (
-            sym_name == self.func_name
-            or sym_name.startswith(self.func_name + "(")
+    def _ddisasm_command(self):
+        explicit = self.ddisasm_path or os.environ.get("DDISASM")
+        if explicit:
+            return [str(Path(explicit).expanduser())]
+
+        executable = shutil.which("ddisasm")
+        if executable:
+            return [executable]
+
+        try:
+            __import__("ddisasm")
+        except ImportError as exc:
+            raise RuntimeError(
+                "DDisasm is required; install the 'ddisasm' package or set "
+                "DDISASM=/path/to/ddisasm"
+            ) from exc
+        return [sys.executable, "-m", "ddisasm"]
+
+    def _cache_key(self, fpath: Path):
+        stat = fpath.stat()
+        identity = (
+            f"{fpath.resolve()}\0{stat.st_dev}\0{stat.st_ino}\0"
+            f"{stat.st_size}\0{stat.st_mtime_ns}"
         )
+        return hashlib.sha256(identity.encode()).hexdigest()
 
-    def _load_sections(self, fpath: str):
-        self.sections = []
-        self.section_bytes = {}
+    def _run_ddisasm(self, fpath: Path):
+        fpath = fpath.resolve()
+        key = self._cache_key(fpath)
+        memory_key = (str(fpath), key)
+        cached = self._memory_cache.get(memory_key)
+        if cached is not None:
+            return cached
 
-        with open(fpath, "rb") as f:
-            elf = ELFFile(f)
-            self.elf_type = elf["e_type"]
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        asm_path = self.cache_dir / f"{key}.asm"
+        lock_path = self.cache_dir / f"{key}.lock"
 
-            if elf["e_machine"] != "EM_X86_64":
-                raise ValueError(
-                    f"unsupported architecture: {elf['e_machine']}"
+        with lock_path.open("a+b") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            if not asm_path.is_file() or asm_path.stat().st_size == 0:
+                fd, temporary_name = tempfile.mkstemp(
+                    prefix=f"{key}.",
+                    suffix=".asm",
+                    dir=self.cache_dir,
                 )
-
-            for index, sec in enumerate(elf.iter_sections()):
-                size = int(sec["sh_size"])
-                if size == 0:
-                    continue
-
-                name = sec.name
-                addr = int(sec["sh_addr"])
-                end = addr + size
-
-                self.sections.append({
-                    "index": index,
-                    "name": name,
-                    "addr": addr,
-                    "end": end,
-                    "size": size,
-                    "executable": bool(int(sec["sh_flags"]) & 0x4),
-                })
-
+                os.close(fd)
+                temporary_path = Path(temporary_name)
+                command = (
+                    self._ddisasm_command()
+                    + [str(fpath), "--asm", str(temporary_path)]
+                )
                 try:
-                    self.section_bytes[name] = sec.data()
-                except Exception:
-                    pass
+                    result = subprocess.run(
+                        command,
+                        text=True,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        check=False,
+                    )
+                    if result.returncode != 0:
+                        detail = (
+                            result.stderr.strip()
+                            or result.stdout.strip()
+                            or "no diagnostic output"
+                        )
+                        raise RuntimeError(
+                            "DDisasm failed with exit code "
+                            f"{result.returncode}: {detail}"
+                        )
+                    if (
+                        not temporary_path.is_file()
+                        or temporary_path.stat().st_size == 0
+                    ):
+                        raise RuntimeError(
+                            "DDisasm succeeded but produced no assembly"
+                        )
+                    os.replace(temporary_path, asm_path)
+                finally:
+                    temporary_path.unlink(missing_ok=True)
 
-    def _function_isolation(self):
-        return FunctionIsolation(
-            ghidra_root=str(self.ghidra_root),
-            func_name=self.func_name,
-            func_entry=self.func_entry,
-        )
+            assembly = asm_path.read_text(
+                encoding="utf-8",
+                errors="replace",
+            )
 
-    def _infer_func_ranges_with_ghidra(self, fpath: str):
-        return self._function_isolation().infer_func_ranges(fpath)
+        self._memory_cache[memory_key] = assembly
+        return assembly
+
+    def _image(self, fpath: str):
+        path = Path(fpath)
+        if not path.is_file():
+            raise FileNotFoundError(fpath)
+        return _DDisasmImage(self._run_ddisasm(path))
 
     def discover_functions(self, fpath: str):
-        functions = self._function_isolation().discover_functions(fpath)
-        return self._merge_discovered_functions(fpath, functions)
-
-    def decompile_function(
-        self,
-        fpath: str,
-        func_name: str,
-        func_entry: int,
-    ) -> str:
-        return FunctionIsolation(
-            ghidra_root=str(self.ghidra_root),
-        ).decompile_function(
-            fpath,
-            func_name,
-            func_entry,
-        )
-
-    def decompile_functions(self, fpath: str, functions, timeout: int = None):
-        return FunctionIsolation(
-            ghidra_root=str(self.ghidra_root),
-        ).decompile_functions(
-            fpath,
-            functions,
-            timeout=timeout,
-        )
-
-    def _addr_to_section(self, addr: int):
-        for sec in self.sections:
-            if sec["addr"] <= addr < sec["end"]:
-                return sec
-        return None
-
-    def _section_by_index(self, index: int):
-        for sec in self.sections:
-            if sec["index"] == index:
-                return sec
-        return None
-
-    def _collect_func_symbols(self, fpath: str):
-        funcs = []
-
-        with open(fpath, "rb") as f:
-            elf = ELFFile(f)
-
-            for symtab in elf.iter_sections():
-                if symtab["sh_type"] not in ("SHT_SYMTAB", "SHT_DYNSYM"):
-                    continue
-
-                for sym in symtab.iter_symbols():
-                    try:
-                        if sym["st_info"]["type"] != "STT_FUNC":
-                            continue
-                    except Exception:
-                        continue
-
-                    name = sym.name
-                    if not name:
-                        continue
-
-                    shndx = sym["st_shndx"]
-                    if not isinstance(shndx, int):
-                        continue
-
-                    start = int(sym["st_value"])
-                    size = int(sym["st_size"])
-
-                    sec = self._section_by_index(shndx)
-                    if sec is None:
-                        continue
-
-                    funcs.append({
-                        "name": name,
-                        "start": start,
-                        "size": size,
-                        "end": start + size if size > 0 else None,
-                        "section_index": shndx,
-                        "section_name": sec["name"],
-                        "section_end": sec["end"],
-                    })
-
-        funcs.sort(
-            key=lambda item: (
-                item["section_index"],
-                item["start"],
-                item["name"],
-            )
-        )
-        return funcs
-
-    def _executable_section_ranges(self):
-        return [
-            (sec["addr"], sec["end"])
-            for sec in self.sections
-            if sec.get("executable")
-        ]
-
-    @staticmethod
-    def _range_is_executable(start: int, end: int, exec_ranges) -> bool:
-        return any(
-            section_start <= start < end <= section_end
-            for section_start, section_end in exec_ranges
-        )
-
-    def _merge_discovered_functions(self, fpath: str, functions):
-        self._load_sections(fpath)
-
-        if self.elf_type == "ET_REL":
-            functions = [dict(fn) for fn in functions if fn["ranges"]]
-            functions.sort(key=lambda fn: (fn["entry"], fn["name"]))
-            return functions
-
-        exec_ranges = self._executable_section_ranges()
-        merged_by_entry = {}
-
-        for fn in functions:
-            ranges = [
-                (start, end)
-                for start, end in fn["ranges"]
-                if self._range_is_executable(start, end, exec_ranges)
-            ]
-            if not ranges:
-                continue
-
-            item = dict(fn)
-            item["ranges"] = ranges
-            item["size"] = sum(end - start for start, end in ranges)
-            merged_by_entry[item["entry"]] = item
-
-        for symbol in self._collect_func_symbols(fpath):
-            start = symbol["start"]
-            end = symbol["end"]
-            existing = merged_by_entry.get(start)
-
-            if existing is not None:
-                existing["name"] = (
-                    self._normalize_function_symbol_name(symbol["name"])
-                    or symbol["name"]
-                )
-
-                if end is not None and end > start:
-                    existing["ranges"] = [(start, end)]
-                    existing["size"] = end - start
-                    existing["boundary_source"] = "elf"
-                else:
-                    existing["boundary_source"] = "ghidra"
-                continue
-
-            if (
-                end is None
-                or end <= start
-                or not self._range_is_executable(
-                    start,
-                    end,
-                    exec_ranges,
-                )
-            ):
-                continue
-
-            merged_by_entry[start] = {
-                "name": (
-                    self._normalize_function_symbol_name(symbol["name"])
-                    or symbol["name"]
-                ),
-                "entry": start,
-                "size": end - start,
-                "is_thunk": False,
-                "ranges": [(start, end)],
-                "boundary_source": "elf",
-            }
-
-        merged = list(merged_by_entry.values())
-        merged.sort(key=lambda fn: (fn["entry"], fn["name"]))
-        return merged
-
-    def _get_func_range(self, fpath: str):
-        funcs = self._collect_func_symbols(fpath)
-
-        matches = [
-            fn for fn in funcs
-            if self._same_symbol_name(fn["name"])
-        ]
-
-        if not matches:
-            return None, None
-
-        sized = [fn for fn in matches if fn["size"] > 0]
-
-        if sized:
-            sized.sort(key=lambda item: (item["size"], item["start"]))
-            target = sized[0]
-            return target["start"], target["end"]
-
-        target = sorted(matches, key=lambda item: item["start"])[0]
-        start = target["start"]
-
-        later = [
-            fn["start"]
-            for fn in funcs
-            if (
-                fn["section_index"] == target["section_index"]
-                and fn["start"] > start
-            )
-        ]
-
-        if later:
-            return start, min(later)
-
-        return start, target["section_end"]
-
-    @staticmethod
-    def _addr_in_ranges(addr: int, ranges) -> bool:
-        return any(start <= addr < end for start, end in ranges)
-
-    def _get_cst_width(self, sec_name: str):
-        match = re.fullmatch(r"\.rodata\.cst(\d+)", sec_name)
-        if not match:
-            return None
-
-        bits = int(match.group(1))
-        return bits // 8 if bits % 8 == 0 else None
-
-    def _get_const_object(
-        self,
-        sec_name: str,
-        sec_addr: int,
-        target_addr: int,
-    ):
-        data = self.section_bytes.get(sec_name)
-        if data is None:
-            return None
-
-        sec_off = target_addr - sec_addr
-
-        if sec_off < 0 or sec_off >= len(data):
-            return None
-
-        tail = data[sec_off:]
-
-        if sec_name.startswith(".rodata.str"):
-            value = try_decode_c_string(tail)
-            if value is None:
-                return None
-
-            nul = data.find(b"\x00", sec_off)
-            if nul == -1:
-                return None
-
-            return {
-                "kind": "str",
-                "section_offset": sec_off,
-                "raw": data[sec_off:nul + 1],
-                "str": value,
-            }
-
-        if (
-            sec_name == ".rodata"
-            or sec_name.startswith(".data.rel.ro")
-        ):
-            value = try_decode_c_string(tail)
-
-            if value is not None and len(value) >= 4:
-                nul = data.find(b"\x00", sec_off)
-
-                if nul != -1:
-                    return {
-                        "kind": "str",
-                        "section_offset": sec_off,
-                        "raw": data[sec_off:nul + 1],
-                        "str": value,
-                    }
-
-        cst_width = self._get_cst_width(sec_name)
-
-        if cst_width is not None:
-            base = (sec_off // cst_width) * cst_width
-
-            return {
-                "kind": "cst",
-                "section_offset": base,
-                "raw": data[
-                    base:min(len(data), base + cst_width)
-                ],
-            }
-
-        remain = len(data) - sec_off
-        width = 8 if remain >= 8 else 4 if remain >= 4 else remain
-
-        return {
-            "kind": "cst",
-            "section_offset": sec_off,
-            "raw": data[sec_off:sec_off + width],
-        }
-
-    def _format_const_obj(self, obj: dict):
-        raw = obj["raw"]
-        output = []
-
-        if obj["kind"] == "str":
-            return f"[str] {obj['str']!r}"
-
-        if len(raw) >= 4:
-            output.append(
-                f"[u32] {struct.unpack('<I', raw[:4])[0]}"
-            )
-            output.append(
-                f"[i32] {struct.unpack('<i', raw[:4])[0]}"
-            )
-            output.append(
-                f"[f32] {struct.unpack('<f', raw[:4])[0]}"
-            )
-
-        if len(raw) >= 8:
-            output.append(
-                f"[u64] {struct.unpack('<Q', raw[:8])[0]}"
-            )
-            output.append(
-                f"[i64] {struct.unpack('<q', raw[:8])[0]}"
-            )
-            output.append(
-                f"[f64] {struct.unpack('<d', raw[:8])[0]}"
-            )
-            output.append(
-                f"[u32_pair] {list(struct.unpack('<2I', raw[:8]))}"
-            )
-
-        return "\n".join(output)
-
-    def _read_range_bytes(self, start: int, end: int):
-        sec = self._addr_to_section(start)
-
-        if sec is None or end > sec["end"]:
-            raise ValueError(
-                f"range {start:#x}-{end:#x} does not fit in one section"
-            )
-
-        data = self.section_bytes.get(sec["name"])
-
-        if data is None:
-            raise ValueError(
-                f"cannot read section {sec['name']}"
-            )
-
-        start_off = start - sec["addr"]
-        end_off = end - sec["addr"]
-
-        return data[start_off:end_off]
-
-    @staticmethod
-    def _normalize_function_symbol_name(name: str):
-        name = name.strip()
-
-        if not name:
-            return None
-
-        name = re.sub(r"@(?:plt|PLT)$", "", name)
-        name = re.sub(r"@@?[^+\-\s]+", "", name)
-
-        if (
-            name.startswith(".")
-            or name.startswith("_GLOBAL_OFFSET_TABLE_")
-        ):
-            return None
-
-        match = re.fullmatch(
-            r"(func\d+)(?:[.$].*)?",
-            name,
-        )
-
-        if match and match.group(1) != "func0":
-            return None
-
-        return name or None
-
-    def _get_capstone_target(self, insn):
-        if (
-            insn.group(CS_GRP_CALL)
-            or insn.group(CS_GRP_JUMP)
-        ):
-            if (
-                len(insn.operands) == 1
-                and insn.operands[0].type == X86_OP_IMM
-            ):
-                return int(insn.operands[0].imm)
-
-        for operand in insn.operands:
-            if (
-                operand.type == X86_OP_MEM
-                and operand.mem.base == X86_REG_RIP
-            ):
-                return (
-                    insn.address
-                    + insn.size
-                    + operand.mem.disp
-                )
-
-        return None
-
-    def _disassemble_range(self, start: int, end: int):
-        code = self._read_range_bytes(start, end)
-        records = []
-
-        for insn in self.cs.disasm(code, start):
-            text = insn.mnemonic
-
-            if insn.op_str:
-                text += "\t" + insn.op_str
-
-            records.append({
-                "addr": insn.address,
-                "text": text,
-                "size": insn.size,
-                "target": self._get_capstone_target(insn),
-                "is_branch": bool(
-                    insn.group(CS_GRP_CALL)
-                    or insn.group(CS_GRP_JUMP)
-                ),
-                "is_ret": bool(
-                    insn.group(CS_GRP_RET)
-                ),
-                "function_symbol": None,
-            })
-
-        return records
-
-    def _disassemble_ranges(self, ranges):
-        records = []
-
-        for start, end in ranges:
-            records.extend(
-                self._disassemble_range(start, end)
-            )
-
-        records.sort(
-            key=lambda item: item["addr"]
-        )
-        return records
-
-    def _collect_relocation_function_names(self, fpath: str):
-        reloc_names = {}
-        section_functions = {}
-
-        for function in self._collect_func_symbols(fpath):
-            section_functions.setdefault(
-                function["section_index"],
-                [],
-            ).append(function)
-
-        with open(fpath, "rb") as f:
-            elf = ELFFile(f)
-            is_relocatable = elf["e_type"] == "ET_REL"
-
-            for reloc_sec in elf.iter_sections():
-                if reloc_sec["sh_type"] not in (
-                    "SHT_REL",
-                    "SHT_RELA",
-                ):
-                    continue
-
-                try:
-                    target_sec = elf.get_section(
-                        reloc_sec["sh_info"]
-                    )
-                    symtab = elf.get_section(
-                        reloc_sec["sh_link"]
-                    )
-                except Exception:
-                    continue
-
-                if target_sec is None or symtab is None:
-                    continue
-
-                target_base = int(
-                    target_sec["sh_addr"]
-                )
-
-                for reloc in reloc_sec.iter_relocations():
-                    symbol_index = int(
-                        reloc["r_info_sym"]
-                    )
-
-                    if symbol_index == 0:
-                        continue
-
-                    try:
-                        symbol = symtab.get_symbol(
-                            symbol_index
-                        )
-                    except Exception:
-                        continue
-
-                    try:
-                        symbol_type = symbol[
-                            "st_info"
-                        ]["type"]
-                    except Exception:
-                        symbol_type = None
-
-                    if symbol_type == "STT_SECTION":
-                        section_index = symbol["st_shndx"]
-
-                        candidates = section_functions.get(
-                            section_index,
-                            (),
-                        )
-
-                        if len(candidates) != 1:
-                            continue
-
-                        name = (
-                            self._normalize_function_symbol_name(
-                                candidates[0]["name"]
-                            )
-                        )
-
-                    elif symbol_type in (
-                        "STT_FUNC",
-                        "STT_GNU_IFUNC",
-                        "STT_NOTYPE",
-                    ):
-                        name = (
-                            self._normalize_function_symbol_name(
-                                symbol.name
-                            )
-                        )
-
-                    else:
-                        continue
-
-                    if not name:
-                        continue
-
-                    reloc_addr = int(
-                        reloc["r_offset"]
-                    )
-
-                    if is_relocatable:
-                        reloc_addr += target_base
-
-                    reloc_names.setdefault(
-                        reloc_addr,
-                        [],
-                    ).append(name)
-
-        return reloc_names
-
-    @staticmethod
-    def _relocation_function_for_record(
-        record,
-        reloc_names,
-    ):
-        size = record.get("size", 0)
-
-        if size <= 0:
-            return None
-
-        names = []
-
-        for addr in range(
-            record["addr"],
-            record["addr"] + size,
-        ):
-            names.extend(
-                reloc_names.get(addr, ())
-            )
-
-        unique_names = list(
-            dict.fromkeys(names)
-        )
-
-        if len(unique_names) == 1:
-            return unique_names[0]
-
-        return None
-
-    @staticmethod
-    def _relocation_function_for_target(
-        target,
-        reloc_names,
-    ):
-        if target is None:
-            return None
-
-        unique_names = list(
-            dict.fromkeys(
-                reloc_names.get(target, ())
-            )
-        )
-
-        if len(unique_names) == 1:
-            return unique_names[0]
-
-        return None
-
-    def _build_linkage_function_map(
-        self,
-        records,
-        reloc_names,
-    ):
-        linkage_names = {}
-
-        for record in records:
-            if not is_branch_like_insn(record):
-                continue
-
-            name = (
-                self._relocation_function_for_record(
-                    record,
-                    reloc_names,
-                )
-                or self._relocation_function_for_target(
-                    self._get_effective_target(record),
-                    reloc_names,
-                )
-            )
-
-            if name:
-                linkage_names[
-                    record["addr"]
-                ] = name
-
-        return linkage_names
-
-    def _get_effective_target(self, record):
-        return record.get("target")
-
-    def _build_bb_labels(
-        self,
-        records,
-        reloc_names=None,
-    ):
-        addr_set = {
-            record["addr"]
-            for record in records
-        }
-
-        targets = set()
-        reloc_names = reloc_names or {}
-
-        for record in records:
-            if not is_branch_like_insn(record):
-                continue
-
-            if self._relocation_function_for_record(
-                record,
-                reloc_names,
-            ):
-                continue
-
-            target = self._get_effective_target(record)
-
-            if target in addr_set:
-                targets.add(target)
-
-        return {
-            addr: f".LBB_{index}"
-            for index, addr in enumerate(
-                sorted(targets)
-            )
-        }
-
-    def _collect_constant_candidates(self, records):
-        candidates = []
-        seen = set()
-
-        for record in records:
-            if is_control_flow_insn(record):
-                continue
-
-            target = self._get_effective_target(record)
-
-            if target is None:
-                continue
-
-            sec = self._addr_to_section(target)
-
-            if (
-                sec is None
-                or not is_constant_section(sec["name"])
-            ):
-                continue
-
-            obj = self._get_const_object(
-                sec["name"],
-                sec["addr"],
-                target,
-            )
-
-            if obj is None:
-                continue
-
-            key = (
-                sec["name"],
-                obj["section_offset"],
-            )
-
-            if key in seen:
-                continue
-
-            seen.add(key)
-
-            candidates.append({
-                "key": key,
-                "target_addr": target,
-                "section": sec["name"],
-                "section_offset": obj["section_offset"],
-                "obj": obj,
-            })
-
-        candidates.sort(
-            key=lambda item: (
-                item["target_addr"],
-                item["section"],
-                item["section_offset"],
-            )
-        )
-
-        return candidates
-
-    def _build_const_map_and_slices(
-        self,
-        func_start: int,
-        records,
-    ):
-        candidates = self._collect_constant_candidates(
-            records
-        )
-
-        const_map = {}
-        key_to_slice = {}
-
-        for index, candidate in enumerate(candidates):
-            name = f"CONST_{index}"
-            key = candidate["key"]
-
-            const_map[key] = name
-
-            key_to_slice[key] = {
-                "const_name": name,
-                "target_addr": candidate["target_addr"],
-                "section": candidate["section"],
-                "section_offset": candidate["section_offset"],
-                "obj": candidate["obj"],
-                "use_site_addr": None,
-                "use_site_off": None,
-            }
-
-        for record in records:
-            if is_control_flow_insn(record):
-                continue
-
-            target = self._get_effective_target(record)
-
-            if target is None:
-                continue
-
-            sec = self._addr_to_section(target)
-
-            if (
-                sec is None
-                or not is_constant_section(sec["name"])
-            ):
-                continue
-
-            obj = self._get_const_object(
-                sec["name"],
-                sec["addr"],
-                target,
-            )
-
-            if obj is None:
-                continue
-
-            key = (
-                sec["name"],
-                obj["section_offset"],
-            )
-
-            if (
-                key in key_to_slice
-                and key_to_slice[key]["use_site_addr"] is None
-            ):
-                key_to_slice[key][
-                    "use_site_addr"
-                ] = record["addr"]
-
-                key_to_slice[key][
-                    "use_site_off"
-                ] = (
-                    record["addr"] - func_start
-                )
-
-        slices = sorted(
-            key_to_slice.values(),
-            key=lambda item: item["target_addr"],
-        )
-
-        return slices, const_map
-
-    def _build_addr_map_and_slices(self, records):
-        candidates = []
-        seen = set()
-
-        for record in records:
-            if is_control_flow_insn(record):
-                continue
-
-            target = self._get_effective_target(record)
-
-            if target is None:
-                continue
-
-            sec = self._addr_to_section(target)
-
-            if (
-                sec is None
-                or not is_addr_section(sec["name"])
-            ):
-                continue
-
-            offset = target - sec["addr"]
-            key = (
-                sec["name"],
-                offset,
-            )
-
-            if key in seen:
-                continue
-
-            seen.add(key)
-
-            candidates.append({
-                "key": key,
-                "target_addr": target,
-                "section": sec["name"],
-                "section_offset": offset,
-            })
-
-        candidates.sort(
-            key=lambda item: (
-                item["target_addr"],
-                item["section"],
-                item["section_offset"],
-            )
-        )
-
-        addr_map = {}
-        addr_slices = []
-
-        for index, candidate in enumerate(candidates):
-            name = f"ADDR_{index}"
-            key = candidate["key"]
-
-            addr_map[key] = name
-
-            addr_slices.append({
-                "addr_name": name,
-                "target_addr": candidate["target_addr"],
-                "section": candidate["section"],
-                "section_offset": candidate["section_offset"],
-                "relative_expr": (
-                    f"{candidate['section']} + "
-                    f"0x{candidate['section_offset']:x}"
-                ),
-            })
-
-        return addr_slices, addr_map
-
-    def _build_f_map(
-        self,
-        records,
-        bb_label_map,
-    ):
-        targets = set()
-
-        for record in records:
-            if not is_branch_like_insn(record):
-                continue
-
-            target = self._get_effective_target(record)
-
-            if (
-                target is not None
-                and target not in bb_label_map
-            ):
-                targets.add(target)
-
-        return {
-            target: f"F_{index + 1}"
-            for index, target in enumerate(
-                sorted(targets)
-            )
-        }
-
-    def _lookup_const_name_by_target(
-        self,
-        target,
-        const_map,
-    ):
-        sec = self._addr_to_section(target)
-
-        if (
-            sec is None
-            or not is_constant_section(sec["name"])
-        ):
-            return None
-
-        obj = self._get_const_object(
-            sec["name"],
-            sec["addr"],
-            target,
-        )
-
-        if obj is None:
-            return None
-
-        return const_map.get(
-            (
-                sec["name"],
-                obj["section_offset"],
-            )
-        )
-
-    def _lookup_addr_name_by_target(
-        self,
-        target,
-        addr_map,
-    ):
-        sec = self._addr_to_section(target)
-
-        if (
-            sec is None
-            or not is_addr_section(sec["name"])
-        ):
-            return None
-
-        return addr_map.get(
-            (
-                sec["name"],
-                target - sec["addr"],
-            )
-        )
-
-    def _replace_operand_with_name(
-        self,
-        text: str,
-        name: str,
-    ):
-        original = text
-
-        # Intel syntax:
-        #   xmmword ptr [rip + 0x123]
-        #   qword ptr [rip - 0x20]
-        #   [rip + 0x123]
-        text = re.sub(
-            r"(?:(?:byte|word|dword|qword|xmmword|ymmword|zmmword)"
-            r"\s+ptr\s+)?"
-            r"\[\s*rip\s*(?:[+-]\s*(?:0x[0-9a-fA-F]+|\d+))?\s*\]",
-            name,
-            text,
-            count=1,
-            flags=re.IGNORECASE,
-        )
-
-        if text != original:
-            return text
-
-        # Direct branch/call target.
-        text = re.sub(
-            r"\b0x[0-9a-fA-F]+\b",
-            name,
-            text,
-            count=1,
-        )
-
-        if text != original:
-            return text
-
-        return text
-
-    def _symbolize_records(
-        self,
-        records,
-        const_map,
-        addr_map,
-        f_map,
-        reloc_names,
-        linkage_names,
-    ):
-        output = []
-
-        for record in records:
-            text = record["text"]
-            target = self._get_effective_target(record)
-
-            if (
-                target is not None
-                and not is_control_flow_insn(record)
-            ):
-                const_name = (
-                    self._lookup_const_name_by_target(
-                        target,
-                        const_map,
-                    )
-                )
-
-                if const_name is not None:
-                    text = (
-                        self._replace_operand_with_name(
-                            text,
-                            const_name,
-                        )
-                    )
-
-                else:
-                    addr_name = (
-                        self._lookup_addr_name_by_target(
-                            target,
-                            addr_map,
-                        )
-                    )
-
-                    if addr_name is not None:
-                        text = (
-                            self._replace_operand_with_name(
-                                text,
-                                addr_name,
-                            )
-                        )
-
-            if is_branch_like_insn(record):
+        image = self._image(fpath)
+        discovered = []
+        synthetic_entry = -1
+        for index, function in enumerate(image.functions):
+            entry = function.entry
+            if entry is None:
+                entry = synthetic_entry
+                synthetic_entry -= 1
+
+            next_entry = None
+            for candidate in image.functions[index + 1:]:
                 if (
-                    target is not None
-                    and target in self.bb_label_map
+                    candidate.section == function.section
+                    and candidate.entry is not None
+                    and function.entry is not None
+                    and candidate.entry > function.entry
                 ):
-                    text = (
-                        self._replace_operand_with_name(
-                            text,
-                            self.bb_label_map[target],
-                        )
-                    )
+                    next_entry = candidate.entry
+                    break
 
-                else:
-                    function_name = (
-                        self._relocation_function_for_record(
-                            record,
-                            reloc_names,
+            size = (
+                next_entry - function.entry
+                if next_entry is not None and function.entry is not None
+                else 0
+            )
+            discovered.append(
+                {
+                    "name": function.name,
+                    "entry": entry,
+                    "size": size,
+                    "is_thunk": False,
+                    "ranges": (
+                        [(function.entry, next_entry)]
+                        if (
+                            function.entry is not None
+                            and next_entry is not None
                         )
-                        or self._relocation_function_for_target(
-                            target,
-                            reloc_names,
+                        else (
+                            [(function.entry, function.entry)]
+                            if function.entry is not None
+                            else []
                         )
-                        or linkage_names.get(target)
-                        or record.get("function_symbol")
-                        or (
-                            f_map.get(target)
-                            if target is not None
-                            else None
-                        )
-                    )
-
-                    if function_name is not None:
-                        text = (
-                            self._replace_operand_with_name(
-                                text,
-                                function_name,
-                            )
-                        )
-
-            output.append({
-                "addr": record["addr"],
-                "text": text,
-            })
-
-        return output
+                    ),
+                    "boundary_source": "ddisasm",
+                }
+            )
+        return discovered
 
     def apply(self, fpath: str):
-        if not os.path.exists(fpath):
-            raise FileNotFoundError(fpath)
-
-        self._load_sections(fpath)
-
-        func_start = None
-        func_end = None
-
-        if self.infer_bound:
-            if self.func_ranges:
-                func_entry = (
-                    self.func_entry
-                    if self.func_entry is not None
-                    else self.func_ranges[0][0]
-                )
-
-                func_ranges = self.func_ranges
-                inferred_name = self.func_name
-
-            else:
-                (
-                    func_entry,
-                    func_ranges,
-                    inferred_name,
-                ) = self._infer_func_ranges_with_ghidra(
-                    fpath
-                )
-
-            self.inferred_func_entry = func_entry
-            self.inferred_func_ranges = func_ranges
-            self.inferred_func_name = inferred_name
-
-            func_start = func_entry
-
-            records = self._disassemble_ranges(
-                func_ranges
-            )
-
-        else:
-            self.inferred_func_entry = None
-            self.inferred_func_ranges = []
-            self.inferred_func_name = None
-
-            (
-                func_start,
-                func_end,
-            ) = self._get_func_range(fpath)
-
-            if (
-                func_start is not None
-                and func_end is not None
-                and func_end > func_start
-            ):
-                records = self._disassemble_range(
-                    func_start,
-                    func_end,
-                )
-            else:
-                raise ValueError(
-                    f"cannot find sized {self.func_name} "
-                    f"in {fpath}"
-                )
-
-        if func_start is None:
-            raise ValueError(
-                f"cannot find {self.func_name} in {fpath}"
-            )
-
-        if not records:
-            if self.infer_bound:
-                range_text = ", ".join(
-                    f"{start:#x}-{end:#x}"
-                    for start, end
-                    in self.inferred_func_ranges
-                )
-
-                source = "Ghidra function-body ranges"
-
-            else:
-                range_text = (
-                    f"{func_start:#x}-{func_end:#x}"
-                    if func_end is not None
-                    else f"{func_start:#x}-unknown"
-                )
-
-                source = "ELF symbols"
-
-            raise ValueError(
-                "cannot extract instructions for "
-                f"{self.func_name} in {fpath}; "
-                f"boundary_source={source}, "
-                f"ranges={range_text}"
-            )
-
-        records.sort(
-            key=lambda item: item["addr"]
+        image = self._image(fpath)
+        function = image.select_function(
+            self.func_name,
+            self.func_entry if self.func_entry is not None else None,
         )
-
-        reloc_names = (
-            self._collect_relocation_function_names(
-                fpath
-            )
+        self.inferred_func_name = function.name
+        self.inferred_func_entry = function.entry
+        self.inferred_func_ranges = (
+            [(function.entry, function.entry)]
+            if function.entry is not None
+            else []
         )
-
-        all_records = []
-
-        for sec in self.sections:
-            if not sec.get("executable"):
-                continue
-
-            try:
-                all_records.extend(
-                    self._disassemble_range(
-                        sec["addr"],
-                        sec["end"],
-                    )
-                )
-            except Exception:
-                continue
-
-        linkage_names = (
-            self._build_linkage_function_map(
-                all_records,
-                reloc_names,
-            )
+        self.asm, self.key_map = image.normalize(
+            function,
+            include_constants=self.data_info,
         )
-
-        self.bb_label_map = (
-            self._build_bb_labels(
-                records,
-                reloc_names,
-            )
-        )
-
-        (
-            const_slices,
-            const_map,
-        ) = self._build_const_map_and_slices(
-            func_start,
-            records,
-        )
-
-        (
-            addr_slices,
-            addr_map,
-        ) = self._build_addr_map_and_slices(
-            records
-        )
-
-        f_map = self._build_f_map(
-            records,
-            self.bb_label_map,
-        )
-
-        records = self._symbolize_records(
-            records,
-            const_map,
-            addr_map,
-            f_map,
-            reloc_names,
-            linkage_names,
-        )
-
-        output_func_name = (
-            self.inferred_func_name
-            if (
-                self.infer_bound
-                and self.inferred_func_name
-            )
-            else self.func_name
-        )
-
-        lines = [
-            output_func_name,
-            ".LBB_start",
-        ]
-
-        for record in records:
-            if (
-                record["addr"]
-                in self.bb_label_map
-            ):
-                lines.append(
-                    self.bb_label_map[
-                        record["addr"]
-                    ] + ":"
-                )
-
-            text = record["text"]
-
-            if ":" not in text:
-                text = "\t" + text
-
-            lines.append(text)
-
-        self.asm = "\n".join(lines)
-
-        if self.data_info:
-            self.asm += (
-                "\n\nCONSTANT VIEWS:\n"
-            )
-
-            if const_slices:
-                for const_slice in const_slices:
-                    self.asm += (
-                        f"{const_slice['const_name']}:\n"
-                    )
-
-                    for line in self._format_const_obj(
-                        const_slice["obj"]
-                    ).splitlines():
-                        self.asm += (
-                            f"    {line}\n"
-                        )
-
-            else:
-                self.asm += "[none]\n"
-
-            self.asm += (
-                "\nADDRESS VIEWS:\n"
-            )
-
-            if addr_slices:
-                for addr_slice in addr_slices:
-                    self.asm += (
-                        f"{addr_slice['addr_name']}: "
-                        f"{addr_slice['relative_expr']}\n"
-                    )
-
-            else:
-                self.asm += "[none]\n"
-
+        self.bb_label_map = dict(self.key_map["basic_blocks"])
         return self.asm
+
+    def decompile_function(self, *args, **kwargs):
+        raise NotImplementedError(
+            "DisAssembler no longer invokes Ghidra; use a dedicated "
+            "decompiler for pseudocode"
+        )
+
+    def decompile_functions(self, *args, **kwargs):
+        raise NotImplementedError(
+            "DisAssembler no longer invokes Ghidra; use a dedicated "
+            "decompiler for pseudocode"
+        )
 
 
 def main():
-    import argparse
-
     parser = argparse.ArgumentParser()
-
-    parser.add_argument(
-        "--inp",
-        type=str,
-        required=True,
-    )
-
-    parser.add_argument(
-        "--out",
-        type=str,
-        required=True,
-    )
-
-    parser.add_argument(
-        "--func",
-        type=str,
-        default="func0",
-    )
-
+    parser.add_argument("--inp", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--func", default="func0")
+    parser.add_argument("--func-entry", type=lambda value: int(value, 0))
+    parser.add_argument("--ddisasm")
     parser.add_argument(
         "--infer_bound",
         action="store_true",
-        help=(
-            "Ignore ELF function size and use Ghidra's recovered "
-            "function-body ranges for the named function."
-        ),
+        help="Deprecated compatibility option; DDisasm recovers boundaries.",
     )
-
     parser.add_argument(
         "--ghidra-root",
-        type=str,
-        default="../../thirdparty/ghidra_11.4.2_PUBLIC",
-        help="Path to the Ghidra installation root.",
+        help="Deprecated compatibility option; Ghidra is not used.",
     )
-
     args = parser.parse_args()
 
-    def run_one(
-        in_path: Path,
-        out_path: Path,
-    ):
-        disasm = DisAssembler(
+    def run_one(in_path: Path, out_path: Path):
+        assembly = DisAssembler(
             data_info=True,
             func_name=args.func,
+            func_entry=args.func_entry,
             infer_bound=args.infer_bound,
-            ghidra_root=args.ghidra_root,
-        )
-
-        asm = disasm.apply(
-            str(in_path)
-        )
-
-        out_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        with open(
-            out_path,
-            "w",
-            encoding="utf-8",
-        ) as f:
-            f.write(asm)
+            ddisasm_path=args.ddisasm,
+        ).apply(str(in_path))
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(assembly, encoding="utf-8")
 
     inp = Path(args.inp)
     out = Path(args.out)
-
     if inp.is_dir():
-        out.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
+        out.mkdir(parents=True, exist_ok=True)
         files = sorted(
-            inp.glob("*.o")
+            path
+            for path in inp.iterdir()
+            if path.is_file()
         )
-
         ok = 0
-        fail = 0
-
-        for fp in tqdm(files):
-            output_path = (
-                out / f"{fp.stem}.s"
-            )
-
+        failed = 0
+        for path in tqdm(files):
             try:
-                run_one(
-                    fp,
-                    output_path,
-                )
+                run_one(path, out / f"{path.name}.s")
                 ok += 1
-
             except Exception as exc:
-                fail += 1
-                print(
-                    f"[FAIL] {fp}: {exc}"
-                )
-
-        print(
-            f"done: ok={ok}, fail={fail}"
-        )
-
+                failed += 1
+                print(f"[FAIL] {path}: {exc}", file=sys.stderr)
+        print(f"ok={ok} failed={failed}")
+        if failed:
+            raise SystemExit(1)
     else:
-        run_one(
-            inp,
-            out,
-        )
+        run_one(inp, out)
 
 
 if __name__ == "__main__":
