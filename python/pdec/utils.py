@@ -51,15 +51,22 @@ def format_c_code(code: str, style='Google'):
     code = clean_attrs(code)
     return code
 
-
-sec_tag = "CONSTANT VIEWS:\n"
-def simplify_asm(asm : str):
-    text, data = asm.split(sec_tag)
-    asm = text.replace("\t", " ")
-    asm = asm.replace("%", "")
-    asm = asm.replace(", ", ",")
-    asm = asm.replace(".LBB_", "L")
-    return asm + sec_tag + data
+def simplify_asm(asm: str):
+    lines = asm.splitlines(keepends=True)
+    split_idx = None
+    for i, line in enumerate(lines):
+        if line.startswith(("CONSTANTS", "DATA")):
+            split_idx = i
+            break
+    if split_idx is None:
+        return asm
+    text = "".join(lines[:split_idx])
+    data = "".join(lines[split_idx:])
+    data = data.replace("\t", " ")
+    data = data.replace("%", "")
+    data = data.replace(", ", ",")
+    data = data.replace(".BB_", "L")
+    return text + data
 
 def get_asm_name(asm: str):
     name_line = asm.split("\n")[0]

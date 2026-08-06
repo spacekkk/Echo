@@ -33,12 +33,14 @@ def compile_one(arg):
     cc = Compiler()
     if pred == None:
         return None
+    if code == None:
+        return None
     pred_asm = cc.apply(pred, config)
+    if pred_asm == None:
+        return None
     asm = cc.apply(code, config)
     dist = edit_dist(pred_asm, asm)
     if asm == pred_asm:
-        return None
-    if not pred_asm:
         return None
     tmp = [code, pred, asm, pred_asm, conf, dist]
     return tmp
@@ -72,7 +74,6 @@ if __name__ == "__main__":
         print(tup[2])
         print("Config:")
         print(tup[4])
-
 
     print(len(to_compile))
     results = safe_run(112, compile_one, to_compile, timeout=10)

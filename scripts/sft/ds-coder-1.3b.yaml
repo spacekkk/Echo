@@ -13,7 +13,7 @@ dataset_dir: pdec_sft
 template: deepseekcoder
 cutoff_len: 4096
 overwrite_cache: True
-preprocessing_num_workers: 8
+preprocessing_num_workers: 16
 
 ### output
 output_dir: output_models/ds-coder-1.3b-instruct
@@ -24,7 +24,7 @@ plot_loss: True
 overwrite_output_dir: True
 
 ### train
-resume_from_checkpoint: output_models/ds-coder-1.3b-instruct/checkpoint-9200
+#resume_from_checkpoint: output_models/ds-coder-1.3b-instruct/checkpoint-9200
 per_device_train_batch_size: 8
 gradient_accumulation_steps: 1
 learning_rate: 1.0e-5
