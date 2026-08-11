@@ -33,7 +33,7 @@ cd benchmarks/coreutils
 
 Discover every `FUN_*`, generate one assembly file per unique assembly text,
 report the exact line-count distribution, keep the inclusive interval 10--200,
-and select 200 functions approximately uniformly over that length interval:
+and randomly select 200 functions without replacement from that length interval:
 
 ```bash
 source ../../env.sh
@@ -43,12 +43,16 @@ python prepare_functions.py \
   --sample-count 200
 ```
 
+Random sampling is the default. Pass `--seed 1234` for a reproducible random
+sample, or `--sample-method uniform` to retain the previous approximately
+uniform sampling over the line-count interval.
+
 The line count is the number of non-empty lines returned by
 `pdec.disassembler.DisAssembler.apply()`, including its first `func0` label.
-Selection is deterministic: it chooses a unique nearest function for each of
-200 evenly spaced target lengths. If multiple functions produce identical
-assembly text, only the first function in deterministic task order is kept;
-statistics and sampling therefore contain no duplicate assembly.
+Uniform selection is deterministic: it chooses a unique nearest function for
+each of 200 evenly spaced target lengths. If multiple functions produce
+identical assembly text, only the first function in deterministic task order is
+kept; statistics and sampling therefore contain no duplicate assembly.
 
 Important outputs:
 

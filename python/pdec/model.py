@@ -1,4 +1,5 @@
 import math
+import re
 import os
 import time
 from multiprocessing import Pool, cpu_count
@@ -175,33 +176,15 @@ class PDecModel:
         self.request_batch_size = request_batch_size
         self.server = server.rstrip("/") if server else None
 
-        if self.server is not None:
-            self.client = OpenAI(
-                api_key="EMPTY",
-                base_url=f"{self.server}/v1",
-                timeout=None,
-            )
+        self.client = OpenAI(
+            api_key="EMPTY",
+            base_url=f"{self.server}/v1",
+            timeout=None,
+        )
 
-            print(
-                f"Using remote vLLM server: {self.server}"
-            )
-        else:
-            if LLM is None or SamplingParams is None:
-                raise ImportError(
-                    "Local mode requires vLLM. Install it with:\n"
-                    "python -m pip install vllm"
-                )
-
-            print(f"Loading local model: {self.model_path}")
-
-            self.client = LLM(
-                model=self.model_path,
-                tensor_parallel_size=n_gpus,
-                max_model_len=self.max_total_tokens,
-                gpu_memory_utilization=0.85,
-            )
-
-            print("Model loaded")
+        print(
+            f"Using remote vLLM server: {self.server}"
+        )
 
     def gen_prompt(
         self,
@@ -356,26 +339,6 @@ class PDecModel:
 
         return all_results
 
-    def _predict_local(
-        self,
-        inputs: List[str],
-        temperature: float,
-    ) -> List[str]:
-        sampling_params = SamplingParams(
-            temperature=temperature,
-            max_tokens=self.max_new_tokens,
-        )
-
-        responses = self.client.generate(
-            inputs,
-            sampling_params,
-        )
-
-        return [
-            response.outputs[0].text
-            for response in responses
-        ]
-
     def predict(
         self,
         prompts: List[Optional[str]],
@@ -409,24 +372,25 @@ class PDecModel:
 
         if not indexed_prompts:
             return [None] * len(prompts)
-
+        
         inputs = [
             prompt
             for _, prompt in indexed_prompts
         ]
 
+        ls = []
+        for i in range(len(inputs)):
+            if i % 10 == 0:
+                ls.append(len(inputs[i]))
+        print(ls)
+        print(len([x for x in ls if x > 4096]))
+
         generation_start = time.time()
 
-        if self.server is not None:
-            generated_results = self._predict_remote(
-                inputs=inputs,
-                temperature=temperature,
-            )
-        else:
-            generated_results = self._predict_local(
-                inputs=inputs,
-                temperature=temperature,
-            )
+        generated_results = self._predict_remote(
+            inputs=inputs,
+            temperature=temperature,
+        )
 
         print(
             "Generation time: "
@@ -453,5 +417,6 @@ class PDecModel:
             generated_results,
         ):
             results[original_index] = prediction
+
 
         return results

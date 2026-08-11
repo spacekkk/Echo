@@ -98,7 +98,7 @@
               </div>
             </div>
             <div class="function-list" id="functionList">
-              <div class="empty-list tall">Ghidra functions will appear here</div>
+              <div class="empty-list tall">DDisasm functions will appear here</div>
             </div>
           </section>
 
@@ -132,7 +132,7 @@
           <div class="status-strip" id="statusStrip">
             <div class="status-copy">
               <span class="pulse"></span>
-              <span id="statusText">Load a binary, then select targets from the Ghidra function list</span>
+              <span id="statusText">Load a binary, then select targets from the DDisasm function list</span>
             </div>
             <div class="progress-track"><span id="progressBar"></span></div>
             <strong id="progressText">READY</strong>
@@ -177,10 +177,6 @@
                   <h3 id="assemblyTitle">Target assembly</h3>
                 </div>
                 <div class="diff-legend">
-                  <select id="rightViewMode" title="Select the right-side view">
-                    <option value="assembly">Assembly / Diff</option>
-                    <option value="ghidra">Ghidra Pseudocode</option>
-                  </select>
                   <strong id="assemblyLineCount">0 LINES</strong>
                   <span hidden><i class="added"></i>+ Target</span>
                   <span hidden><i class="removed"></i>- Recompiled</span>

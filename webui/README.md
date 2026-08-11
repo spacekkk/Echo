@@ -1,10 +1,10 @@
 # PDec Workbench
 
-A local web interface that reuses the Ghidra analysis, decompilation,
-recompilation, and repair pipeline from `python/pdec`. It supports uploading an
+A local web interface that reuses the DDisasm function recovery and the
+decompilation, recompilation, and repair pipeline from `python/pdec`. It supports uploading an
 individual ELF binary, uploading a directory, or entering a path local to the
 machine running the service. Function names and boundaries are recovered by
-Ghidra.
+DDisasm.
 
 ## Starting the Workbench
 
@@ -30,7 +30,7 @@ Set `PDEC_WEB_DATA` to use another directory.
 ## Workflow
 
 1. Select a binary or directory, or enter a local path.
-2. Select a binary and wait for Ghidra to list its non-external functions.
+2. Select a binary and wait for DDisasm to recover and list its functions.
 3. Search for and select functions. The current function's target assembly is
    shown immediately on the right.
 4. Adjust model or compiler settings as needed, then start decompilation. The
@@ -62,10 +62,9 @@ diagnostic panel containing the failing stage, actual command, and compiler
 stderr/stdout. Temporary build paths are normalized to `<build>`, and the
 diagnostics can be copied.
 
-The right-side view can switch between the unified assembly difference and
-Ghidra pseudocode. In the unified difference, `-` lines belong to the target
-and `+` lines belong to the recompiled candidate.
+In the unified assembly difference, `-` lines belong to the target and `+`
+lines belong to the recompiled candidate.
 
-The downstream `DisAssembler` uses `pyelftools`, so the web interface accepts
-ELF binaries only. Recovered Ghidra names such as `FUN_*` are displayed
-unchanged.
+The web interface accepts ELF binaries only. Recovered DDisasm names such as
+`FUN_*` are displayed unchanged. Set `DDISASM=/path/to/ddisasm` when the
+executable is not available on `PATH`.

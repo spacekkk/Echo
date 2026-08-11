@@ -6,6 +6,27 @@
 
 export WANDB_MODE=offline
 
+# Slurm may export AMD visibility variables even on NVIDIA nodes.  Ray workers
+# receive CUDA_VISIBLE_DEVICES automatically, so these must be removed before
+# the Ray head/raylet starts and snapshots its environment.
+unset ROCR_VISIBLE_DEVICES
+unset HIP_VISIBLE_DEVICES
+
+# Keep Slurm's full allocation visible and let verl select the physical GPU
+# from Ray's accelerator ID.  This avoids Ray's CUDA remapping interacting
+# badly with FSDP on nodes configured with exclusive-process compute mode.
+export RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES=1
+echo "[INFO] Ray GPU mapping mode: NOSET; CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-<unset>}"
+
+echo "[INFO] GPU allocation before Ray startup:"
+nvidia-smi --query-gpu=index,uuid,compute_mode,memory.used --format=csv,noheader
+IFS=',' read -ra allocated_gpus <<< "${CUDA_VISIBLE_DEVICES:-}"
+for allocated_gpu in "${allocated_gpus[@]}"; do
+    CUDA_VISIBLE_DEVICES="$allocated_gpu" python -c \
+        'import os, torch; torch.cuda.set_device(0); print("[GPU CHECK]", os.environ["CUDA_VISIBLE_DEVICES"], torch.cuda.get_device_name(0))' \
+        || { echo "[ERROR] Allocated GPU $allocated_gpu is not CUDA-accessible"; exit 1; }
+done
+
 # -------- 系统资源限制 --------
 ulimit -l unlimited
 ulimit -v unlimited
@@ -105,6 +126,11 @@ if [[ $IP_LIST == *"$MASTER_IP"* ]]; then
         echo "[MASTER] ❌ Failed to start Ray Head on port $MASTER_PORT"
         exit 1
     fi
+
+    python "${PWD}/ray_gpu_smoke.py" || {
+        echo "[ERROR] Concurrent Ray GPU smoke test failed"
+        exit 1
+    }
 fi
 
 # ============================================
@@ -120,8 +146,6 @@ fi
 echo "[INFO] All worker nodes are ready!"
 ray status
 
-unset ROCR_VISIBLE_DEVICES
-
 # ============================================
 # Start master
 # ============================================
@@ -133,15 +157,13 @@ if [[ $IP_LIST == *"$MASTER_IP"* ]]; then
     cp "$SCRIPT_TO_RUN" "$SAVE_DIR"
 
     RUNTIME_ENV=$(jq -n --arg save_dir "$SAVE_DIR" '{
-        "pip": ["ray"],
+        "pip": ["ray==2.46.0", "click==8.2.1"],
         "working_dir": ".",
         "excludes": ["log/", "results/",  "train.parquet", "val.parquet", "verl", "pdec_decompiled"],
         "disable_caching": true,
         "env_vars": {
             "SAVE_DIR": $save_dir,
-            "WANDB_DIR": $save_dir,
-            "ROCR_VISIBLE_DEVICES": "",
-            "CUDA_VISIBLE_DEVICES": "0,1,2,3,4,5,6,7"
+            "WANDB_DIR": $save_dir
         }
     }')
 

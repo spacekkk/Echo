@@ -28,7 +28,7 @@ module list                       # list modules loaded by default
 ##- virtualenv
 
 source /lustre/S/bijun/anaconda3/etc/profile.d/conda.sh 
-conda activate lab
+conda activate rl
 
 #- Log information
 

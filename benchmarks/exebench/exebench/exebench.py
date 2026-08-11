@@ -141,16 +141,13 @@ class ExeBench(datasets.GeneratorBasedBuilder):
     def _split_generators(self, dl_manager):
         """Returns SplitGenerators."""
         urls_to_download = {
-                "test_synth": f"{_URL}test_synth.tar.gz",
-                "test_real": f"{_URL}test_real.tar.gz",
+                "valid_real": f"{_URL}valid_real.tar.gz",
              }
         downloaded_files = dl_manager.download_and_extract(urls_to_download)
 
         return [
-            datasets.SplitGenerator(name='test_real',
-                                    gen_kwargs={"files": downloaded_files["test_real"]}),
-            datasets.SplitGenerator(name='test_synth',
-                                    gen_kwargs={"files": downloaded_files["test_synth"]}),
+            datasets.SplitGenerator(name='valid_real',
+                                    gen_kwargs={"files": downloaded_files["valid_real"]}),
         ]
 
     def _generate_examples(self, files):

@@ -1,59 +1,222 @@
-import os
 import json
+import os
 import shlex
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
+from pathlib import Path
+
 from tqdm import tqdm
 
 from pdec.compiler import Compiler
 from pdec.configs import Config
-from pdec.utils import format_c_code
 from pdec.normalize import normalize_c_code
+from pdec.utils import format_c_code
 
 
-def get_default_config():
+def get_default_config_values():
     default_cc = os.environ.get("DEFAULT_CC", "gcc-12")
     default_cc_flag = os.environ.get("DEFAULT_CC_FLAG", "-O3")
     default_cc_flags = shlex.split(default_cc_flag)
 
-    config = Config(
-        compiler=default_cc,
-        flags=default_cc_flags,
-    )
-
-    return config, default_cc, default_cc_flag, default_cc_flags
+    return default_cc, default_cc_flag, default_cc_flags
 
 
-if __name__ == "__main__":
-    with open("data.json", "r") as f:
+def build_one(
+    item: dict,
+    default_cc: str,
+    default_cc_flags: list[str],
+) -> dict:
+    """
+    Compile one task and write its C source, object file, and assembly output.
+
+    Compiler and Config are created inside each worker process to avoid
+    sharing mutable state between processes.
+    """
+    task_name = item["task_name"]
+
+    c_path = Path(".c") / f"{task_name}.c"
+    o_path = Path(".binary") / f"{task_name}.o"
+    s_path = Path(".s") / f"{task_name}.s"
+
+    func_dep = item.get("func_dep", "")
+    func = item.get("func", "")
+
+    code = f"{func_dep}\n{func}" if func_dep else func
+    code = format_c_code(code)
+    code = normalize_c_code(code)
+
+    try:
+        c_path.write_text(code, encoding="utf-8")
+
+        config = Config(
+            compiler=default_cc,
+            flags=list(default_cc_flags),
+        )
+        compiler = Compiler()
+
+        asm = compiler.apply(
+            code,
+            config,
+            out_path=str(o_path),
+        )
+
+        if asm is None:
+            return {
+                "task_name": task_name,
+                "success": False,
+                "error": (
+                    "Compiler.apply returned None "
+                    f"with compiler={default_cc}, "
+                    f"flags={default_cc_flags}"
+                ),
+            }
+
+        if not isinstance(asm, str):
+            asm = str(asm)
+
+        s_path.write_text(asm, encoding="utf-8")
+
+        return {
+            "task_name": task_name,
+            "success": True,
+            "error": None,
+        }
+
+    except Exception as exc:
+        return {
+            "task_name": task_name,
+            "success": False,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
+def main():
+    with open("data.json", "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    os.makedirs(".binary", exist_ok=True)
-    os.makedirs(".c", exist_ok=True)
+    if not isinstance(data, list):
+        raise TypeError("data.json must contain a JSON list")
 
-    compiler = Compiler()
-    config, default_cc, default_cc_flag, default_cc_flags = get_default_config()
+    Path(".binary").mkdir(parents=True, exist_ok=True)
+    Path(".c").mkdir(parents=True, exist_ok=True)
+    Path(".s").mkdir(parents=True, exist_ok=True)
+
+    default_cc, default_cc_flag, default_cc_flags = (
+        get_default_config_values()
+    )
+
+    default_workers = os.cpu_count() or 1
+
+    try:
+        num_workers = int(
+            os.environ.get("NUM_WORKERS", str(default_workers))
+        )
+    except ValueError as exc:
+        raise ValueError("NUM_WORKERS must be an integer") from exc
+
+    num_workers = max(1, num_workers)
 
     print(f"[config] DEFAULT_CC      = {default_cc}")
     print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")
     print(f"[config] parsed flags    = {default_cc_flags}")
+    print(f"[config] NUM_WORKERS     = {num_workers}")
 
-    for item in tqdm(data):
-        task_name = item["task_name"]
-        c_path = f".c/{task_name}.c"
-        o_path = f".binary/{task_name}.o"
+    # Duplicate task names would cause workers to overwrite the same files.
+    task_names = [item["task_name"] for item in data]
+    duplicate_names = sorted(
+        {
+            name
+            for name in task_names
+            if task_names.count(name) > 1
+        }
+    )
 
-        func_dep = item.get("func_dep", "")
-        func = item.get("func", "")
+    if duplicate_names:
+        raise ValueError(
+            "duplicate task_name values would overwrite output files: "
+            + ", ".join(duplicate_names)
+        )
 
-        code = (func_dep + "\n" + func) if func_dep else func
-        code = format_c_code(code)
-        code = normalize_c_code(code)
+    failures = []
 
-        with open(c_path, "w") as f:
-            f.write(code)
+    # spawn avoids inheriting potentially unsafe Compiler state.
+    mp_context = get_context("spawn")
 
-        asm = compiler.apply(code, config, out_path=o_path)
-        if asm is None:
-            raise RuntimeError(
-                f"failed to build binary for {task_name} "
-                f"with compiler={default_cc}, flags={default_cc_flags}"
+    with ProcessPoolExecutor(
+        max_workers=num_workers,
+        mp_context=mp_context,
+    ) as executor:
+        future_to_task = {
+            executor.submit(
+                build_one,
+                item,
+                default_cc,
+                default_cc_flags,
+            ): item["task_name"]
+            for item in data
+        }
+
+        with tqdm(
+            total=len(future_to_task),
+            desc="Building",
+            unit="task",
+        ) as progress:
+            for future in as_completed(future_to_task):
+                task_name = future_to_task[future]
+
+                try:
+                    result = future.result()
+                except Exception as exc:
+                    failures.append(
+                        {
+                            "task_name": task_name,
+                            "success": False,
+                            "error": (
+                                f"worker failure: "
+                                f"{type(exc).__name__}: {exc}"
+                            ),
+                        }
+                    )
+                else:
+                    if not result["success"]:
+                        failures.append(result)
+
+                progress.update(1)
+
+    succeeded = len(data) - len(failures)
+
+    print(
+        f"[result] succeeded={succeeded} "
+        f"failed={len(failures)} "
+        f"total={len(data)}"
+    )
+
+    if failures:
+        failure_path = Path("build_failures.json")
+        failure_path.write_text(
+            json.dumps(
+                failures,
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+        print("[failed tasks]")
+        for failure in failures:
+            print(
+                f"  - {failure['task_name']}: "
+                f"{failure['error']}"
             )
+
+        print(
+            f"[warn] failure details written to "
+            f"{failure_path}"
+        )
+        raise SystemExit(1)
+
+    print("[ok] all tasks compiled successfully")
+
+
+if __name__ == "__main__":
+    main()

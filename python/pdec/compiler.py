@@ -554,6 +554,7 @@ class Compiler:
                     bin_path
                 )
             except Exception as exc:
+                print(str(exc))
                 return fail(
                     "disassemble",
                     f"failed to disassemble recompiled binary: {exc}",

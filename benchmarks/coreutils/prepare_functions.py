@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Discover, disassemble, measure, and uniformly sample coreutils functions."""
+"""Discover, disassemble, measure, and sample coreutils functions."""
 
 from __future__ import annotations
 
 import argparse
 import math
 import os
+import random
 import re
 import sys
 from concurrent.futures import (
@@ -157,9 +158,21 @@ def main() -> None:
         type=Path,
         default=SCRIPT_DIR / ".binary",
     )
-    parser.add_argument("--min-lines", type=int, default=10)
-    parser.add_argument("--max-lines", type=int, default=200)
+    parser.add_argument("--min-lines", type=int, default=1)
+    parser.add_argument("--max-lines", type=int, default=100)
     parser.add_argument("--sample-count", type=int, default=200)
+    parser.add_argument(
+        "--sample-method",
+        choices=("random", "uniform"),
+        default="random",
+        help="sampling method (default: random without replacement)",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="random seed for reproducible random sampling",
+    )
     parser.add_argument(
         "--discover-jobs",
         type=int,
@@ -317,9 +330,12 @@ def main() -> None:
         if asm is None:
             continue
         item = dict(task)
-        item["asm_lines"] = sum(
-            1 for line in asm.splitlines() if line.strip()
-        )
+        line_cnt = 0
+        for line in asm.splitlines():
+            if line.startswith("CONSTANTS") or line.startswith("DATA"):
+                break
+            line_cnt += 1
+        item["asm_lines"] = line_cnt
         valid_tasks.append(item)
 
     with (SCRIPT_DIR / "asm_stats.tsv").open(
@@ -360,12 +376,16 @@ def main() -> None:
         task for task in valid_tasks
         if args.min_lines <= task["asm_lines"] <= args.max_lines
     ]
-    selected = uniform_length_sample(
-        eligible,
-        min(args.sample_count, len(eligible)),
-        args.min_lines,
-        args.max_lines,
-    )
+    sample_count = min(args.sample_count, len(eligible))
+    if args.sample_method == "uniform":
+        selected = uniform_length_sample(
+            eligible,
+            sample_count,
+            args.min_lines,
+            args.max_lines,
+        )
+    else:
+        selected = random.Random(args.seed).sample(eligible, sample_count)
     selected_names = {task["task_name"] for task in selected}
     for task in valid_tasks:
         task["selected"] = task["task_name"] in selected_names
@@ -381,14 +401,19 @@ def main() -> None:
         )
         count = len(selected)
         for index, task in enumerate(selected):
-            target = (
-                args.min_lines
-                if count == 1
-                else args.min_lines
-                + index * (args.max_lines - args.min_lines) / (count - 1)
-            )
+            target = ""
+            if args.sample_method == "uniform":
+                target_lines = (
+                    args.min_lines
+                    if count == 1
+                    else args.min_lines
+                    + index
+                    * (args.max_lines - args.min_lines)
+                    / (count - 1)
+                )
+                target = f"{target_lines:.3f}"
             stream.write(
-                f"{index + 1}\t{target:.3f}\t{task['task_name']}\t"
+                f"{index + 1}\t{target}\t{task['task_name']}\t"
                 f"{task['binary_rel']}\t{task['function_name']}\t"
                 f"{task['asm_lines']}\t{task['byte_size']}\n"
             )
@@ -413,7 +438,12 @@ def main() -> None:
             f"Eligible [{args.min_lines}, {args.max_lines}]: "
             f"{len(eligible)}\n"
         )
-        stream.write(f"Uniform sample: {len(selected)}\n")
+        stream.write(
+            f"Sample: {len(selected)} ({args.sample_method}, "
+            f"without replacement)\n"
+        )
+        if args.sample_method == "random":
+            stream.write(f"Random seed: {args.seed}\n")
         for label, values in (
             ("all", lengths),
             ("eligible", eligible_lengths),

@@ -628,8 +628,7 @@ body.resizing {
 .diff-head,
 .diff-head.assembly-head { grid-template-columns: 1fr; }
 .diff-head span + span { display: none; }
-.unified-diff,
-.pseudocode-output {
+.unified-diff {
   min-width: 100%;
   padding: 8px 0 24px;
 }
@@ -658,25 +657,6 @@ body.resizing {
   color: #45566d;
   font-weight: 650;
 }
-.pseudocode-line {
-  min-width: max-content;
-  display: grid;
-  grid-template-columns: 52px minmax(620px, 1fr);
-  min-height: 23px;
-  color: #304158;
-  font: 11px/1.55 var(--mono);
-}
-.pseudocode-line:hover { background: #f3f7fc; }
-.pseudocode-line > span {
-  padding: 3px 11px 3px 6px;
-  color: #a0adbc;
-  text-align: right;
-  background: #f8fafc;
-  border-right: 1px solid #e6ebf1;
-  user-select: none;
-}
-.pseudocode-line code { padding: 3px 14px; white-space: pre; }
-
 @media (max-width: 1050px) {
   .topbar { grid-template-columns: auto auto 1fr auto; }
   .workspace { grid-template-columns: 280px 5px minmax(0, 1fr); }

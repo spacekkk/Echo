@@ -11,7 +11,8 @@
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:8
 #SBATCH --gres-flags=enforce-binding
-#SBATCH --constraint="L40"
+##SBATCH --constraint="L40"
+##SBATCH --constraint="A100|L40S"
 #SBATCH --qos=gpu-normal
 #SBATCH --mem=0
 #SBATCH --exclusive
@@ -36,6 +37,7 @@ cluster-quota
 source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
 conda deactivate
 conda activate rl
+export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:${LD_LIBRARY_PATH}"
 
 cd /nfs_global/S/bijun/work/super/PDec/
 source env.sh

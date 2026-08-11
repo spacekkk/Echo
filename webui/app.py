@@ -24,7 +24,6 @@ from werkzeug.utils import secure_filename
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PYTHON_ROOT = REPO_ROOT / "python"
-GHIDRA_ROOT = REPO_ROOT / "thirdparty" / "ghidra_11.4.2_PUBLIC"
 if str(PYTHON_ROOT) not in sys.path:
     sys.path.insert(0, str(PYTHON_ROOT))
 
@@ -100,7 +99,6 @@ def _register_binary(path: Path, display_path: str | None = None) -> dict:
         "size": path.stat().st_size,
         "functions": None,
         "assemblies": {},
-        "pseudocode": {},
         "discovery_error": None,
     }
     with STATE_LOCK:
@@ -108,7 +106,6 @@ def _register_binary(path: Path, display_path: str | None = None) -> dict:
         if existing and existing.get("functions") is not None:
             item["functions"] = existing["functions"]
             item["assemblies"] = existing.get("assemblies", {})
-            item["pseudocode"] = existing.get("pseudocode", {})
         BINARIES[binary_id] = item
     return _public_binary(item)
 
@@ -143,11 +140,12 @@ def _scan_path(path: Path) -> list[dict]:
 
 
 def _public_function(fn: dict) -> dict:
+    entry = fn["entry"]
     return {
-        "id": f"{fn['entry']:x}",
+        "id": f"{entry:x}" if entry >= 0 else str(entry),
         "name": fn["name"],
-        "entry": fn["entry"],
-        "entry_hex": f"0x{fn['entry']:x}",
+        "entry": entry,
+        "entry_hex": f"0x{entry:x}" if entry >= 0 else "no address",
         "size": fn["size"],
         "is_thunk": fn["is_thunk"],
         "range_count": len(fn["ranges"]),
@@ -167,9 +165,7 @@ def _discover(item: dict) -> list[dict]:
         if item.get("functions") is not None:
             return item["functions"]
 
-    disassembler = DisAssembler(
-        ghidra_root=str(GHIDRA_ROOT),
-    )
+    disassembler = DisAssembler()
     functions = disassembler.discover_functions(item["path"])
     with STATE_LOCK:
         item["functions"] = functions
@@ -188,32 +184,11 @@ def _extract_function_assembly(item: dict, fn: dict) -> str:
         data_info=True,
         func_name=fn["name"],
         func_entry=entry,
-        func_ranges=fn["ranges"],
-        infer_bound=True,
-        ghidra_root=str(GHIDRA_ROOT),
     )
     assembly = disassembler.apply(item["path"])
     with STATE_LOCK:
         item.setdefault("assemblies", {})[entry] = assembly
     return assembly
-
-
-def _extract_function_pseudocode(item: dict, fn: dict) -> str:
-    entry = fn["entry"]
-    with STATE_LOCK:
-        cached = item.get("pseudocode", {}).get(entry)
-    if cached is not None:
-        return cached
-
-    decompiler = DisAssembler(ghidra_root=str(GHIDRA_ROOT))
-    pseudocode = decompiler.decompile_function(
-        item["path"],
-        fn["name"],
-        entry,
-    )
-    with STATE_LOCK:
-        item.setdefault("pseudocode", {})[entry] = pseudocode
-    return pseudocode
 
 
 def _normalize_target_asm(asm: str) -> str:
@@ -306,7 +281,7 @@ def _run_decompile_job(job_id: str, payload: dict):
         for value in payload["entries"]:
             entry = int(value)
             if entry not in by_entry:
-                raise ValueError(f"Ghidra function entry does not exist: 0x{entry:x}")
+                raise ValueError(f"DDisasm function entry does not exist: 0x{entry:x}")
             selected.append(by_entry[entry])
 
         _set_job(
@@ -410,7 +385,11 @@ def _run_decompile_job(job_id: str, payload: dict):
                     "id": task_name,
                     "name": fn["name"],
                     "entry": fn["entry"],
-                    "entry_hex": f"0x{fn['entry']:x}",
+                    "entry_hex": (
+                        f"0x{fn['entry']:x}"
+                        if fn["entry"] >= 0
+                        else "no address"
+                    ),
                     "size": fn["size"],
                     "code": code,
                     "distance": None if code is None else distance,
@@ -476,10 +455,17 @@ def index():
 
 @app.get("/api/health")
 def health():
+    try:
+        ddisasm_command = DisAssembler()._ddisasm_command()
+        ddisasm_available = True
+    except RuntimeError:
+        ddisasm_command = []
+        ddisasm_available = False
     return jsonify(
         {
             "ok": True,
-            "ghidra": GHIDRA_ROOT.exists(),
+            "ddisasm": ddisasm_available,
+            "ddisasm_command": ddisasm_command,
             "data_root": str(DATA_ROOT),
             "default_server": os.environ.get(
                 "PDEC_MODEL_SERVER",
@@ -557,7 +543,10 @@ def list_functions(binary_id: str):
     )
 
 
-@app.get("/api/binaries/<binary_id>/functions/<int:entry>/assembly")
+@app.get(
+    "/api/binaries/<binary_id>/functions/"
+    "<int(signed=True):entry>/assembly"
+)
 def get_function_assembly(binary_id: str, entry: int):
     try:
         binary = _get_binary(binary_id)
@@ -576,29 +565,6 @@ def get_function_assembly(binary_id: str, entry: int):
         {
             "function": _public_function(fn),
             "assembly": assembly,
-        }
-    )
-
-
-@app.get("/api/binaries/<binary_id>/functions/<int:entry>/pseudocode")
-def get_function_pseudocode(binary_id: str, entry: int):
-    try:
-        binary = _get_binary(binary_id)
-        functions = _discover(binary)
-        fn = next(
-            (candidate for candidate in functions
-             if candidate["entry"] == entry),
-            None,
-        )
-        if fn is None:
-            return _json_error(f"Function entry does not exist: 0x{entry:x}", 404)
-        pseudocode = _extract_function_pseudocode(binary, fn)
-    except (KeyError, OSError, RuntimeError, ValueError) as exc:
-        return _json_error(str(exc), 500)
-    return jsonify(
-        {
-            "function": _public_function(fn),
-            "pseudocode": pseudocode,
         }
     )
 

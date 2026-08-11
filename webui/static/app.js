@@ -4,7 +4,6 @@ const state = {
   functions: [],
   selected: new Set(),
   assemblyCache: new Map(),
-  pseudocodeCache: new Map(),
   activeAssemblyEntry: null,
   assemblyRequest: 0,
   results: [],
@@ -49,8 +48,8 @@ function formatBytes(bytes) {
 async function checkHealth() {
   try {
     const data = await api("/api/health");
-    $("health").className = `health ${data.ghidra ? "ok" : "bad"}`;
-    $("health").lastElementChild.textContent = data.ghidra ? "Ghidra ready" : "Ghidra missing";
+    $("health").className = `health ${data.ddisasm ? "ok" : "bad"}`;
+    $("health").lastElementChild.textContent = data.ddisasm ? "DDisasm ready" : "DDisasm missing";
     $("server").value = data.default_server;
     $("modelName").value = data.default_model;
     $("compiler").value = data.default_compiler;
@@ -114,16 +113,16 @@ async function selectBinary(id) {
   $("codeMetric").textContent = "—";
   renderBinaries();
   renderFunctions();
-  setStatus("Ghidra is analyzing the binary and discovering function boundaries…", 0, true, "ANALYZE");
-  $("functionHint").textContent = "Ghidra analysis running";
+  setStatus("DDisasm is analyzing the binary and discovering function boundaries…", 0, true, "ANALYZE");
+  $("functionHint").textContent = "DDisasm analysis running";
   try {
     const data = await api(`/api/binaries/${id}/functions`);
     state.functions = data.functions;
     state.activeBinary = {...state.activeBinary, ...data.binary};
-    $("functionHint").textContent = `${state.functions.length} functions by Ghidra`;
+    $("functionHint").textContent = `${state.functions.length} functions by DDisasm`;
     renderFunctions();
     renderBinaries();
-    setStatus(`Discovered ${state.functions.length} Ghidra functions`, 0, false, "READY");
+    setStatus(`Discovered ${state.functions.length} DDisasm functions`, 0, false, "READY");
   } catch (error) {
     $("functionHint").textContent = "function discovery failed";
     renderFunctions(error.message);
@@ -169,7 +168,7 @@ function renderFunctions(error = "") {
     return;
   }
   if (!functions.length) {
-    $("functionList").innerHTML = '<div class="empty-list tall">Ghidra functions will appear here</div>';
+    $("functionList").innerHTML = '<div class="empty-list tall">DDisasm functions will appear here</div>';
     return;
   }
   $("functionList").innerHTML = functions.map((fn) => `
@@ -200,16 +199,8 @@ function assemblyCacheKey(entry) {
   return `${state.activeBinary?.id || ""}:${entry}`;
 }
 
-function pseudocodeCacheKey(entry) {
-  return `${state.activeBinary?.id || ""}:${entry}`;
-}
-
 function showFunctionView(entry) {
-  if ($("rightViewMode").value === "ghidra") {
-    showGhidraPseudocode(entry);
-  } else {
-    showAssembly(entry);
-  }
+  showAssembly(entry);
 }
 
 function setDiffLegendVisible(visible) {
@@ -271,7 +262,7 @@ async function showAssembly(entry) {
   $("diffHead").className = "diff-head assembly-head";
   $("targetHead").textContent = `${fn.name} · ${fn.entry_hex}`;
   $("recompiledHead").textContent = "";
-  $("diffOutput").innerHTML = '<div class="diff-placeholder"><div class="loader"></div><b>Extracting assembly</b><span>Using the function boundaries discovered by Ghidra</span></div>';
+  $("diffOutput").innerHTML = '<div class="diff-placeholder"><div class="loader"></div><b>Extracting assembly</b><span>Using the function boundaries discovered by DDisasm</span></div>';
   renderFunctions();
 
   const key = assemblyCacheKey(entry);
@@ -288,65 +279,6 @@ async function showAssembly(entry) {
     if (requestId !== state.assemblyRequest) return;
     $("assemblyTitle").textContent = "Assembly extraction failed";
     $("diffOutput").innerHTML = `<div class="diff-placeholder error-state"><div class="diff-glyph">!</div><b>Assembly extraction failed</b><span>${escapeHtml(error.message)}</span></div>`;
-    toast(error.message, true);
-  }
-}
-
-function renderGhidraPseudocode(fn, pseudocode) {
-  state.activeAssemblyEntry = fn.entry;
-  setDiffLegendVisible(false);
-  const lines = pseudocode ? pseudocode.split("\n") : [];
-  $("assemblyLineCount").textContent = `${lines.length} ${lines.length === 1 ? "LINE" : "LINES"}`;
-  $("currentFunction").textContent = `${fn.name} · ${fn.entry_hex}`;
-  $("assemblyKicker").textContent = "GHIDRA DECOMPILER";
-  $("assemblyTitle").textContent = "Pseudocode";
-  $("diffHead").className = "diff-head assembly-head";
-  $("targetHead").textContent = `${fn.name} · ${fn.entry_hex}`;
-  $("recompiledHead").textContent = "";
-  $("diffOutput").innerHTML = `<div class="pseudocode-output">${lines.map((line, index) => `
-    <div class="pseudocode-line">
-      <span>${index + 1}</span><code>${escapeHtml(line)}</code>
-    </div>`).join("")}</div>`;
-  renderFunctions();
-}
-
-async function showGhidraPseudocode(entry) {
-  if (!state.activeBinary) return;
-  const binaryId = state.activeBinary.id;
-  const fn = state.functions.find((item) => item.entry === entry);
-  if (!fn) return;
-
-  state.activeAssemblyEntry = entry;
-  setDiffLegendVisible(false);
-  const requestId = ++state.assemblyRequest;
-  $("assemblyLineCount").textContent = "… LINES";
-  $("currentFunction").textContent = `${fn.name} · ${fn.entry_hex}`;
-  $("assemblyKicker").textContent = "GHIDRA DECOMPILER";
-  $("assemblyTitle").textContent = "Decompiling…";
-  $("diffHead").className = "diff-head assembly-head";
-  $("targetHead").textContent = `${fn.name} · ${fn.entry_hex}`;
-  $("recompiledHead").textContent = "";
-  $("diffOutput").innerHTML = '<div class="diff-placeholder"><div class="loader"></div><b>Generating Ghidra pseudocode</b><span>The first request for a function may take a moment</span></div>';
-  renderFunctions();
-
-  const key = pseudocodeCacheKey(entry);
-  try {
-    let pseudocode = state.pseudocodeCache.get(key);
-    if (pseudocode == null) {
-      const data = await api(`/api/binaries/${binaryId}/functions/${entry}/pseudocode`);
-      pseudocode = data.pseudocode;
-      state.pseudocodeCache.set(key, pseudocode);
-    }
-    if (
-      requestId !== state.assemblyRequest
-      || state.activeBinary?.id !== binaryId
-      || $("rightViewMode").value !== "ghidra"
-    ) return;
-    renderGhidraPseudocode(fn, pseudocode);
-  } catch (error) {
-    if (requestId !== state.assemblyRequest) return;
-    $("assemblyTitle").textContent = "Ghidra decompilation failed";
-    $("diffOutput").innerHTML = `<div class="diff-placeholder error-state"><div class="diff-glyph">!</div><b>Pseudocode generation failed</b><span>${escapeHtml(error.message)}</span></div>`;
     toast(error.message, true);
   }
 }
@@ -554,11 +486,7 @@ function renderResult() {
   $("recompileCode").textContent = "Recompile & Compare";
   $("codeMetric").textContent = item.distance == null ? "NO CANDIDATE" : `DIST ${item.distance.toFixed(4)}`;
   $("codeMetric").classList.toggle("solved", item.solved);
-  if ($("rightViewMode").value === "ghidra") {
-    showGhidraPseudocode(item.entry);
-  } else {
-    renderUnifiedDiff(item);
-  }
+  renderUnifiedDiff(item);
 }
 
 function renderUnifiedDiff(item) {
@@ -713,18 +641,6 @@ $("resultSelect").addEventListener("change", (event) => {
   state.activeResult = Number(event.target.value);
   renderResult();
 });
-$("rightViewMode").addEventListener("change", () => {
-  localStorage.setItem("pdec-right-view", $("rightViewMode").value);
-  state.assemblyRequest += 1;
-  const result = state.results[state.activeResult];
-  if (result) {
-    if ($("rightViewMode").value === "ghidra") showGhidraPseudocode(result.entry);
-    else renderUnifiedDiff(result);
-    return;
-  }
-  const entry = state.activeAssemblyEntry ?? [...state.selected].at(-1);
-  entry == null ? renderAssemblyPlaceholder() : showFunctionView(entry);
-});
 $("recompileCode").addEventListener("click", recompileEditedCode);
 $("codeOutput").addEventListener("input", () => {
   const item = state.results[state.activeResult];
@@ -858,9 +774,6 @@ if (savedSidebarWidth >= 240 && savedSidebarWidth <= 520) {
 if (savedCodePaneWidth >= 320) {
   document.documentElement.style.setProperty("--code-pane-width", `${savedCodePaneWidth}px`);
 }
-$("rightViewMode").value = localStorage.getItem("pdec-right-view") === "ghidra"
-  ? "ghidra"
-  : "assembly";
 setSidebarHidden(localStorage.getItem("pdec-sidebar-hidden") === "1");
 setSectionCollapsed(
   "source-section",

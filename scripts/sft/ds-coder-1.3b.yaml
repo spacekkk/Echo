@@ -12,6 +12,9 @@ dataset: pdec
 dataset_dir: pdec_sft
 template: deepseekcoder
 cutoff_len: 4096
+# The Hugging Face cache lives on shared NFS. Coordinate preprocessing across
+# all nodes so that only global rank 0 writes each Arrow cache file.
+data_shared_file_system: true
 overwrite_cache: True
 preprocessing_num_workers: 16
 

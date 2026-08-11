@@ -1,20 +1,22 @@
 #!/bin/bash
 #- Job parameters
 
-#SBATCH -J mygpu # The job name
+#SBATCH -J rl # The job name
 #SBATCH -o log/ret-%j.out # Write the standard output to file named 'ret<job_number>.out'
 #SBATCH -e log/ret-%j.err # Write the standard error to file named 'ret<job_number>.err'
 
 
 #SBATCH -p r8nv-gpu-hw
-#SBATCH -t 1-0:00:00
+# Multi-GPU Ray/CUDA binding is verified on d04; d05 rejects devices 1-7.
+##SBATCH --nodelist=r8a100-d05
+#SBATCH -t 0-24:00:00
 #SBATCH --nodes=1
+#SBATCH --ntasks=1
+# Use all eight allocated GPUs in Verl so no accelerator is left idle.
+#SBATCH --cpus-per-task=64
 #SBATCH --gres=gpu:8
-#SBATCH --gres-flags=enforce-binding
-#SBATCH --constraint="A100"
-#SBATCH --qos=gpu-long
-#SBATCH --mem=0
-#SBATCH --exclusive
+#SBATCH --constraint="Ada"
+#SBATCH --qos=gpu-normal
 
 unset http_proxy && unset https_proxy && unset HTTP_PROXY && unset HTTPS_PROXY && unset all_proxy && unset ALL_PROXY
 export NCCL_IB_DISABLE=0                          # 0: Using RDMA,        1: Using TCP/IP
@@ -45,16 +47,13 @@ export LIBRARY_PATH=$CONDA_PREFIX/lib:$LIBRARY_PATH
 export LD_LIBRARY_PATH=$CONDA_PREFIX/lib:$LD_LIBRARY_PATH
 
 echo "Cleaning old Ray processes..."
-srun -w "$head_node" ray stop --force >/dev/null 2>&1 || true
-for node in "${nodes_array[@]:1}"; do
-    srun -w "$node" ray stop --force >/dev/null 2>&1 || true
-done
+# This job currently requests one node. Run cleanup once on that allocated node;
+# head_node/nodes_array were never initialized and made the target ambiguous.
+srun --nodes=1 --ntasks=1 ray stop --force >/dev/null 2>&1 || true
 
 cd /nfs_global/S/bijun/work/super/PDec/
 source env.sh
-cd scripts/rl
-srun bash train_with_ray.sh
+cd scripts/rl_2
+bash train_with_ray.sh
 
 echo "Job end at $(date "+%Y-%m-%d %H:%M:%S")"
-
-
