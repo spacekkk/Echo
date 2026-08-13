@@ -15,6 +15,46 @@ def strip_preproc_lines(code: str) -> str:
     return re.sub(r"^\s*#.*$", "", code, flags=re.M)
 
 
+def strip_gnu_attributes(code: str) -> str:
+    """Remove balanced GNU ``__attribute__(...)`` annotations.
+
+    A regular expression is insufficient here because attributes normally
+    contain nested parentheses, for example ``__attribute__((used))``.
+    Preserve newlines so later diagnostics still refer to the right lines.
+    """
+    marker = re.compile(r"\b__attribute__\s*\(")
+    output = []
+    cursor = 0
+
+    while match := marker.search(code, cursor):
+        output.append(code[cursor:match.start()])
+        depth = 0
+        end = match.end() - 1
+        while end < len(code):
+            if code[end] == "(":
+                depth += 1
+            elif code[end] == ")":
+                depth -= 1
+                if depth == 0:
+                    end += 1
+                    break
+            end += 1
+
+        if depth != 0:
+            # Leave a malformed annotation untouched rather than deleting the
+            # remainder of the prediction.
+            output.append(code[match.start():])
+            cursor = len(code)
+            break
+
+        annotation = code[match.start():end]
+        output.append("".join("\n" if ch == "\n" else " " for ch in annotation))
+        cursor = end
+
+    output.append(code[cursor:])
+    return "".join(output)
+
+
 def has_func_def(code: str, name: str) -> bool:
     code = strip_preproc_lines(code)
     pat = re.compile(
@@ -22,6 +62,43 @@ def has_func_def(code: str, name: str) -> bool:
         flags=re.S,
     )
     return pat.search(code) is not None
+
+
+def collect_defined_func_names(code: str):
+    """Collect source-defined functions in source order.
+
+    This intentionally operates on the prediction rather than assuming its
+    entry function is named ``func0``.  Preprocessor lines, comments, and
+    string/character literals are removed before matching.
+    """
+    code = strip_preproc_lines(code)
+    code = re.sub(
+        r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
+        " ",
+        code,
+        flags=re.DOTALL,
+    )
+    code = strip_gnu_attributes(code)
+    keywords = {"if", "for", "while", "switch", "return", "sizeof"}
+    names = []
+    pattern = re.compile(
+        r"\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{",
+        flags=re.DOTALL,
+    )
+    for match in pattern.finditer(code):
+        name = match.group(1)
+        if name in keywords or name == "main" or name in names:
+            continue
+        names.append(name)
+    return names
+
+
+def infer_entry_func_name(code: str) -> str | None:
+    """Infer the prediction's entry function without requiring ``func0``."""
+    names = collect_defined_func_names(code)
+    if "func0" in names:
+        return "func0"
+    return names[0] if names else None
 
 
 def collect_all_func_names(code: str):
@@ -32,13 +109,13 @@ def collect_all_func_names(code: str):
     )
 
 
-def collect_missing_func_names(code: str):
+def collect_missing_func_names(code: str, entry_func: str = "func0"):
     code = strip_preproc_lines(code)
     names = collect_all_func_names(code)
     out = []
 
     for name in names:
-        if name == "func0":
+        if name == entry_func:
             continue
         if has_func_def(code, name):
             continue
@@ -351,6 +428,11 @@ class Compiler:
         data_info: bool = True,
         infer_bound: bool = False,
     ):
+        self.data_info = data_info
+        self.infer_bound = infer_bound
+        # Compatibility for callers that use Compiler as a holder for a
+        # general-purpose disassembler.  apply() creates a per-prediction
+        # disassembler with the inferred entry name instead.
         self.disassembler = DisAssembler(
             data_info=data_info,
             func_name="func0",
@@ -386,6 +468,13 @@ class Compiler:
             print("[Compiler] code is None")
             return fail("input", "code is None")
 
+        entry_func = infer_entry_func_name(code)
+        if entry_func is None:
+            return fail(
+                "input",
+                "cannot identify a source-defined entry function",
+            )
+
         compiler = config.get_compiler_bin()
         flags = (
             list(config.flags)
@@ -403,10 +492,11 @@ class Compiler:
             linked_code = build_main_code(code)
 
             all_funcs = collect_all_func_names(code)
+            all_funcs.append(entry_func)
             all_funcs.append("main")
             all_funcs = sorted(set(all_funcs))
 
-            missing_funcs = collect_missing_func_names(code)
+            missing_funcs = collect_missing_func_names(code, entry_func)
 
             with open(c_path, "w", encoding="utf-8") as f:
                 f.write(linked_code)
@@ -451,7 +541,7 @@ class Compiler:
                     name
                     for name in extra
                     if (
-                        name != "func0"
+                        name != entry_func
                         and name not in missing_funcs
                     )
                 ]
@@ -484,15 +574,15 @@ class Compiler:
             ]
 
             if strip_all:
-                # Keep func0's name and entry address so Ghidra
+                # Keep the inferred entry name and address so the disassembler
                 # can locate the target function. Its st_size is
                 # cleared immediately after stripping, so Ghidra
                 # must infer the end boundary.
                 strip_cmd += [
                     "-K",
-                    "func0",
+                    entry_func,
                 ]
-                all_funcs = ["func0"]
+                all_funcs = [entry_func]
             else:
                 # Preserve all generated function names and main.
                 for fn in all_funcs:
@@ -519,19 +609,16 @@ class Compiler:
 
             if strip_all:
                 try:
-                    zero_elf_symbol_size(
-                        bin_path,
-                        "func0",
-                    )
+                    zero_elf_symbol_size(bin_path, entry_func)
                 except Exception as ex:
                     print(
                         "[Compiler] failed to clear "
-                        "func0.st_size"
+                        f"{entry_func}.st_size"
                     )
                     print(ex)
                     return fail(
                         "elf",
-                        f"failed to clear func0.st_size: {ex}",
+                        f"failed to clear {entry_func}.st_size: {ex}",
                     )
 
             if out_path is not None:
@@ -550,9 +637,11 @@ class Compiler:
                 )
 
             try:
-                asm = self.disassembler.apply(
-                    bin_path
-                )
+                asm = DisAssembler(
+                    data_info=self.data_info,
+                    func_name=entry_func,
+                    infer_bound=self.infer_bound,
+                ).apply(bin_path)
             except Exception as exc:
                 print(str(exc))
                 return fail(

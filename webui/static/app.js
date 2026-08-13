@@ -340,6 +340,10 @@ function updateConfigurationControls() {
   $("compilerFlags").title = unknown ? "In Unknown configuration mode, the model infers this value automatically" : "";
 }
 
+function updatePhase3Controls() {
+  $("llmModel").disabled = Number($("phase3Rounds").value) <= 0;
+}
+
 async function runDecompile() {
   if (!state.activeBinary || !state.selected.size) return;
   $("runButton").disabled = true;
@@ -352,11 +356,13 @@ async function runDecompile() {
     compiler: $("compiler").value,
     compiler_flags: $("compilerFlags").value,
     n_gpus: Number($("nGpus").value),
-    init_repeat: Number($("initRepeat").value),
-    init_rounds: Number($("initRounds").value),
-    repair_repeat: 1,
-    repair_rounds: Number($("repairRounds").value),
-    topk: 5,
+    phase1_repeats: Number($("phase1Repeats").value),
+    phase1_rounds: Number($("phase1Rounds").value),
+    phase2_repeats: Number($("phase2Repeats").value),
+    phase2_rounds: Number($("phase2Rounds").value),
+    phase3_rounds: Number($("phase3Rounds").value),
+    llm_model: $("llmModel").value.trim(),
+    topk: Number($("topk").value),
     temperature: 0.8,
   };
   try {
@@ -635,6 +641,8 @@ $("runButton").addEventListener("click", runDecompile);
 $("cancelJob").addEventListener("click", cancelDecompile);
 $("settingsToggle").addEventListener("click", () => $("settingsPanel").classList.toggle("open"));
 $("configurationMode").addEventListener("change", updateConfigurationControls);
+$("phase3Rounds").addEventListener("input", updatePhase3Controls);
+updatePhase3Controls();
 $("compiler").addEventListener("input", saveCurrentConfigurationDraft);
 $("compilerFlags").addEventListener("input", saveCurrentConfigurationDraft);
 $("resultSelect").addEventListener("change", (event) => {

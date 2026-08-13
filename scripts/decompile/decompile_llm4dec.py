@@ -28,8 +28,8 @@ servers = {
 
 
 def get_default_config():
-    default_cc = os.environ.get("DEFAULT_CC", "gcc-12")
-    default_cc_flag = os.environ.get("DEFAULT_CC_FLAG", "-O3")
+    default_cc = os.environ["DEFAULT_CC"]
+    default_cc_flag = os.environ["DEFAULT_CC_FLAG"]
     default_cc_flags = shlex.split(default_cc_flag)
 
     config = Config(
@@ -58,16 +58,10 @@ def sanitize_flag_for_filename(flag_string: str) -> str:
 
 def llm4dec_disam(
     bin_path,
+    compiler,
+    compiler_flag,
     func_name="func0",
-    compiler="gcc-12",
-    compiler_flag="-O3",
 ):
-    """
-    Generate LLM4Decompile-style assembly input.
-
-    compiler is a PDec compiler name, e.g., "gcc-12".
-    The actual compiler executable/path is resolved by name2compiler[compiler].
-    """
     opt_state = sanitize_flag_for_filename(compiler_flag)
 
     file_name = bin_path.replace(".o", "").replace(".binary", ".c")

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <title>PDec Workbench</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20260802-5">
+    <link rel="stylesheet" href="/static/styles.css?v=20260812-1">
   </head>
   <body>
     <div class="app-shell">
@@ -204,19 +204,23 @@
                 <option value="known">Known (use specified configuration)</option>
               </select>
             </label>
-            <label>Model server<input id="server" value="http://localhost:8000"></label>
+            <label>Model server<input id="server" value="http://10.200.198.55:8000"></label>
             <label>Model<input id="modelName" value="pdec-1.3b"></label>
             <label>Compiler<input id="compiler" value="gcc-12"></label>
             <label>Flags<input id="compilerFlags" value="-O3"></label>
-            <label>Generations<input id="initRepeat" type="number" min="1" value="2"></label>
-            <label>Generation rounds<input id="initRounds" type="number" min="1" value="2"></label>
-            <label>Repair rounds<input id="repairRounds" type="number" min="0" value="1"></label>
+            <label>Phase 1 rounds<input id="phase1Rounds" type="number" min="1" value="2"></label>
+            <label>Phase 1 repeats<input id="phase1Repeats" type="number" min="1" value="2"></label>
+            <label>Phase 2 rounds<input id="phase2Rounds" type="number" min="0" value="1"></label>
+            <label>Phase 2 repeats<input id="phase2Repeats" type="number" min="1" value="1"></label>
+            <label>Phase 3 rounds<input id="phase3Rounds" type="number" min="0" value="0"></label>
+            <label>Overall top-k<input id="topk" type="number" min="1" value="5"></label>
+            <label>LLM model<input id="llmModel" value="gpt-5.6-luna"></label>
             <label>GPU count<input id="nGpus" type="number" min="1" value="1"></label>
           </aside>
         </section>
       </main>
       <div class="toast" id="toast"></div>
     </div>
-    <script src="/static/app.js?v=20260802-5"></script>
+    <script src="/static/app.js?v=20260812-2"></script>
   </body>
 </html>

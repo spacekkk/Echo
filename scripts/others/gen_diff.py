@@ -39,7 +39,7 @@ if __name__ == "__main__":
         pred_c = f.read()
 
     compiler = Compiler()
-    config = Config(compiler="gcc-12", flags=["-O3"])
+    config = Config(compiler="gcc-12.3.0", flags=["-O3"])
 
     pred_asm = compiler.apply(pred_c, config)
     gt_asm = compiler.apply(truth_c, config)

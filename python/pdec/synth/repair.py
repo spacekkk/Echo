@@ -1,5 +1,5 @@
 import time
-from collections import defaultdict, deque
+from collections import deque
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from tqdm import tqdm
@@ -44,18 +44,11 @@ def _search_one_seed(job):
         config,
     )
     steps_done = 0
-
     if best_asm is None:
-        return {
-            "name": job["name"],
-            "best_pred": seed_code,
-            "best_pred_asm": None,
-            "best_dist": float("inf"),
-            "time_spent": time.time() - started_at,
-            "timed_out": False,
-            "steps_done": 0,
-            "rules_applied": [],
-        }
+        # A compile-failing Stage-1 seed still has useful source structure.
+        # Let source-level rules attempt to make it compilable. Neural/LLM
+        # refinement can start after a rule produces an assembly diff.
+        best_dist = 1.0
 
     timed_out = False
     seen = {seed_code}
@@ -118,7 +111,7 @@ def _search_one_seed(job):
                 "rules": path,
             }
             frontier.append(next_state)
-            if distance < best_dist:
+            if distance < best_dist or best_asm is None:
                 best_code = mutated
                 best_asm = pred_asm
                 best_dist = distance
@@ -126,6 +119,7 @@ def _search_one_seed(job):
 
     return {
         "name": job["name"],
+        "seed_index": job.get("seed_index", 0),
         "best_pred": best_code,
         "best_pred_asm": best_asm,
         "best_dist": best_dist,
@@ -152,15 +146,20 @@ class SynthRepairer:
         max_steps,
         timeout_s,
         candidates_per_round,
+        seed_map=None,
     ):
         jobs = []
         original_dists = {}
 
         for name, instance in self.instances.items():
-            if instance.solved:
+            if instance.solved and seed_map is None:
                 continue
 
-            seed_codes = instance.get_topk_codes(topk)
+            seed_codes = (
+                [seed["code"] for seed in seed_map.get(name, [])]
+                if seed_map is not None
+                else instance.get_topk_codes(topk)
+            )
             if not seed_codes:
                 continue
 
@@ -176,6 +175,7 @@ class SynthRepairer:
                 jobs.append(
                     {
                         "name": name,
+                        "seed_index": index,
                         "target_asm": instance.asm,
                         "seed_code": seed_code,
                         "config": config.to_str(),
@@ -188,7 +188,7 @@ class SynthRepairer:
         return jobs, original_dists
 
     def _parallel_search(self, jobs, num_workers):
-        grouped = defaultdict(list)
+        results = []
         with ProcessPoolExecutor(
             max_workers=num_workers
         ) as executor:
@@ -202,12 +202,9 @@ class SynthRepairer:
                 desc="Synth repair",
             ):
                 result = future.result()
-                grouped[result["name"]].append(result)
+                results.append(result)
 
-        return {
-            name: min(results, key=lambda item: item["best_dist"])
-            for name, results in grouped.items()
-        }
+        return results
 
     def apply(
         self,
@@ -216,28 +213,39 @@ class SynthRepairer:
         max_steps=128,
         timeout_s=300,
         candidates_per_round=32,
+        seed_map=None,
     ):
         jobs, original_dists = self._build_jobs(
             topk=topk,
             max_steps=max_steps,
             timeout_s=timeout_s,
             candidates_per_round=candidates_per_round,
+            seed_map=seed_map,
         )
         if not jobs:
             print("[INFO] no unsolved candidates for synth repair.")
-            return {}
+            return 0
 
         results = self._parallel_search(jobs, num_workers)
         improved = 0
         solved = 0
 
-        for name, result in results.items():
+        for result in results:
+            name = result["name"]
             old_dist = original_dists[name]
+            if seed_map is not None:
+                old_dist = seed_map[name][result["seed_index"]]["dist"]
             new_dist = result["best_dist"]
             # A compiler re-run can differ minutely from the rounded distance
             # stored in old JSON files. Never accept an unchanged seed merely
             # because of that rounding; a real rewrite must have been selected.
-            accepted = bool(result["rules_applied"]) and new_dist < old_dist
+            old_asm = None
+            if seed_map is not None:
+                old_asm = seed_map[name][result["seed_index"]]["asm"]
+            accepted = bool(result["rules_applied"]) and (
+                new_dist < old_dist
+                or (old_asm is None and result["best_pred_asm"] is not None)
+            )
             if accepted:
                 self.instances[name].add_serialized_record(
                     pred=result["best_pred"],
@@ -245,20 +253,18 @@ class SynthRepairer:
                     dist=new_dist,
                 )
                 improved += 1
+                if seed_map is not None:
+                    seed_map[name][result["seed_index"]] = {
+                        "code": result["best_pred"],
+                        "asm": result["best_pred_asm"],
+                        "dist": new_dist,
+                    }
                 if new_dist == 0:
                     solved += 1
 
-            displayed_dist = new_dist if accepted else old_dist
-            print(
-                f"{name} | {old_dist} -> {displayed_dist} | "
-                f"time {result['time_spent']:.4f}s | "
-                f"steps {result['steps_done']} | "
-                f"rules {','.join(result['rules_applied']) or '-'} | "
-                f"timeout {result['timed_out']}"
-            )
-
+        unit = "seed trajectories" if seed_map is not None else "tasks"
         print(
-            f"[INFO] synth repair improved {improved} tasks "
-            f"and solved {solved} tasks."
+            f"[INFO] synth repair improved {improved} {unit} "
+            f"and solved {solved} {unit}."
         )
-        return results
+        return improved

@@ -2,6 +2,7 @@ import math
 import re
 import os
 import time
+import httpx
 from multiprocessing import Pool, cpu_count
 from typing import List, Optional, Tuple
 
@@ -180,6 +181,7 @@ class PDecModel:
             api_key="EMPTY",
             base_url=f"{self.server}/v1",
             timeout=None,
+            http_client=httpx.Client(trust_env=False),
         )
 
         print(
@@ -190,6 +192,7 @@ class PDecModel:
         self,
         inp: str,
         prev: Optional[str] = None,
+        config: Optional[str] = None,
     ) -> str:
         prefix = (
             "\n# What's the source code of the "

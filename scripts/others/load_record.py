@@ -24,8 +24,8 @@ NR_MODEL_NAME = "pdec-nr"
 
 
 def get_default_config():
-    default_cc = os.environ.get("DEFAULT_CC", "gcc-12")
-    default_cc_flag = os.environ.get("DEFAULT_CC_FLAG", "-O3")
+    default_cc = os.environ["DEFAULT_CC"]
+    default_cc_flag = os.environ["DEFAULT_CC_FLAG"]
     default_cc_flags = shlex.split(default_cc_flag)
 
     config = Config(

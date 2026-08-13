@@ -21,7 +21,8 @@ DEFAULT_RECORD = (
     SCRIPT_DIR
   # / "../../tests/main/records/coreutils_pdec-1.3b_10_1_nd.json"
   # / "../../tests/main/records/coreutils_pdec-1.3b_10_1_pdec-1.3b_2_3_repair.json"
-    / "/nfs_global/S/bijun/work/super/PDec/scripts/decompile/records/coreutils_pdec-1.3b_10_10_pdec-1.3b_2_10_repair.json"
+  # / "/nfs_global/S/bijun/work/super/PDec/scripts/decompile/records/coreutils_pdec-1.3b_10_10_pdec-1.3b_2_10_repair.json"
+    / "/nfs_global/S/bijun/work/super/PDec/scripts/decompile/records/coreutils_pdec-1.3b_pipeline_10_10_3.json"
 ).resolve()
 
 

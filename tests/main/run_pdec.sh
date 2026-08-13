@@ -12,5 +12,5 @@ python eval.py
 cd -
 
 
-#python3 decompile_pdec.py -b human_eval --init-rounds 100 --repair-rounds 0
-#python3 decompile_pdec.py -b human_eval --init-rounds 10 --repair-rounds 90
+#python3 decompile_pdec.py -b human_eval --phase-1-rounds 100 --phase-2-rounds 0
+#python3 decompile_pdec.py -b human_eval --phase-1-rounds 10 --phase-2-rounds 90

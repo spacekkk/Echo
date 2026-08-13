@@ -46,7 +46,7 @@ def _worker(args):
 
     compiler = Compiler()
     disasm = compiler.disassembler
-    config = Config(compiler="gcc-12", flags=["-O3"])
+    config = Config(compiler="gcc-12.3.0", flags=["-O3"])
 
     try:
         bin_path = f"../../benchmarks/{bench_name}/.binary/{name}.o"

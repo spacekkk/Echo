@@ -1,4 +1,6 @@
-model="DeepSeek-R1-0528"
+export NEED_HEADER=TRUE
+
+model="llm4dec-6.7b-v2"
 
 benchmarks=(
     human_eval
@@ -7,9 +9,11 @@ benchmarks=(
 )
 
 for benchmark in "${benchmarks[@]}"; do
-    python ../../scripts/decompile/decompile_llm.py -n "$model" -b "$benchmark"
+    python3 decompile_llm4dec.py -n "$model" -b "$benchmark"
     (
         cd "../../benchmarks/$benchmark" || exit 1
         python eval.py
     )
 done
+
+unset NEED_HEADER

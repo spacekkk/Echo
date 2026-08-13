@@ -14,21 +14,41 @@ warnings.simplefilter(action="ignore", category=FutureWarning)
 from pdec.disassembler import DisAssembler
 from pdec.decompiler import Decompiler
 from pdec.configs import Config
+from pdec.llm_query import OfficialLLMModel
 
 
 # Decompile
-ND_MODEL_NAME = "pdec-1.3b"
-NR_MODEL_NAME = ND_MODEL_NAME
-
-ND_SERVER = "http://10.200.80.12:8000"
-NR_SERVER = ND_SERVER
+ND_MODEL_NAME = "pdec-l"
+ND_SERVER = "http://10.200.80.29:8000"
 
 infer_bound = False
 
 
+def _is_binary_file(path):
+    """Return whether path has a supported executable/object file header."""
+    try:
+        with open(path, "rb") as stream:
+            magic = stream.read(4)
+    except OSError:
+        return False
+
+    return (
+        magic == b"\x7fELF"
+        or magic[:2] == b"MZ"
+        or magic in {
+            b"\xfe\xed\xfa\xce",  # Mach-O 32-bit
+            b"\xce\xfa\xed\xfe",
+            b"\xfe\xed\xfa\xcf",  # Mach-O 64-bit
+            b"\xcf\xfa\xed\xfe",
+            b"\xca\xfe\xba\xbe",  # Mach-O universal binary
+            b"\xbe\xba\xfe\xca",
+        }
+    )
+
+
 def get_default_config():
-    default_cc = os.environ.get("DEFAULT_CC", "gcc-12")
-    default_cc_flag = os.environ.get("DEFAULT_CC_FLAG", "-O3")
+    default_cc = os.environ["DEFAULT_CC"]
+    default_cc_flag = os.environ["DEFAULT_CC_FLAG"]
     default_cc_flags = shlex.split(default_cc_flag)
 
     config = Config(
@@ -309,7 +329,7 @@ def collect_tasks(
     bin_fnames = [
         filename
         for filename in os.listdir(bin_dir)
-        if filename.endswith(".o")
+        if _is_binary_file(os.path.join(bin_dir, filename))
     ]
     bin_fnames.sort()
     if limit:
@@ -317,11 +337,13 @@ def collect_tasks(
 
     if not bin_fnames:
         raise RuntimeError(
-            f"No .o files found under {bin_dir}"
+            f"No binary files found under {bin_dir}"
         )
 
     all_task_names = [
         filename.removesuffix(".o")
+        if filename.endswith(".o")
+        else filename
         for filename in bin_fnames
     ]
 
@@ -392,301 +414,112 @@ def collect_tasks(
     return bench_dir, task_names, asms
 
 
-def build_paths(
-    bench,
-    init_repeat,
-    init_rounds,
-    repair_repeat,
-    repair_rounds,
-):
-    os.makedirs("records", exist_ok=True)
-
-    nd_json = (
-        f"records/{bench}_{ND_MODEL_NAME}_"
-        f"{init_repeat}_{init_rounds}_nd.json"
-    )
-
-    repair_json = (
-        f"records/{bench}_{ND_MODEL_NAME}_"
-        f"{init_repeat}_{init_rounds}_"
-        f"{NR_MODEL_NAME}_{repair_repeat}_"
-        f"{repair_rounds}_repair.json"
-    )
-
-    synth_json = (
-        f"records/{bench}_{ND_MODEL_NAME}_"
-        f"{init_repeat}_{init_rounds}_"
-        f"{NR_MODEL_NAME}_{repair_repeat}_"
-        f"{repair_rounds}_repair_synth.json"
-    )
-
-    return nd_json, repair_json, synth_json
-
-
 def reset_directory(path: str):
     if os.path.exists(path):
         shutil.rmtree(path)
 
     os.makedirs(path, exist_ok=True)
 
-
 def main(argv=None):
-    parser = argparse.ArgumentParser()
-
-    parser.add_argument(
-        "-b",
-        "--bench",
-        type=str,
-        default="exebench",
+    parser = argparse.ArgumentParser(
+        description=(
+            "PDec pipeline: initial decompile, rule+neural rounds, then "
+            "rule+neural+LLM rounds."
+        )
     )
-
-    parser.add_argument(
-        "--init-repeat",
-        type=int,
-        default=10,
-    )
-
-    parser.add_argument(
-        "--init-rounds",
-        type=int,
-        default=2,
-    )
-
-    parser.add_argument(
-        "--repair-repeat",
-        type=int,
-        default=2,
-    )
-
-    parser.add_argument(
-        "--repair-rounds",
-        type=int,
-        default=2,
-    )
-
-    parser.add_argument(
-        "-k",
-        "--topk",
-        type=int,
-        default=5,
-    )
-
-    parser.add_argument(
-        "-j",
-        "--jobs",
-        type=int,
-        default=None,
-    )
-
-    parser.add_argument(
-        "--disasm-chunksize",
-        type=int,
-        default=1,
-    )
-
-    parser.add_argument(
-        "--n-gpus",
-        type=int,
-        default=8,
-    )
-
-    parser.add_argument(
-        "--server",
-        type=str,
-        default=ND_SERVER,
-        help=(
-            "Decompiler server used for both neural decompilation "
-            "and repair."
-        ),
-    )
-
-    parser.add_argument(
-        "--limit",
-        type=int,
-        default=0,
-        help="Only decompile the first K tasks (0 means all).",
-    )
+    parser.add_argument("-b", "--bench", default="exebench")
+    parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--phase-1-rounds", type=int, default=10)
+    parser.add_argument("--phase-2-rounds", type=int, default=10)
+    parser.add_argument("--phase-3-rounds", type=int, default=5)
+    parser.add_argument("-k", "--topk", type=int, default=5)
+    parser.add_argument("-j", "--jobs", type=int, default=None)
+    parser.add_argument("--server", default=ND_SERVER)
+    parser.add_argument("--llm-model", default="gpt-5.6-luna")
+    parser.add_argument("--llm-workers", type=int, default=30)
 
     config_group = parser.add_mutually_exclusive_group()
     config_group.add_argument(
         "--unknown-configs",
-        dest="unknown_configs",
-        action="store_true",
-        default=True,
-        help="Do not provide compiler configuration (default).",
+        dest="known_configs",
+        action="store_false",
+        help="Infer compiler configuration from Stage 1 predictions.",
     )
     config_group.add_argument(
         "--known-configs",
-        dest="unknown_configs",
-        action="store_false",
-        help="Provide the compiler configuration to the decompiler.",
+        dest="known_configs",
+        action="store_true",
+        default=True,
+        help="Use DEFAULT_CC/DEFAULT_CC_FLAG (default).",
     )
 
-    parser.add_argument(
-        "--synth-max-steps",
-        type=int,
-        default=800,
-        help="Maximum mutation attempts per Phase 3 seed.",
-    )
-
-    parser.add_argument(
-        "--synth-timeout",
-        type=int,
-        default=300,
-        help="Phase 3 timeout in seconds per seed.",
-    )
-
-    parser.add_argument(
-        "--synth-seed",
-        type=int,
-        default=1234,
-    )
+    parser.add_argument("--rule-steps", type=int, default=16)
+    parser.add_argument("--rule-timeout", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=1234)
 
     args = parser.parse_args(argv)
     if args.limit < 0:
         parser.error("--limit must be zero or greater")
+    if args.topk <= 0:
+        parser.error("--topk must be greater than zero")
+
+    repeat = 10
+    if repeat % args.topk:
+        parser.error(f"--topk must divide the default repeat ({repeat})")
+    neural_repeat = repeat // args.topk
     print(args)
 
     bench_dir, task_names, asms = collect_tasks(
         args.bench,
         num_workers=args.jobs,
-        disasm_chunksize=args.disasm_chunksize,
         limit=args.limit,
     )
+    config, cc, cc_flag, _ = get_default_config()
+    print(f"[config] {cc} {cc_flag}" if args.known_configs else "[config] unknown")
 
-    print(
-        f"[INFO] continuing with "
-        f"{len(task_names)} valid tasks."
+    llm = OfficialLLMModel(
+        model_name=args.llm_model,
+        max_workers=args.llm_workers,
     )
-
-    decompile_path = os.path.join(
-        bench_dir,
-        ".decompile",
-    )
-
-    nd_json, repair_json, synth_json = build_paths(
-        bench=args.bench,
-        init_repeat=args.init_repeat,
-        init_rounds=args.init_rounds,
-        repair_repeat=args.repair_repeat,
-        repair_rounds=args.repair_rounds,
-    )
-
-    (
-        config,
-        default_cc,
-        default_cc_flag,
-        default_cc_flags,
-    ) = get_default_config()
-
-    print(f"[config] DEFAULT_CC      = {default_cc}")
-    print(
-        f"[config] DEFAULT_CC_FLAG = "
-        f"{default_cc_flag}"
-    )
-    print(
-        f"[config] parsed flags    = "
-        f"{default_cc_flags}"
-    )
-
-    # ---------------------------------------------------------
-    # Phase 1: neural decompilation
-    # ---------------------------------------------------------
-    nd_decompiler = Decompiler(
+    decompiler = Decompiler(
         server=args.server,
         model_name=ND_MODEL_NAME,
-        n_gpus=args.n_gpus,
     )
-    if args.unknown_configs:
-        nd_decompiler.set_tasks(
-            task_names,
-            asms,
-        )
-    else:
-        nd_decompiler.set_tasks(
-            task_names,
-            asms,
-            config=config,
-        )
-
-    nd_decompiler.apply_neural_decompile(
-        n_repeats=args.init_repeat,
-        rounds=args.init_rounds,
+    decompiler.set_tasks(
+        task_names,
+        asms,
+        config=config if args.known_configs else None,
     )
-
-    nd_decompiler.export_records_json(
-        nd_json
-    )
-
-    reset_directory(decompile_path)
-
-    nd_decompiler.dump_best_to_decompile(
-        decompile_path
-    )
-
-    # ---------------------------------------------------------
-    # Phase 2: neural repair
-    # ---------------------------------------------------------
-    repair_decompiler = Decompiler(
-        server=args.server,
-        model_name=NR_MODEL_NAME,
-        n_gpus=args.n_gpus,
-    )
-    if args.unknown_configs:
-        repair_decompiler.set_tasks(
-            task_names,
-            asms,
-        )
-    else:
-        repair_decompiler.set_tasks(
-            task_names,
-            asms,
-            config=config,
-        )
-
-    repair_decompiler.load_records_json(
-        nd_json
-    )
-
-    repair_decompiler.apply_neural_repair(
+    decompiler.apply_refinement_pipeline(
+        initial_rounds=args.phase_1_rounds,
+        rule_neural_rounds=args.phase_2_rounds,
+        llm_rounds=args.phase_3_rounds,
+        initial_repeats=repeat,
+        neural_repair_repeats=neural_repeat,
+        llm_repair_repeats=1,
         topk=args.topk,
-        n_repeats=args.repair_repeat,
-        rounds=args.repair_rounds,
+        neural_model=decompiler.model,
+        llm_model=llm,
+        initial_model=decompiler.model,
+        num_workers=args.jobs,
+        rule_max_steps=args.rule_steps,
+        rule_timeout_s=args.rule_timeout,
+        seed=args.seed,
     )
 
-    repair_decompiler.export_records_json(
-        repair_json
+    os.makedirs("records", exist_ok=True)
+    output_json = (
+        f"records/{args.bench}_{ND_MODEL_NAME}_pipeline_"
+        f"{args.phase_1_rounds}_{args.phase_2_rounds}_"
+        f"{args.phase_3_rounds}.json"
     )
-
+    decompiler.export_records_json(output_json)
+    decompile_path = os.path.join(bench_dir, ".decompile")
     reset_directory(decompile_path)
-
-    repair_decompiler.dump_best_to_decompile(
-        decompile_path
-    )
-
-### # ---------------------------------------------------------
-### # Phase 3: synthesis repair
-### # ---------------------------------------------------------
-### repair_decompiler.apply_synth_repair(
-###     topk=args.topk,
-###     num_workers=args.jobs,
-###     max_steps=args.synth_max_steps,
-###     timeout_s=args.synth_timeout,
-###     seed=args.synth_seed,
-### )
-
-### repair_decompiler.export_records_json(
-###     synth_json
-### )
-
-### reset_directory(decompile_path)
-
-### repair_decompiler.dump_best_to_decompile(
-###     decompile_path
-### )
+    decompiler.dump_best_to_decompile(decompile_path)
 
     print(
-        f"Saved to {decompile_path}, "
+        f"Saved records to {output_json} and code to {decompile_path}; "
         f"run python eval.py under {bench_dir} "
         "for evaluation."
     )

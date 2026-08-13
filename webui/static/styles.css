@@ -532,7 +532,10 @@ body.resizing {
   border: 0;
   white-space: pre;
   overflow: auto;
-  font: 11px/1.65 var(--mono);
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 18px;
   tab-size: 4;
 }
 .code-highlight {
@@ -561,6 +564,8 @@ body.resizing {
   color: transparent;
   caret-color: #172033;
   -webkit-text-fill-color: transparent;
+  /* Native textarea caret metrics sit slightly above the mirrored pre. */
+  padding-top: 16px;
 }
 .editor textarea::selection {
   background: rgba(37, 99, 235, .22);
@@ -572,7 +577,22 @@ body.resizing {
 }
 .line-numbers {
   overflow: hidden;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 18px;
 }
+.phase-toggle span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-top: 5px;
+  color: #526174;
+  font: 9px var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.phase-toggle input { width: auto; margin: 0; padding: 0; }
 .compile-error {
   flex: 0 1 auto;
   max-height: 38%;

@@ -20,8 +20,8 @@ from deps import *
 # Environment-based compiler config
 # ---------------------------------------------------------------------------
 
-DEFAULT_CC = os.environ.get("DEFAULT_CC", "gcc-12")
-DEFAULT_CC_FLAG = os.environ.get("DEFAULT_CC_FLAG", "-O3")
+DEFAULT_CC = os.environ["DEFAULT_CC"]
+DEFAULT_CC_FLAG = os.environ["DEFAULT_CC_FLAG"]
 DEFAULT_CC_FLAGS = shlex.split(DEFAULT_CC_FLAG)
 
 config = Config(

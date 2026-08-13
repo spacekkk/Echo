@@ -8,25 +8,27 @@ set -o pipefail
 PREFIX="$PWD"
 SRC="$PREFIX/compiler_src"
 NPROC=32
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+COMPILER_CONFIG="$PROJECT_ROOT/compilers.py"
 
-GCC_VERSIONS=(
-  "7.5.0"
-  "9.5.0"
-  "10.5.0"
-  "11.2.0"
-  "12.3.0"
-  "13.2.0"
-)
+read_compiler_versions() {
+  python3 - "$COMPILER_CONFIG" "$1" <<'PY'
+import importlib.util
+import sys
 
-CLANG_VERSIONS=(
-  "10.0.1"
-  "11.1.0"
-  "12.0.1"
-  "13.0.1"
-  "14.0.6"
-  "15.0.6"
-  "16.0.0"
-)
+spec = importlib.util.spec_from_file_location("pdec_compiler_config", sys.argv[1])
+if spec is None or spec.loader is None:
+    raise ImportError(f"Cannot load compiler configuration: {sys.argv[1]}")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+config = module.compiler_config
+
+print("\n".join(config[sys.argv[2]]["compilers"].values()))
+PY
+}
+
+mapfile -t GCC_VERSIONS < <(read_compiler_versions gcc)
+mapfile -t CLANG_VERSIONS < <(read_compiler_versions clang)
 
 ############################################
 # Logging functions: output must go to stderr.
@@ -80,6 +82,7 @@ check_basic_deps() {
   need_cmd cmake
   need_cmd ninja
   need_cmd ldd
+  need_cmd patch
   need_cmd python3
 
   if command -v gcc >/dev/null 2>&1; then
@@ -95,6 +98,54 @@ check_basic_deps() {
   fi
 }
 
+apply_source_patch() {
+  local patch_file="$1"
+
+  if patch -p1 --forward --dry-run < "$patch_file" >/dev/null 2>&1; then
+    patch -p1 --forward < "$patch_file"
+  elif ! patch -p1 --reverse --dry-run < "$patch_file" >/dev/null 2>&1; then
+    err "Cannot apply compatibility patch: $patch_file"
+    exit 1
+  fi
+}
+
+verify_archive_integrity() {
+  local archive="$1"
+
+  log "Checking archive integrity: $archive"
+
+  if ! tar -tf "$archive" >/dev/null; then
+    err "Archive integrity check failed: $archive"
+    return 1
+  fi
+
+  log "Archive integrity check passed: $archive"
+}
+
+ensure_archive_integrity() {
+  local archive="$1"
+  local url="$2"
+
+  if verify_archive_integrity "$archive"; then
+    return 0
+  fi
+
+  warn "Deleting incomplete archive and downloading it again: $archive"
+  rm -f "$archive"
+
+  if ! wget -O "$archive" "$url"; then
+    rm -f "$archive"
+    err "Failed to download archive: $url"
+    return 1
+  fi
+
+  if ! verify_archive_integrity "$archive"; then
+    rm -f "$archive"
+    err "Redownloaded archive is still incomplete: $archive"
+    return 1
+  fi
+}
+
 ############################################
 # GCC: build from source, install, and clean up sources.
 ############################################
@@ -102,6 +153,7 @@ install_gcc() {
   local ver="$1"
   local major="${ver%%.*}"
   local install_dir="$PREFIX/gcc/$major"
+  local archive=""
 
   if [ -x "$install_dir/bin/gcc" ]; then
     log "gcc-$ver already installed, skip"
@@ -112,15 +164,51 @@ install_gcc() {
 
   cd "$SRC"
 
-  if [ ! -f "gcc-$ver.tar.xz" ]; then
-    wget "https://ftp.gnu.org/gnu/gcc/gcc-$ver/gcc-$ver.tar.xz"
+  for extension in tar.xz tar.bz2 tar.gz; do
+    if [ -f "gcc-$ver.$extension" ]; then
+      archive="gcc-$ver.$extension"
+      break
+    fi
+  done
+
+  if [ -z "$archive" ]; then
+    for extension in tar.xz tar.bz2 tar.gz; do
+      archive="gcc-$ver.$extension"
+      if wget "https://ftp.gnu.org/gnu/gcc/gcc-$ver/$archive"; then
+        break
+      fi
+      rm -f "$archive"
+      archive=""
+    done
+  fi
+
+  if [ -z "$archive" ]; then
+    err "No source archive found for gcc-$ver"
+    exit 1
+  fi
+
+  ensure_archive_integrity \
+    "$archive" \
+    "https://ftp.gnu.org/gnu/gcc/gcc-$ver/$archive" || exit 1
+
+  # A previous interrupted extraction can leave the source directory present
+  # but incomplete.  Reusing it would fail later with a misleading
+  # "../configure: No such file or directory" error.
+  if [ -d "gcc-$ver" ] && [ ! -x "gcc-$ver/configure" ]; then
+    warn "gcc-$ver source directory is incomplete; extracting it again"
+    rm -rf "gcc-$ver"
   fi
 
   if [ ! -d "gcc-$ver" ]; then
-    tar xf "gcc-$ver.tar.xz"
+    tar xf "$archive"
   fi
 
   cd "gcc-$ver"
+
+  case "$ver" in
+    3.4.6) apply_source_patch "$PROJECT_ROOT/scripts/cc/gcc-3.4.6-modern-glibc.patch" ;;
+    4.8.5) apply_source_patch "$PROJECT_ROOT/scripts/cc/gcc-4.8.5-modern-glibc.patch" ;;
+  esac
 
   # Keep this commented out if gmp/mpfr/mpc/isl were resolved manually.
   # Otherwise, uncomment the next line.
@@ -130,10 +218,21 @@ install_gcc() {
   mkdir -p build
   cd build
 
-  ../configure \
-    --prefix="$install_dir" \
-    --disable-multilib \
+  configure_args=(
+    "--prefix=$install_dir"
+    --disable-multilib
     --enable-languages=c
+  )
+
+  if [ "$major" -ge 4 ]; then
+    configure_args+=(--disable-bootstrap)
+  fi
+
+  if [ "$major" -eq 4 ]; then
+    CXX="g++ -std=gnu++98" ../configure "${configure_args[@]}"
+  else
+    ../configure "${configure_args[@]}"
+  fi
 
   make -j"$NPROC"
   make install
@@ -160,10 +259,11 @@ find_clang_prebuilt_asset() {
   # Always refresh to avoid reusing an incorrect or incomplete cached JSON file.
   rm -f "$json_file"
 
-  wget -q -O "$json_file" "$api_url" || {
-    err "Failed to fetch GitHub release metadata: $api_url"
+  if ! wget -q -O "$json_file" "$api_url"; then
+    rm -f "$json_file"
+    warn "Failed to fetch GitHub release metadata; using source build"
     return 1
-  }
+  fi
 
   python3 - "$json_file" "$ver" <<'PY'
 import json
@@ -188,7 +288,9 @@ for a in assets:
     if name and url:
         names.append((name, url))
 
-# Select the clang+llvm Linux x86_64 tarball.
+# Select a legacy clang+llvm Linux x86_64 tarball.  Do not select the large
+# LLVM-<version>-Linux-X64 package; versions that only provide that package
+# should fall back to a source build.
 # Exclude sources, macOS, Windows, ARM, and signature files.
 candidates = []
 
@@ -359,8 +461,7 @@ EOF
 }
 
 ############################################
-# Clang: download prebuilt archive, extract temporarily, detect its directory,
-# install, and verify.
+# Clang: prefer an official prebuilt archive and verify it.
 ############################################
 install_clang_prebuilt() {
   local ver="$1"
@@ -396,9 +497,8 @@ install_clang_prebuilt() {
   cd "$SRC"
 
   if ! asset_info="$(find_clang_prebuilt_asset "$ver")"; then
-    err "No official Linux x86_64 prebuilt asset found for clang-$ver"
-    err "You may need to build this version from source."
-    exit 1
+    warn "No official Linux x86_64 prebuilt asset found for clang-$ver"
+    return 1
   fi
 
   asset="$(printf '%s\n' "$asset_info" | sed -n '1p')"
@@ -408,7 +508,7 @@ install_clang_prebuilt() {
     err "Failed to parse asset/url for clang-$ver"
     err "asset_info was:"
     printf '%s\n' "$asset_info" >&2
-    exit 1
+    return 1
   fi
 
   log "Selected asset for clang-$ver: $asset"
@@ -416,10 +516,15 @@ install_clang_prebuilt() {
 
   if [ ! -f "$asset" ]; then
     log "Downloading $asset"
-    wget -O "$asset" "$url"
+    wget -O "$asset" "$url" || {
+      rm -f "$asset"
+      return 1
+    }
   else
     log "$asset already exists, skip download"
   fi
+
+  ensure_archive_integrity "$asset" "$url" || return 1
 
   mkdir -p "$clang_root"
 
@@ -430,7 +535,10 @@ install_clang_prebuilt() {
   mkdir -p "$extract_tmp"
 
   log "Extracting $asset into temporary directory: $extract_tmp"
-  tar xf "$asset" -C "$extract_tmp"
+  tar xf "$asset" -C "$extract_tmp" || {
+    rm -rf "$extract_tmp"
+    return 1
+  }
 
   extracted_count="$(find "$extract_tmp" -mindepth 1 -maxdepth 1 -type d | wc -l)"
 
@@ -439,7 +547,7 @@ install_clang_prebuilt() {
     err "Actual extracted content:"
     ls -la "$extract_tmp" >&2 || true
     rm -rf "$extract_tmp"
-    exit 1
+    return 1
   fi
 
   extracted_path="$(find "$extract_tmp" -mindepth 1 -maxdepth 1 -type d | sed -n '1p')"
@@ -448,7 +556,7 @@ install_clang_prebuilt() {
     err "Failed to detect extracted directory for $asset"
     ls -la "$extract_tmp" >&2 || true
     rm -rf "$extract_tmp"
-    exit 1
+    return 1
   fi
 
   log "Detected extracted directory: $extracted_path"
@@ -461,10 +569,74 @@ install_clang_prebuilt() {
     err "clang-$ver prebuilt is not compatible with current platform"
     err "Removing invalid installation: $install_dir"
     rm -rf "$install_dir"
-    exit 1
+    return 1
   fi
 
   log "clang-$ver installed to $install_dir"
+}
+
+############################################
+# Clang source fallback: used when no matching prebuilt package exists or the
+# package cannot run on this host.
+############################################
+install_clang_source() {
+  local ver="$1"
+  local major="${ver%%.*}"
+  local clang_root
+  clang_root="$(resolve_dir "$PREFIX/clang")"
+  local install_dir="$clang_root/$major"
+  local archive="llvm-project-$ver.src.tar.xz"
+  local source_dir="$SRC/llvm-project-$ver.src"
+  local url="https://github.com/llvm/llvm-project/releases/download/llvmorg-$ver/$archive"
+
+  log "Building clang-$ver from source"
+  cd "$SRC"
+
+  if [ ! -f "$archive" ]; then
+    wget -O "$archive" "$url"
+  fi
+  ensure_archive_integrity "$archive" "$url" || return 1
+
+  if [ ! -d "$source_dir" ]; then
+    tar xf "$archive"
+  fi
+
+  rm -rf "$source_dir/build" "$install_dir"
+  cmake -S "$source_dir/llvm" -B "$source_dir/build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$install_dir" \
+    -DLLVM_ENABLE_PROJECTS=clang \
+    -DLLVM_TARGETS_TO_BUILD=X86 \
+    -DLLVM_INCLUDE_TESTS=OFF \
+    -DLLVM_INCLUDE_EXAMPLES=OFF \
+    -DLLVM_INCLUDE_BENCHMARKS=OFF
+  cmake --build "$source_dir/build" --parallel "$NPROC"
+  cmake --install "$source_dir/build"
+
+  "$install_dir/bin/clang" --version
+  log "clang-$ver installed from source to $install_dir"
+  rm -rf "$source_dir"
+}
+
+install_clang() {
+  local ver="$1"
+  local major="${ver%%.*}"
+  local clang_root
+  clang_root="$(resolve_dir "$PREFIX/clang")"
+  local install_dir="$clang_root/$major"
+
+  if [ -x "$install_dir/bin/clang" ] && check_clang_prebuilt "$ver" "$install_dir"; then
+    log "clang-$ver already installed, skip"
+    return
+  fi
+
+  if install_clang_prebuilt "$ver"; then
+    return
+  fi
+
+  warn "clang-$ver prebuilt is unavailable or incompatible; falling back to source"
+  rm -rf "$install_dir"
+  install_clang_source "$ver"
 }
 
 ############################################
@@ -506,9 +678,9 @@ for ver in "${GCC_VERSIONS[@]}"; do
   install_gcc "$ver"
 done
 
-log "Installing Clang toolchains from prebuilt binaries"
+log "Installing Clang toolchains (source fallback when needed)"
 for ver in "${CLANG_VERSIONS[@]}"; do
-  install_clang_prebuilt "$ver"
+  install_clang "$ver"
 done
 
 log "All toolchains installed successfully"

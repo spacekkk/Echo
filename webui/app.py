@@ -31,6 +31,7 @@ from pdec.configs import Config  # noqa: E402
 from pdec.compiler import CompilationError, Compiler  # noqa: E402
 from pdec.decompiler import Decompiler  # noqa: E402
 from pdec.disassembler import DisAssembler  # noqa: E402
+from pdec.llm_query import OfficialLLMModel  # noqa: E402
 from pdec.utils import edit_dist, gen_diff  # noqa: E402
 
 
@@ -346,26 +347,27 @@ def _run_decompile_job(job_id: str, payload: dict):
             JOB_DECOMPILERS[job_id] = decompiler
         _check_job_cancelled(job_id)
         decompiler.set_tasks(task_names, target_asms, config=config)
-        decompiler.apply_neural_decompile(
-            n_repeats=payload["init_repeat"],
-            rounds=payload["init_rounds"],
-            temperature=payload["temperature"],
+        llm = None
+        if payload["phase3_rounds"] > 0:
+            llm = OfficialLLMModel(
+                model_name=payload["llm_model"],
+                max_workers=payload["llm_workers"],
+            )
+        decompiler.apply_refinement_pipeline(
+            initial_rounds=payload["phase1_rounds"],
+            rule_neural_rounds=payload["phase2_rounds"],
+            llm_rounds=payload["phase3_rounds"],
+            initial_repeats=payload["phase1_repeats"],
+            neural_repair_repeats=payload["phase2_repeats"],
+            llm_repair_repeats=1,
+            topk=payload["topk"],
+            neural_model=decompiler.model,
+            llm_model=llm,
+            initial_model=decompiler.model,
+            rule_max_steps=16,
+            rule_timeout_s=10,
         )
         _check_job_cancelled(job_id)
-
-        if payload["repair_rounds"] > 0:
-            _set_job(
-                job_id,
-                stage="neural_repair",
-                message="Repairing candidates from the assembly difference…",
-                progress=70,
-            )
-            decompiler.apply_neural_repair(
-                topk=payload["topk"],
-                n_repeats=payload["repair_repeat"],
-                rounds=payload["repair_rounds"],
-            )
-            _check_job_cancelled(job_id)
 
         _set_job(
             job_id,
@@ -469,14 +471,14 @@ def health():
             "data_root": str(DATA_ROOT),
             "default_server": os.environ.get(
                 "PDEC_MODEL_SERVER",
-                "http://localhost:8000",
+                "http://10.200.198.55:8000",
             ),
             "default_model": os.environ.get(
                 "PDEC_MODEL_NAME",
                 "pdec-1.3b",
             ),
-            "default_compiler": os.environ.get("DEFAULT_CC", "gcc-12"),
-            "default_flags": os.environ.get("DEFAULT_CC_FLAG", "-O3"),
+            "default_compiler": os.environ["DEFAULT_CC"],
+            "default_flags": os.environ["DEFAULT_CC_FLAG"],
             "default_configuration_mode": os.environ.get(
                 "PDEC_CONFIGURATION_MODE",
                 "unknown",
@@ -590,15 +592,20 @@ def create_job():
             == "known"
             else "unknown"
         ),
-        "server": str(payload.get("server", "http://localhost:8000")).rstrip("/"),
+        "server": str(
+            payload.get("server", "http://10.200.198.55:8000")
+        ).rstrip("/"),
         "model_name": str(payload.get("model_name", "pdec-1.3b")),
         "compiler": str(payload.get("compiler", "gcc-12")),
         "compiler_flags": str(payload.get("compiler_flags", "-O3")),
         "n_gpus": max(1, int(payload.get("n_gpus", 1))),
-        "init_repeat": max(1, int(payload.get("init_repeat", 2))),
-        "init_rounds": max(1, int(payload.get("init_rounds", 2))),
-        "repair_repeat": max(1, int(payload.get("repair_repeat", 1))),
-        "repair_rounds": max(0, int(payload.get("repair_rounds", 1))),
+        "phase1_repeats": max(1, int(payload.get("phase1_repeats", 2))),
+        "phase1_rounds": max(1, int(payload.get("phase1_rounds", 2))),
+        "phase2_repeats": max(1, int(payload.get("phase2_repeats", 1))),
+        "phase2_rounds": max(0, int(payload.get("phase2_rounds", 1))),
+        "phase3_rounds": max(0, int(payload.get("phase3_rounds", 0))),
+        "llm_model": str(payload.get("llm_model", "gpt-5.6-luna")),
+        "llm_workers": max(1, int(payload.get("llm_workers", 30))),
         "topk": max(1, int(payload.get("topk", 5))),
         "temperature": float(payload.get("temperature", 0.8)),
     }

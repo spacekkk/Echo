@@ -51,7 +51,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "-n",
         "--model",
-        default="gpt-5.4",
+        default="gpt-5.6-luna",
     )
     parser.add_argument(
         "--provider",
@@ -66,15 +66,29 @@ def parse_args(argv=None):
     parser.add_argument("--init-repeat", type=int, default=2)
     parser.add_argument("--init-rounds", type=int, default=1)
     parser.add_argument("--repair-repeat", type=int, default=1)
-    parser.add_argument("--repair-rounds", type=int, default=2)
+    parser.add_argument("--repair-rounds", type=int, default=10)
     parser.add_argument("-k", "--topk", type=int, default=2)
     parser.add_argument("-j", "--jobs", type=int, default=None)
-    parser.add_argument("--api-workers", type=int, default=8)
+    parser.add_argument("--api-workers", type=int, default=32)
     parser.add_argument("--disasm-chunksize", type=int, default=1)
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--synth-max-steps", type=int, default=200)
     parser.add_argument("--synth-timeout", type=int, default=60)
     parser.add_argument("--synth-seed", type=int, default=1234)
+    config_group = parser.add_mutually_exclusive_group()
+    config_group.add_argument(
+        "--known-configs",
+        dest="known_configs",
+        action="store_true",
+        default=True,
+        help="Use DEFAULT_CC/DEFAULT_CC_FLAG (default).",
+    )
+    config_group.add_argument(
+        "--unknown-configs",
+        dest="known_configs",
+        action="store_false",
+        help="Ask the LLM to infer and emit a compiler config.",
+    )
     return parser.parse_args(argv)
 
 
@@ -92,7 +106,7 @@ def main(argv=None):
     )
     decompile_path = os.path.join(bench_dir, ".decompile")
 
-    nd_json, repair_json, synth_json = build_paths(
+    _, repair_json, _ = build_paths(
         bench=args.bench,
         provider=args.provider,
         model=args.model,
@@ -101,13 +115,16 @@ def main(argv=None):
         repair_repeat=args.repair_repeat,
         repair_rounds=args.repair_rounds,
     )
-    config, default_cc, default_cc_flag, default_cc_flags = (
-        get_default_config()
-    )
-    print(f"[config] DEFAULT_CC      = {default_cc}")
-    print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")
-    print(f"[config] parsed flags    = {default_cc_flags}")
-
+    config = None
+    if args.known_configs:
+        config, default_cc, default_cc_flag, default_cc_flags = (
+            get_default_config()
+        )
+        print(f"[config] DEFAULT_CC      = {default_cc}")
+        print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")
+        print(f"[config] parsed flags    = {default_cc_flags}")
+    else:
+        print("[config] unknown; inferred per prediction")
     llm = OfficialLLMModel(
         model_name=args.model,
         provider=args.provider,
@@ -121,36 +138,23 @@ def main(argv=None):
     )
     decompiler.set_tasks(task_names, asms, config=config)
 
-    # Phase 1: LLM decompilation
-    decompiler.apply_neural_decompile(
-        n_repeats=args.init_repeat,
-        rounds=args.init_rounds,
-    )
-    decompiler.export_records_json(nd_json)
-
-    reset_directory(decompile_path)
-    decompiler.dump_best_to_decompile(decompile_path)
-
-    # Phase 2: LLM repair
-    decompiler.apply_neural_repair(
+    decompiler.apply_refinement_pipeline(
+        initial_rounds=args.init_rounds,
+        rule_neural_rounds=0,
+        llm_rounds=args.repair_rounds,
+        initial_repeats=args.init_repeat,
+        neural_repair_repeats=0,
+        llm_repair_repeats=args.repair_repeat,
         topk=args.topk,
-        n_repeats=args.repair_repeat,
-        rounds=args.repair_rounds,
-    )
-    decompiler.export_records_json(repair_json)
-
-    reset_directory(decompile_path)
-    decompiler.dump_best_to_decompile(decompile_path)
-
-    # Phase 3: synthesis repair
-    decompiler.apply_synth_repair(
-        topk=args.topk,
+        initial_model=llm,
+        llm_model=llm,
+        initial_is_llm=True,
         num_workers=args.jobs,
-        max_steps=args.synth_max_steps,
-        timeout_s=args.synth_timeout,
+        rule_max_steps=args.synth_max_steps,
+        rule_timeout_s=args.synth_timeout,
         seed=args.synth_seed,
     )
-    decompiler.export_records_json(synth_json)
+    decompiler.export_records_json(repair_json)
 
     reset_directory(decompile_path)
     decompiler.dump_best_to_decompile(decompile_path)

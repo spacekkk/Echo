@@ -1,5 +1,8 @@
+import importlib.util
 import os
 import random
+import difflib
+import re
 
 
 config_end_token = "\n// <|end_of_config|>\n"
@@ -9,10 +12,37 @@ config_end_token = "\n// <|end_of_config|>\n"
 # Configuration
 # ------------------------------------------------------------
 
-cc_path = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "../../scripts/cc",
+project_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+cc_path = os.path.join(project_path, "scripts/cc")
+compiler_config_path = os.path.join(project_path, "compilers.py")
+compiler_config_spec = importlib.util.spec_from_file_location(
+    "pdec_compiler_config", compiler_config_path
 )
+if compiler_config_spec is None or compiler_config_spec.loader is None:
+    raise ImportError(f"Cannot load compiler configuration: {compiler_config_path}")
+compiler_config_module = importlib.util.module_from_spec(compiler_config_spec)
+compiler_config_spec.loader.exec_module(compiler_config_module)
+compiler_config = compiler_config_module.compiler_config
+
+
+def validate_compiler_config() -> None:
+    for cc_type, info in compiler_config.items():
+        required = {"compilers", "executable", "basic_flags", "common_flags"}
+        missing = required - info.keys()
+        if missing:
+            raise ValueError(
+                f"Missing {cc_type} compiler configuration keys: {sorted(missing)}"
+            )
+
+        for name, version in info["compilers"].items():
+            expected_name = f"{cc_type}-{version.split('.', maxsplit=1)[0]}"
+            if name != expected_name:
+                raise ValueError(
+                    f"Compiler {name!r} must be named {expected_name!r} for version {version}"
+                )
+
+
+validate_compiler_config()
 
 # Probability of sampling a basic optimization configuration.
 # Common configurations are sampled with probability:
@@ -24,129 +54,53 @@ BASIC_FLAGS_PROBABILITY = 0.5
 # Compilers
 # ------------------------------------------------------------
 
-gcc_compilers = {
-    "gcc-9": os.path.join(cc_path, "gcc/9/bin/gcc"),
-    "gcc-10": os.path.join(cc_path, "gcc/10/bin/gcc"),
-    "gcc-11": os.path.join(cc_path, "gcc/11/bin/gcc"),
-    "gcc-12": os.path.join(cc_path, "gcc/12/bin/gcc"),
-    "gcc-13": os.path.join(cc_path, "gcc/13/bin/gcc"),
-}
+def make_compilers(cc_type: str) -> dict[str, str]:
+    info = compiler_config[cc_type]
+    executable = info["executable"]
+    return {
+        name: os.path.join(
+            cc_path,
+            executable.format(
+                version=version,
+                major=version.split('.', maxsplit=1)[0],
+            ),
+        )
+        for name, version in info["compilers"].items()
+    }
 
-clang_compilers = {
-    "clang-10": os.path.join(cc_path, "clang/10/bin/clang"),
-    "clang-11": os.path.join(cc_path, "clang/11/bin/clang"),
-    "clang-12": os.path.join(cc_path, "clang/12/bin/clang"),
-    "clang-13": os.path.join(cc_path, "clang/13/bin/clang"),
-    "clang-14": os.path.join(cc_path, "clang/14/bin/clang"),
-    "clang-15": os.path.join(cc_path, "clang/15/bin/clang"),
-    "clang-16": os.path.join(cc_path, "clang/16/bin/clang"),
-}
+
+gcc_compilers = make_compilers("gcc")
+clang_compilers = make_compilers("clang")
 
 name2compiler = gcc_compilers | clang_compilers
+
+
+def canonical_compiler_name(name: str) -> str:
+    """Resolve an exact-release spelling to the configured major-only name."""
+    if name in name2compiler:
+        return name
+    match = re.fullmatch(r"(gcc|clang)-(\d+)(?:\.\d+){1,2}", name)
+    if match:
+        candidate = f"{match.group(1)}-{match.group(2)}"
+        if candidate in name2compiler:
+            return candidate
+    return name
 
 
 # ------------------------------------------------------------
 # Basic optimization configurations
 # ------------------------------------------------------------
 
-gcc_basic_flags = [
-    ["-O0"],
-    ["-O1"],
-    ["-O2"],
-    ["-O3"],
-    ["-Os"],
-]
-
-clang_basic_flags = [
-    ["-O0"],
-    ["-O1"],
-    ["-O2"],
-    ["-O3"],
-    ["-Os"],
-    ["-Oz"],
-]
+gcc_basic_flags = compiler_config["gcc"]["basic_flags"]
+clang_basic_flags = compiler_config["clang"]["basic_flags"]
 
 
 # ------------------------------------------------------------
 # Representative real-world configurations
 # ------------------------------------------------------------
 
-gcc_common_flags = [
-    ["-O2", "-fPIC"],
-    ["-O3", "-fPIC"],
-
-    ["-O2", "-fPIE"],
-    ["-O3", "-fPIE"],
-
-    ["-O2", "-fno-omit-frame-pointer"],
-    ["-O3", "-fno-omit-frame-pointer"],
-    ["-O2", "-fPIC", "-fno-omit-frame-pointer"],
-    ["-O3", "-fPIC", "-fno-omit-frame-pointer"],
-
-    ["-O2", "-fno-strict-aliasing"],
-    ["-O3", "-fno-strict-aliasing"],
-
-    ["-O2", "-fwrapv"],
-    ["-O3", "-fwrapv"],
-    ["-O3", "-fwrapv", "-fPIC"],
-
-    ["-O2", "-fPIC", "-fvisibility=hidden"],
-    ["-O3", "-fPIC", "-fvisibility=hidden"],
-
-    ["-O2", "-fstack-protector-strong"],
-    ["-O2", "-fPIC", "-fstack-protector-strong"],
-    ["-O2", "-fstack-protector-all"],
-
-    ["-O2", "-fcf-protection=branch"],
-    ["-O2", "-fcf-protection=full"],
-    [
-        "-O2",
-        "-fPIC",
-        "-fstack-protector-strong",
-        "-fcf-protection=branch",
-    ],
-
-    ["-Os", "-fno-stack-protector", "-fomit-frame-pointer"],
-]
-
-clang_common_flags = [
-    ["-O2", "-fPIC"],
-    ["-O3", "-fPIC"],
-
-    ["-O2", "-fPIE"],
-    ["-O3", "-fPIE"],
-
-    ["-O2", "-fno-omit-frame-pointer"],
-    ["-O3", "-fno-omit-frame-pointer"],
-    ["-O2", "-fPIC", "-fno-omit-frame-pointer"],
-    ["-O3", "-fPIC", "-fno-omit-frame-pointer"],
-
-    ["-O2", "-fno-strict-aliasing"],
-    ["-O3", "-fno-strict-aliasing"],
-
-    ["-O2", "-fwrapv"],
-    ["-O3", "-fwrapv"],
-    ["-O3", "-fwrapv", "-fPIC"],
-
-    ["-O2", "-fPIC", "-fvisibility=hidden"],
-    ["-O3", "-fPIC", "-fvisibility=hidden"],
-
-    ["-O2", "-fstack-protector-strong"],
-    ["-O2", "-fPIC", "-fstack-protector-strong"],
-    ["-O2", "-fstack-protector-all"],
-
-    ["-O2", "-fcf-protection=branch"],
-    ["-O2", "-fcf-protection=full"],
-    [
-        "-O2",
-        "-fPIC",
-        "-fstack-protector-strong",
-        "-fcf-protection=branch",
-    ],
-
-    ["-Os", "-fno-stack-protector", "-fomit-frame-pointer"],
-    ["-Oz", "-fno-stack-protector", "-fomit-frame-pointer"],
-]
+gcc_common_flags = compiler_config["gcc"]["common_flags"]
+clang_common_flags = compiler_config["clang"]["common_flags"]
 
 
 cc_info = {
@@ -173,6 +127,50 @@ def rm_config(code: str) -> str:
     lines = code.split("\n")
     lines = [line for line in lines if not line.startswith("//")]
     return "\n".join(lines)
+
+
+def infer_or_sample_config(code: str) -> "Config":
+    """Parse a config, recover its closest supported form, or sample one."""
+    try:
+        config = Config()
+        config.from_code(code)
+        return config
+    except Exception:
+        pass
+
+    config_text = None
+    for line in (code or "").splitlines():
+        if "Config" in line or re.search(r"\b(?:gcc|clang)[-_]?\d+(?:\.\d+){0,2}\b", line):
+            config_text = line
+            break
+
+    if config_text is None:
+        config = Config()
+        config.sample()
+        return config
+
+    compiler_match = re.search(
+        r"\b(?:gcc|clang)[-_]?\d+(?:\.\d+){0,2}\b", config_text
+    )
+    compiler_hint = compiler_match.group(0).replace("_", "-") if compiler_match else ""
+    compiler_hint = canonical_compiler_name(compiler_hint)
+    closest = difflib.get_close_matches(
+        compiler_hint,
+        list(name2compiler),
+        n=1,
+        cutoff=0.0,
+    )
+    if not closest:
+        config = Config()
+        config.sample()
+        return config
+
+    compiler = closest[0]
+    flag_matches = re.findall(r"(?<!\w)-[A-Za-z0-9][A-Za-z0-9=+_.-]*", config_text)
+    if not flag_matches:
+        cc_type = get_cc_type(compiler)
+        flag_matches = list(random.choice(cc_info[cc_type]["basic_flags"]))
+    return Config(compiler=compiler, flags=flag_matches)
 
 
 class Config:
@@ -214,7 +212,7 @@ class Config:
                 f"Invalid configuration string: {ss!r}"
             ) from exc
 
-        compiler = compiler.strip()
+        compiler = canonical_compiler_name(compiler.strip())
 
         if compiler not in name2compiler:
             raise ValueError(f"Unknown compiler: {compiler}")
