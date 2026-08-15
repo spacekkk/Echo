@@ -3,7 +3,6 @@ import time
 import json
 import math
 import re
-import shutil
 import warnings
 
 warnings.simplefilter(action="ignore", category=FutureWarning)
@@ -65,7 +64,6 @@ class Decompiler:
         server: str = "http://localhost:8000",
         model_name: str = "pdec-1.3b-sft",
         n_gpus: int = 1,
-        save_dir: str = ".tmp",
         model=None,
     ):
         self.server = server
@@ -79,11 +77,6 @@ class Decompiler:
         else:
             self.model = None
 
-
-        self.save_dir = save_dir
-        if os.path.exists(save_dir):
-            shutil.rmtree(save_dir)
-        os.makedirs(save_dir, exist_ok=True)
 
         self.topk = 5
         self.known_config = None
@@ -103,7 +96,6 @@ class Decompiler:
                 instance.best_config = self.known_config
 
         print("Num instances            :", len(self.instances))
-        print("Save dir                 :", self.save_dir)
         print("Config                   :", self.known_config)
 
     def calc_metrics(self, k: int = None):
@@ -129,14 +121,6 @@ class Decompiler:
             f"[SUMMARY] {label}: match_rate={match_rate:.2%}, "
             f"avg_edit_dist={avg_dist:.4f}, improved={improved}"
         )
-
-    def save(self):
-        infos = []
-        for _, instance in self.instances.items():
-            infos.append(instance.gen_info())
-
-        with open(os.path.join(self.save_dir, "records.json"), "w") as f:
-            json.dump(infos, f, indent=2)
 
     def _infer_configs_from_codes(self, codes):
         configs = []
@@ -177,7 +161,7 @@ class Decompiler:
         valid_names = []
 
         for idx in range(len(names)):
-            code = codes[idx]
+            code = rm_config(codes[idx])
             config = configs[idx]
             if code is None or config is None:
                 continue
@@ -244,43 +228,6 @@ class Decompiler:
         print(f"[INFO] per-task config synthesis finished for {solved} tasks.")
         print(self.calc_metrics())
 
-    def finalize_configs_and_strip_code(self):
-        """Lock per-task configs, strip config comments, and rescore code."""
-        for name, instance in self.instances.items():
-            config = self._get_instance_compile_config(instance)
-            if config is None:
-                top_configs = instance.get_topk_configs(1)
-                config = top_configs[0] if top_configs else None
-            if config is None:
-                raise ValueError(
-                    f"No finalized compiler config for task {name!r}"
-                )
-            instance.best_config = config
-
-            stripped_codes = []
-            seen = set()
-            for code in instance.code_order:
-                stripped = rm_config(code)
-                if stripped in seen or contains_inline_asm(stripped):
-                    continue
-                seen.add(stripped)
-                stripped_codes.append(stripped)
-
-            replacement = DecompilerInstance(name, instance.asm)
-            replacement.best_config = config
-            self.instances[name] = replacement
-            if stripped_codes:
-                self.compile_and_record(
-                    [name] * len(stripped_codes),
-                    stripped_codes,
-                    [config] * len(stripped_codes),
-                )
-
-        # Configs are task-local after synthesis.  A globally known config is
-        # retained only when it was explicitly supplied at set_tasks().
-        print("[INFO] finalized configs and removed inline config comments.")
-        print(self.calc_metrics())
-
     def _run_with_model(self, model, callback, **kwargs):
         previous_model = self.model
         previous_name = self.model_name
@@ -315,6 +262,10 @@ class Decompiler:
         synth_rounds: int = 3,
         synth_keep: int = 8,
         seed: int = 1234,
+        start_phase: int = 1,
+        resume_json: str = None,
+        resume_limit: int = 0,
+        phase_json_paths: dict = None,
     ):
         """Run the three-stage decompilation/refinement workflow.
 
@@ -322,7 +273,22 @@ class Decompiler:
         Stage 2 repeats rule then neural refinement.  Stage 3 repeats rule,
         neural, then LLM refinement.  If Stage 1 itself uses an LLM, later
         rounds use LLM refinement only, as there is no separate neural model.
+
+        Set ``start_phase`` to 2 or 3 together with ``resume_json`` to resume
+        from a JSON exported after the preceding phase.  ``phase_json_paths``
+        maps phase numbers to output paths and exports a checkpoint after each
+        phase that actually runs.
         """
+        if start_phase not in (1, 2, 3):
+            raise ValueError("start_phase must be 1, 2, or 3")
+        if start_phase == 1 and resume_json is not None:
+            raise ValueError("resume_json requires start_phase 2 or 3")
+        if start_phase > 1 and resume_json is None:
+            raise ValueError("resume_json is required when start_phase > 1")
+        if resume_limit < 0:
+            raise ValueError("resume_limit must be zero or greater")
+        phase_json_paths = phase_json_paths or {}
+
         for value, label in [
             (initial_rounds, "initial_rounds"),
             (rule_neural_rounds, "rule_neural_rounds"),
@@ -330,32 +296,44 @@ class Decompiler:
         ]:
             if value < 0:
                 raise ValueError(f"{label} must be zero or greater")
-        if initial_rounds == 0:
+        if start_phase == 1 and initial_rounds == 0:
             raise ValueError("initial_rounds must be at least one")
 
         initial_model = initial_model or self.model
         neural_model = neural_model or self.model
-        if initial_model is None:
+        if start_phase == 1 and initial_model is None:
             raise ValueError("initial_model is required")
         if llm_rounds and llm_model is None:
             raise ValueError("llm_model is required when llm_rounds > 0")
 
-        print("=== Stage 1: initial decompilation ===")
-        self._run_with_model(
-            initial_model,
-            self.apply_neural_decompile,
-            n_repeats=initial_repeats,
-            rounds=initial_rounds,
-            synth_topk=synth_topk,
-            synth_rounds=synth_rounds,
-            synth_keep=synth_keep,
-        )
-        self.finalize_configs_and_strip_code()
-        self.print_stage_summary("Phase 1 complete")
+        if start_phase > 1:
+            if self.instances:
+                self.load_records_json(resume_json)
+            else:
+                self.load_tasks_and_records_json(
+                    resume_json,
+                    limit=resume_limit,
+                )
+            self.print_stage_summary(f"Resumed before Phase {start_phase}")
+        else:
+            print("=== Stage 1: initial decompilation ===")
+            self._run_with_model(
+                initial_model,
+                self.apply_neural_decompile,
+                n_repeats=initial_repeats,
+                rounds=initial_rounds,
+                synth_topk=synth_topk,
+                synth_rounds=synth_rounds,
+                synth_keep=synth_keep,
+            )
+            self.print_stage_summary("Phase 1 complete")
+            if 1 in phase_json_paths:
+                self.export_records_json(phase_json_paths[1])
+
         seed_map = self.build_seed_map(k=topk)
         print(
             f"[INFO] froze {sum(len(seeds) for seeds in seed_map.values())} "
-            f"Stage-1 seeds across {len(seed_map)} tasks; later stages keep "
+            f"checkpoint seeds across {len(seed_map)} tasks; later stages keep "
             "one independent best result per seed."
         )
 
@@ -368,10 +346,11 @@ class Decompiler:
             print("=== Stage 3: LLM-only refinement ===")
             for round_index in range(llm_rounds):
                 print(f"--- LLM refinement round {round_index + 1}/{llm_rounds} ---")
+                current_best_map = self.build_seed_map(k=1)
                 improved = self._run_with_model(
                     llm_model,
                     self.apply_seed_repair,
-                    seed_map=seed_map,
+                    seed_map=current_best_map,
                     n_repeats=llm_repair_repeats,
                     include_target_asm=True,
                     fix_compile_errors=True,
@@ -379,37 +358,45 @@ class Decompiler:
                 self.print_stage_summary(
                     f"Phase 3 round {round_index + 1} LLM", improved or 0
                 )
-            self.save()
+            if 3 in phase_json_paths:
+                self.export_records_json(phase_json_paths[3])
             return
 
-        print("=== Stage 2: rule + neural refinement ===")
-        for round_index in range(rule_neural_rounds):
-            print(
-                f"--- rule/neural round {round_index + 1}/"
-                f"{rule_neural_rounds} ---"
-            )
-            improved = self.apply_synth_repair(
-                topk=topk,
-                seed_map=seed_map,
-                num_workers=num_workers,
-                max_steps=rule_max_steps,
-                timeout_s=rule_timeout_s,
-                seed=seed + round_index,
-                candidates_per_round=rule_candidates_per_round,
-            )
-            self.print_stage_summary(
-                f"Phase 2 round {round_index + 1} rule", improved
-            )
-            improved = self._run_with_model(
-                neural_model,
-                self.apply_seed_repair,
-                seed_map=seed_map,
-                n_repeats=neural_repair_repeats,
-                include_target_asm=False,
-            )
-            self.print_stage_summary(
-                f"Phase 2 round {round_index + 1} neural", improved or 0
-            )
+        if start_phase <= 2:
+            print("=== Stage 2: rule + neural refinement ===")
+            for round_index in range(rule_neural_rounds):
+                print(
+                    f"--- rule/neural round {round_index + 1}/"
+                    f"{rule_neural_rounds} ---"
+                )
+              # improved = self.apply_synth_repair(
+              #     topk=topk,
+              #     seed_map=seed_map,
+              #     num_workers=num_workers,
+              #     max_steps=rule_max_steps,
+              #     timeout_s=rule_timeout_s,
+              #     seed=seed + round_index,
+              #     candidates_per_round=rule_candidates_per_round,
+              # )
+              # self.print_stage_summary(
+              #     f"Phase 2 round {round_index + 1} rule", improved
+              # )
+                improved = self._run_with_model(
+                    neural_model,
+                    self.apply_seed_repair,
+                    seed_map=seed_map,
+                    n_repeats=neural_repair_repeats,
+                    include_target_asm=False,
+                )
+                self.print_stage_summary(
+                    f"Phase 2 round {round_index + 1} neural", improved or 0
+                )
+            if 2 in phase_json_paths:
+                self.export_records_json(phase_json_paths[2])
+
+        # Rebuild from the records at the Phase-2 boundary.  This makes a
+        # resumed Phase 3 equivalent to an uninterrupted pipeline run.
+        seed_map = self.build_seed_map(k=topk)
 
         print("=== Stage 3: rule + neural + LLM refinement ===")
         for round_index in range(llm_rounds):
@@ -439,7 +426,10 @@ class Decompiler:
             improved = self._run_with_model(
                 llm_model,
                 self.apply_seed_repair,
-                seed_map=seed_map,
+                # Rule and neural repair above may have produced a new global
+                # best.  Start the expensive LLM repair from that result,
+                # rather than from the Stage-1 trajectories frozen earlier.
+                seed_map=self.build_seed_map(k=1),
                 n_repeats=llm_repair_repeats,
                 include_target_asm=True,
                 fix_compile_errors=True,
@@ -447,7 +437,8 @@ class Decompiler:
             self.print_stage_summary(
                 f"Phase 3 round {round_index + 1} LLM", improved or 0
             )
-        self.save()
+        if 3 in phase_json_paths:
+            self.export_records_json(phase_json_paths[3])
 
     def apply_neural_decompile(
         self,
@@ -509,7 +500,6 @@ class Decompiler:
                 keep=synth_keep,
             )
 
-        self.save()
     
     def apply_external(self, names_, prompts_, config, n_repeats, rounds, temperature):
         assert len(prompts_) == n_repeats * len(self.instances)
@@ -543,7 +533,6 @@ class Decompiler:
         for instance in self.instances.values():
             instance.best_config = config
 
-        self.save()
 
 
     def build_repair_topk_map(self, k: int = 5):
@@ -674,7 +663,6 @@ class Decompiler:
                 }
                 improved += 1
         print(f"[INFO] seed repair improved {improved} trajectories.")
-        self.save()
         return improved
 
     def apply_neural_repair(
@@ -755,7 +743,6 @@ class Decompiler:
             print(f"=== neural repair round: {r}, time {e - s:.4f}")
             print(self.calc_metrics())
 
-        self.save()
 
     def apply_synth_repair(
         self,
@@ -781,7 +768,6 @@ class Decompiler:
             candidates_per_round=candidates_per_round,
             seed_map=seed_map,
         )
-        self.save()
         return results
 
     def get_bests(self, with_dist: bool = False):
@@ -818,10 +804,7 @@ class Decompiler:
 
         print(f"Saved exported records to {out_file}")
 
-    def load_records_json(self, in_file: str):
-        with open(in_file, "r") as f:
-            payload = json.load(f)
-
+    def _load_records_payload(self, payload):
         loaded_configs = []
 
         for task_name, info in payload.items():
@@ -861,6 +844,12 @@ class Decompiler:
             cfg = Config()
             cfg.from_str(loaded_configs[0])
             self.known_config = cfg
+
+    def load_records_json(self, in_file: str):
+        with open(in_file, "r") as f:
+            payload = json.load(f)
+
+        self._load_records_payload(payload)
 
         print(f"Loaded records from {in_file}")
 
@@ -908,19 +897,11 @@ class Decompiler:
 
         self.set_tasks(task_names, asms)
 
-        # load_records_json is deliberately strict about initialized tasks,
-        # so write only the selected view when a limit was requested.
         if len(items) == len(payload) and not strip_config:
             self.load_records_json(in_file)
         else:
-            selected = dict(items)
-            selected_path = os.path.join(
-                self.save_dir,
-                "selected_input_records.json",
-            )
-            with open(selected_path, "w") as f:
-                json.dump(selected, f)
-            self.load_records_json(selected_path)
+            self._load_records_payload(dict(items))
+            print(f"Loaded selected records from {in_file}")
 
         return task_names
 
@@ -938,6 +919,9 @@ class Decompiler:
                 configs[task_name] = instance_config.to_str()
             out_path = os.path.join(decompile_path, f"{task_name}.c")
             with open(out_path, "w") as f:
+                if instance_config is not None:
+                    f.write(instance_config.to_str())
+                    f.write("\n// <|end_of_config|>\n")
                 f.write(pred)
 
         with open(
@@ -962,7 +946,6 @@ class DecompilerInstance:
         self.code2asm = {}
 
         self.code_order = []
-        self.codes = []
         self.best_config = None
 
     def gen_info(self):
@@ -1017,8 +1000,6 @@ class DecompilerInstance:
         if sample.code not in self.code_score:
             self.code_order.append(sample.code)
 
-        self.codes.append(sample.code)
-
         score = 1 - sample.dist
 
         if sample.code not in self.code_score:
@@ -1047,8 +1028,6 @@ class DecompilerInstance:
 
         if pred not in self.code_score:
             self.code_order.append(pred)
-
-        self.codes.append(pred)
 
         score = 1 - dist
         if pred not in self.code_score:

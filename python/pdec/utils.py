@@ -62,24 +62,28 @@ def simplify_asm(asm: str):
         return asm
     text = "".join(lines[:split_idx])
     data = "".join(lines[split_idx:])
-    data = data.replace("\t", " ")
-    data = data.replace("%", "")
-    data = data.replace(", ", ",")
-    data = data.replace(".BB_", "L")
+    text = text.replace("\t", " ")
+    text = text.replace("%", "")
+    text = text.replace(", ", ",")
+    text = text.replace(".BB_", "L")
     return text + data
 
 def get_asm_name(asm: str):
     name_line = asm.split("\n")[0]
     return name_line.lstrip()
 
-def gen_diff(truth:str, wrong:str):
-    res = "".join(difflib.unified_diff(
-                 wrong.splitlines(keepends=True),
-                 truth.splitlines(keepends=True),
-                 fromfile="pred.asm",
-                 tofile="truth.asm"
-                ))
-    return res
+def gen_diff(truth: str, wrong: str):
+    def lines(s: str):
+        return [line + "\n" for line in s.splitlines()]
+
+    return "".join(
+        difflib.unified_diff(
+            lines(wrong),
+            lines(truth),
+            fromfile="pred.asm",
+            tofile="truth.asm",
+        )
+    )
 
 def edit_dist(ground_truth, pred):
     if ground_truth == None or pred == None:

@@ -19,7 +19,7 @@ from pdec.llm_query import OfficialLLMModel
 
 # Decompile
 ND_MODEL_NAME = "pdec-l"
-ND_SERVER = "http://10.200.80.29:8000"
+ND_SERVER = "http://10.200.80.16:8000"
 
 infer_bound = False
 
@@ -437,6 +437,17 @@ def main(argv=None):
     parser.add_argument("--server", default=ND_SERVER)
     parser.add_argument("--llm-model", default="gpt-5.6-luna")
     parser.add_argument("--llm-workers", type=int, default=30)
+    resume_group = parser.add_mutually_exclusive_group()
+    resume_group.add_argument(
+        "--phase-2-from",
+        metavar="JSON",
+        help="Resume at Phase 2 from a Phase-1 records JSON.",
+    )
+    resume_group.add_argument(
+        "--phase-3-from",
+        metavar="JSON",
+        help="Resume at Phase 3 from a Phase-2 records JSON.",
+    )
 
     config_group = parser.add_mutually_exclusive_group()
     config_group.add_argument(
@@ -469,13 +480,34 @@ def main(argv=None):
     neural_repeat = repeat // args.topk
     print(args)
 
-    bench_dir, task_names, asms = collect_tasks(
-        args.bench,
-        num_workers=args.jobs,
-        limit=args.limit,
-    )
-    config, cc, cc_flag, _ = get_default_config()
-    print(f"[config] {cc} {cc_flag}" if args.known_configs else "[config] unknown")
+    start_phase = 1
+    resume_json = None
+    if args.phase_2_from:
+        start_phase = 2
+        resume_json = args.phase_2_from
+    elif args.phase_3_from:
+        start_phase = 3
+        resume_json = args.phase_3_from
+    if resume_json and not os.path.isfile(resume_json):
+        parser.error(f"checkpoint JSON does not exist: {resume_json}")
+
+    if resume_json:
+        bench_dir = f"../../benchmarks/{args.bench}"
+        task_names = asms = None
+        config = None
+        print(f"[config] restoring per-task configs from {resume_json}")
+    else:
+        bench_dir, task_names, asms = collect_tasks(
+            args.bench,
+            num_workers=args.jobs,
+            limit=args.limit,
+        )
+        config, cc, cc_flag, _ = get_default_config()
+        print(
+            f"[config] {cc} {cc_flag}"
+            if args.known_configs
+            else "[config] unknown"
+        )
 
     llm = OfficialLLMModel(
         model_name=args.llm_model,
@@ -485,11 +517,22 @@ def main(argv=None):
         server=args.server,
         model_name=ND_MODEL_NAME,
     )
-    decompiler.set_tasks(
-        task_names,
-        asms,
-        config=config if args.known_configs else None,
+    if not resume_json:
+        decompiler.set_tasks(
+            task_names,
+            asms,
+            config=config if args.known_configs else None,
+        )
+    os.makedirs("records", exist_ok=True)
+    output_prefix = (
+        f"records/{args.bench}_{ND_MODEL_NAME}_pipeline_"
+        f"{args.phase_1_rounds}_{args.phase_2_rounds}_"
+        f"{args.phase_3_rounds}"
     )
+    phase_json_paths = {
+        phase: f"{output_prefix}.phase_{phase}.json"
+        for phase in range(start_phase, 4)
+    }
     decompiler.apply_refinement_pipeline(
         initial_rounds=args.phase_1_rounds,
         rule_neural_rounds=args.phase_2_rounds,
@@ -505,15 +548,13 @@ def main(argv=None):
         rule_max_steps=args.rule_steps,
         rule_timeout_s=args.rule_timeout,
         seed=args.seed,
+        start_phase=start_phase,
+        resume_json=resume_json,
+        resume_limit=args.limit,
+        phase_json_paths=phase_json_paths,
     )
 
-    os.makedirs("records", exist_ok=True)
-    output_json = (
-        f"records/{args.bench}_{ND_MODEL_NAME}_pipeline_"
-        f"{args.phase_1_rounds}_{args.phase_2_rounds}_"
-        f"{args.phase_3_rounds}.json"
-    )
-    decompiler.export_records_json(output_json)
+    output_json = phase_json_paths[3]
     decompile_path = os.path.join(bench_dir, ".decompile")
     reset_directory(decompile_path)
     decompiler.dump_best_to_decompile(decompile_path)

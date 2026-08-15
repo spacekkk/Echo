@@ -124,6 +124,8 @@ def get_cc_type(compiler: str) -> str:
 
 
 def rm_config(code: str) -> str:
+    if code == None:
+        return None
     lines = code.split("\n")
     lines = [line for line in lines if not line.startswith("//")]
     return "\n".join(lines)

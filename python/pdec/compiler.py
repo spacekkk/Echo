@@ -1,10 +1,12 @@
 import os
 import re
+import shlex
 import argparse
 import tempfile
 import subprocess
 import shutil
 import struct
+import sys
 
 from pdec.utils import *
 from pdec.disassembler import DisAssembler
@@ -16,12 +18,7 @@ def strip_preproc_lines(code: str) -> str:
 
 
 def strip_gnu_attributes(code: str) -> str:
-    """Remove balanced GNU ``__attribute__(...)`` annotations.
-
-    A regular expression is insufficient here because attributes normally
-    contain nested parentheses, for example ``__attribute__((used))``.
-    Preserve newlines so later diagnostics still refer to the right lines.
-    """
+    """Remove balanced GNU __attribute__(...) annotations."""
     marker = re.compile(r"\b__attribute__\s*\(")
     output = []
     cursor = 0
@@ -30,6 +27,7 @@ def strip_gnu_attributes(code: str) -> str:
         output.append(code[cursor:match.start()])
         depth = 0
         end = match.end() - 1
+
         while end < len(code):
             if code[end] == "(":
                 depth += 1
@@ -41,8 +39,6 @@ def strip_gnu_attributes(code: str) -> str:
             end += 1
 
         if depth != 0:
-            # Leave a malformed annotation untouched rather than deleting the
-            # remainder of the prediction.
             output.append(code[match.start():])
             cursor = len(code)
             break
@@ -57,20 +53,11 @@ def strip_gnu_attributes(code: str) -> str:
 
 def has_func_def(code: str, name: str) -> bool:
     code = strip_preproc_lines(code)
-    pat = re.compile(
-        r"\b" + re.escape(name) + r"\s*\([^;{}]*\)\s*\{",
-        flags=re.S,
-    )
+    pat = re.compile(r"\b" + re.escape(name) + r"\s*\([^;{}]*\)\s*\{", flags=re.S)
     return pat.search(code) is not None
 
 
 def collect_defined_func_names(code: str):
-    """Collect source-defined functions in source order.
-
-    This intentionally operates on the prediction rather than assuming its
-    entry function is named ``func0``.  Preprocessor lines, comments, and
-    string/character literals are removed before matching.
-    """
     code = strip_preproc_lines(code)
     code = re.sub(
         r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
@@ -79,22 +66,21 @@ def collect_defined_func_names(code: str):
         flags=re.DOTALL,
     )
     code = strip_gnu_attributes(code)
+
     keywords = {"if", "for", "while", "switch", "return", "sizeof"}
     names = []
-    pattern = re.compile(
-        r"\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{",
-        flags=re.DOTALL,
-    )
+    pattern = re.compile(r"\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{", flags=re.DOTALL)
+
     for match in pattern.finditer(code):
         name = match.group(1)
         if name in keywords or name == "main" or name in names:
             continue
         names.append(name)
+
     return names
 
 
 def infer_entry_func_name(code: str) -> str | None:
-    """Infer the prediction's entry function without requiring ``func0``."""
     names = collect_defined_func_names(code)
     if "func0" in names:
         return "func0"
@@ -103,46 +89,25 @@ def infer_entry_func_name(code: str) -> str | None:
 
 def collect_all_func_names(code: str):
     code = strip_preproc_lines(code)
-    return sorted(
-        set(re.findall(r"\bfunc\d+\b", code)),
-        key=lambda x: int(x[4:]),
-    )
+    return sorted(set(re.findall(r"\bfunc\d+\b", code)), key=lambda x: int(x[4:]))
 
 
 def collect_missing_func_names(code: str, entry_func: str = "func0"):
     code = strip_preproc_lines(code)
-    names = collect_all_func_names(code)
-    out = []
-
-    for name in names:
-        if name == entry_func:
-            continue
-        if has_func_def(code, name):
-            continue
-        out.append(name)
-
-    return out
+    return [
+        name
+        for name in collect_all_func_names(code)
+        if name != entry_func and not has_func_def(code, name)
+    ]
 
 
 def extract_undefined_func_names(stderr: str):
-    names = re.findall(
-        r"undefined reference to [`'](func\d+)[`']",
-        stderr,
-    )
-    return sorted(
-        set(names),
-        key=lambda x: int(x[4:]),
-    )
+    names = re.findall(r"undefined reference to [`'](func\d+)[`']", stderr)
+    return sorted(set(names), key=lambda x: int(x[4:]))
 
 
 def build_main_code(code: str) -> str:
-    return (
-        code.rstrip()
-        + "\n\n"
-        + "int main(void) {\n"
-        + "    return 0;\n"
-        + "}\n"
-    )
+    return code.rstrip() + "\n\nint main(void) {\n    return 0;\n}\n"
 
 
 def build_stub_asm(func_names):
@@ -162,21 +127,18 @@ def build_stub_asm(func_names):
     return "\n".join(lines)
 
 
-def zero_elf_symbol_size(
-    elf_path: str,
-    symbol_name: str,
-) -> int:
-    """
-    Set st_size=0 for every ELF symbol named symbol_name.
+def normalize_flags(flags):
+    """Allow Config.flags to contain either individual flags or flag strings."""
+    out = []
+    for flag in flags or []:
+        if isinstance(flag, str):
+            out.extend(shlex.split(flag))
+        else:
+            out.append(str(flag))
+    return out
 
-    Supports:
-      - ELF32 and ELF64
-      - little-endian and big-endian
-      - SHT_SYMTAB and SHT_DYNSYM
 
-    Returns:
-        Number of symbol-table entries modified.
-    """
+def zero_elf_symbol_size(elf_path: str, symbol_name: str) -> int:
     with open(elf_path, "rb") as f:
         data = bytearray(f.read())
 
@@ -187,80 +149,41 @@ def zero_elf_symbol_size(
     elf_data = data[5]
 
     if elf_class not in (1, 2):
-        raise ValueError(
-            f"unsupported ELF class {elf_class}: {elf_path}"
-        )
+        raise ValueError(f"unsupported ELF class {elf_class}: {elf_path}")
 
     if elf_data == 1:
         endian = "<"
     elif elf_data == 2:
         endian = ">"
     else:
-        raise ValueError(
-            f"unsupported ELF byte order {elf_data}: {elf_path}"
-        )
+        raise ValueError(f"unsupported ELF byte order {elf_data}: {elf_path}")
 
     if elf_class == 2:
-        # ELF64 header fields.
-        e_shoff = struct.unpack_from(
-            endian + "Q",
-            data,
-            0x28,
-        )[0]
-        e_shentsize = struct.unpack_from(
-            endian + "H",
-            data,
-            0x3A,
-        )[0]
-        e_shnum = struct.unpack_from(
-            endian + "H",
-            data,
-            0x3C,
-        )[0]
-
+        e_shoff = struct.unpack_from(endian + "Q", data, 0x28)[0]
+        e_shentsize = struct.unpack_from(endian + "H", data, 0x3A)[0]
+        e_shnum = struct.unpack_from(endian + "H", data, 0x3C)[0]
         section_header_fmt = endian + "IIQQQQIIQQ"
         expected_shentsize = 64
-
         symbol_fmt = endian + "IBBHQQ"
         expected_symbol_size = 24
         symbol_size_field_offset = 16
         symbol_size_fmt = endian + "Q"
     else:
-        # ELF32 header fields.
-        e_shoff = struct.unpack_from(
-            endian + "I",
-            data,
-            0x20,
-        )[0]
-        e_shentsize = struct.unpack_from(
-            endian + "H",
-            data,
-            0x2E,
-        )[0]
-        e_shnum = struct.unpack_from(
-            endian + "H",
-            data,
-            0x30,
-        )[0]
-
+        e_shoff = struct.unpack_from(endian + "I", data, 0x20)[0]
+        e_shentsize = struct.unpack_from(endian + "H", data, 0x2E)[0]
+        e_shnum = struct.unpack_from(endian + "H", data, 0x30)[0]
         section_header_fmt = endian + "IIIIIIIIII"
         expected_shentsize = 40
-
         symbol_fmt = endian + "IIIBBH"
         expected_symbol_size = 16
         symbol_size_field_offset = 8
         symbol_size_fmt = endian + "I"
 
     if e_shoff == 0 or e_shnum == 0:
-        raise ValueError(
-            f"ELF file has no section-header table: {elf_path}"
-        )
+        raise ValueError(f"ELF file has no section-header table: {elf_path}")
 
     if e_shentsize < expected_shentsize:
-        raise ValueError(
-            "unexpected ELF section-header size "
-            f"{e_shentsize}: {elf_path}"
-        )
+        raise ValueError(f"unexpected ELF section-header size {e_shentsize}: {elf_path}")
 
     section_headers = []
 
@@ -268,16 +191,9 @@ def zero_elf_symbol_size(
         offset = e_shoff + index * e_shentsize
 
         if offset + expected_shentsize > len(data):
-            raise ValueError(
-                f"truncated ELF section table: {elf_path}"
-            )
+            raise ValueError(f"truncated ELF section table: {elf_path}")
 
-        fields = struct.unpack_from(
-            section_header_fmt,
-            data,
-            offset,
-        )
-
+        fields = struct.unpack_from(section_header_fmt, data, offset)
         section_headers.append({
             "type": fields[1],
             "offset": fields[4],
@@ -288,19 +204,13 @@ def zero_elf_symbol_size(
 
     modified = 0
 
-    # ELF section types:
-    #   SHT_SYMTAB = 2
-    #   SHT_DYNSYM = 11
     for section in section_headers:
         if section["type"] not in (2, 11):
             continue
 
         symbol_table_offset = section["offset"]
         symbol_table_size = section["size"]
-        symbol_entry_size = section["entsize"]
-
-        if symbol_entry_size == 0:
-            symbol_entry_size = expected_symbol_size
+        symbol_entry_size = section["entsize"] or expected_symbol_size
 
         if symbol_entry_size < expected_symbol_size:
             continue
@@ -313,92 +223,44 @@ def zero_elf_symbol_size(
         string_table_offset = string_section["offset"]
         string_table_size = string_section["size"]
 
-        if (
-            string_table_offset + string_table_size
-            > len(data)
-        ):
+        if string_table_offset + string_table_size > len(data):
             continue
 
-        string_table = data[
-            string_table_offset:
-            string_table_offset + string_table_size
-        ]
-
-        symbol_count = (
-            symbol_table_size // symbol_entry_size
-        )
+        string_table = data[string_table_offset:string_table_offset + string_table_size]
+        symbol_count = symbol_table_size // symbol_entry_size
 
         for symbol_index in range(symbol_count):
-            symbol_offset = (
-                symbol_table_offset
-                + symbol_index * symbol_entry_size
-            )
+            symbol_offset = symbol_table_offset + symbol_index * symbol_entry_size
 
-            if (
-                symbol_offset + expected_symbol_size
-                > len(data)
-            ):
+            if symbol_offset + expected_symbol_size > len(data):
                 break
 
-            symbol_fields = struct.unpack_from(
-                symbol_fmt,
-                data,
-                symbol_offset,
-            )
-
+            symbol_fields = struct.unpack_from(symbol_fmt, data, symbol_offset)
             st_name = symbol_fields[0]
 
             if st_name >= len(string_table):
                 continue
 
-            name_end = string_table.find(
-                b"\x00",
-                st_name,
-            )
-
+            name_end = string_table.find(b"\x00", st_name)
             if name_end == -1:
                 continue
 
-            name = bytes(
-                string_table[st_name:name_end]
-            ).decode(
-                "utf-8",
-                errors="replace",
-            )
-
+            name = bytes(string_table[st_name:name_end]).decode("utf-8", errors="replace")
             if name != symbol_name:
                 continue
 
-            size_offset = (
-                symbol_offset
-                + symbol_size_field_offset
-            )
-
-            old_size = struct.unpack_from(
-                symbol_size_fmt,
-                data,
-                size_offset,
-            )[0]
-
-            struct.pack_into(
-                symbol_size_fmt,
-                data,
-                size_offset,
-                0,
-            )
+            size_offset = symbol_offset + symbol_size_field_offset
+            old_size = struct.unpack_from(symbol_size_fmt, data, size_offset)[0]
+            struct.pack_into(symbol_size_fmt, data, size_offset, 0)
 
             modified += 1
-
             print(
-                f"[ELF] set {symbol_name}.st_size "
-                f"from {old_size} to 0"
+                f"[ELF] set {symbol_name}.st_size from {old_size} to 0",
+                file=sys.stderr,
             )
 
     if modified == 0:
-        raise ValueError(
-            f"cannot find ELF symbol {symbol_name!r} "
-            f"in {elf_path}"
-        )
+        raise ValueError(f"cannot find ELF symbol {symbol_name!r} in {elf_path}")
 
     with open(elf_path, "wb") as f:
         f.write(data)
@@ -423,16 +285,9 @@ class CompilationError(RuntimeError):
 
 
 class Compiler:
-    def __init__(
-        self,
-        data_info: bool = True,
-        infer_bound: bool = False,
-    ):
+    def __init__(self, data_info: bool = True, infer_bound: bool = False):
         self.data_info = data_info
         self.infer_bound = infer_bound
-        # Compatibility for callers that use Compiler as a holder for a
-        # general-purpose disassembler.  apply() creates a per-prediction
-        # disassembler with the inferred entry name instead.
         self.disassembler = DisAssembler(
             data_info=data_info,
             func_name="func0",
@@ -460,29 +315,38 @@ class Compiler:
                 stdout=getattr(result, "stdout", ""),
                 stderr=getattr(result, "stderr", ""),
             )
+
+           #print(f"[Compiler:{stage}] {message}", file=sys.stderr)
+
+           #if error.command:
+           #    print(
+           #        "[Compiler] command:",
+           #        " ".join(shlex.quote(x) for x in error.command),
+           #        file=sys.stderr,
+           #    )
+
+           #if error.stdout:
+           #    print("[Compiler] stdout:", file=sys.stderr)
+           #    print(error.stdout, file=sys.stderr)
+
+           #if error.stderr:
+           #    print("[Compiler] stderr:", file=sys.stderr)
+           #    print(error.stderr, file=sys.stderr)
+
             if raise_on_error:
                 raise error
+
             return None
 
         if code is None:
-            print("[Compiler] code is None")
             return fail("input", "code is None")
 
         entry_func = infer_entry_func_name(code)
         if entry_func is None:
-            return fail(
-                "input",
-                "cannot identify a source-defined entry function",
-            )
+            return fail("input", "cannot identify a source-defined entry function")
 
         compiler = config.get_compiler_bin()
-        flags = (
-            list(config.flags)
-            if config.flags is not None
-            else []
-        )
-
-        asm = None
+        flags = normalize_flags(config.flags)
 
         with tempfile.TemporaryDirectory() as workdir:
             c_path = os.path.join(workdir, "task.c")
@@ -492,8 +356,7 @@ class Compiler:
             linked_code = build_main_code(code)
 
             all_funcs = collect_all_func_names(code)
-            all_funcs.append(entry_func)
-            all_funcs.append("main")
+            all_funcs += [entry_func, "main"]
             all_funcs = sorted(set(all_funcs))
 
             missing_funcs = collect_missing_func_names(code, entry_func)
@@ -502,30 +365,12 @@ class Compiler:
                 f.write(linked_code)
 
             def try_link(funcs):
-                with open(
-                    s_path,
-                    "w",
-                    encoding="utf-8",
-                ) as f:
+                with open(s_path, "w", encoding="utf-8") as f:
                     f.write(build_stub_asm(funcs))
 
-                cmd = (
-                    [compiler]
-                    + flags
-                    + [
-                        c_path,
-                        s_path,
-                        "-lm",
-                        "-o",
-                        bin_path,
-                    ]
-                )
+                cmd = [compiler] + flags + [c_path, s_path, "-lm", "-o", bin_path]
 
-                res = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                )
+                res = subprocess.run(cmd, capture_output=True, text=True)
                 return cmd, res
 
             try:
@@ -534,33 +379,25 @@ class Compiler:
                 return fail("compile", str(exc))
 
             if res.returncode != 0:
-                extra = extract_undefined_func_names(
-                    res.stderr
-                )
+                extra = extract_undefined_func_names(res.stderr)
                 extra = [
                     name
                     for name in extra
-                    if (
-                        name != entry_func
-                        and name not in missing_funcs
-                    )
+                    if name != entry_func and name not in missing_funcs
                 ]
 
                 if extra:
-                    missing_funcs.extend(extra)
                     missing_funcs = sorted(
-                        set(missing_funcs),
+                        set(missing_funcs + extra),
                         key=lambda x: int(x[4:]),
                     )
+
                     try:
                         cmd, res = try_link(missing_funcs)
                     except Exception as exc:
                         return fail("compile", str(exc))
 
-            if (
-                res.returncode != 0
-                or not os.path.exists(bin_path)
-            ):
+            if res.returncode != 0 or not os.path.exists(bin_path):
                 return fail(
                     "compile",
                     f"compiler exited with status {res.returncode}",
@@ -568,36 +405,17 @@ class Compiler:
                     result=res,
                 )
 
-            strip_cmd = [
-                "strip",
-                "--strip-all",
-            ]
+            strip_cmd = ["strip", "--strip-all"]
 
             if strip_all:
-                # Keep the inferred entry name and address so the disassembler
-                # can locate the target function. Its st_size is
-                # cleared immediately after stripping, so Ghidra
-                # must infer the end boundary.
-                strip_cmd += [
-                    "-K",
-                    entry_func,
-                ]
+                strip_cmd += ["-K", entry_func]
                 all_funcs = [entry_func]
             else:
-                # Preserve all generated function names and main.
                 for fn in all_funcs:
-                    strip_cmd += [
-                        "-K",
-                        fn,
-                    ]
+                    strip_cmd += ["-K", fn]
 
             strip_cmd.append(bin_path)
-
-            strip_res = subprocess.run(
-                strip_cmd,
-                capture_output=True,
-                text=True,
-            )
+            strip_res = subprocess.run(strip_cmd, capture_output=True, text=True)
 
             if strip_res.returncode != 0:
                 return fail(
@@ -610,32 +428,18 @@ class Compiler:
             if strip_all:
                 try:
                     zero_elf_symbol_size(bin_path, entry_func)
-                except Exception as ex:
-                    print(
-                        "[Compiler] failed to clear "
-                        f"{entry_func}.st_size"
-                    )
-                    print(ex)
+                except Exception as exc:
                     return fail(
                         "elf",
-                        f"failed to clear {entry_func}.st_size: {ex}",
+                        f"failed to clear {entry_func}.st_size: {exc}",
                     )
 
             if out_path is not None:
-                out_dir = os.path.dirname(
-                    os.path.abspath(out_path)
-                )
+                out_dir = os.path.dirname(os.path.abspath(out_path))
                 if out_dir:
-                    os.makedirs(
-                        out_dir,
-                        exist_ok=True,
-                    )
+                    os.makedirs(out_dir, exist_ok=True)
 
-                shutil.copyfile(
-                    bin_path,
-                    out_path,
-                )
-
+                shutil.copyfile(bin_path, out_path)
             try:
                 asm = DisAssembler(
                     data_info=self.data_info,
@@ -643,7 +447,6 @@ class Compiler:
                     infer_bound=self.infer_bound,
                 ).apply(bin_path)
             except Exception as exc:
-                print(str(exc))
                 return fail(
                     "disassemble",
                     f"failed to disassemble recompiled binary: {exc}",
@@ -653,24 +456,14 @@ class Compiler:
 
 
 class Sample:
-    def __init__(
-        self,
-        code: str,
-        config: Config,
-        asm: str,
-        dist: float,
-    ):
+    def __init__(self, code: str, config: Config, asm: str, dist: float):
         self.code = code
         self.config = config
         self.asm = asm
         self.dist = dist
 
     def __str__(self):
-        return (
-            self.config.to_str()
-            + config_end_token
-            + self.code
-        )
+        return self.config.to_str() + config_end_token + self.code
 
     def __repr__(self):
         return self.__str__()
@@ -682,101 +475,59 @@ def compile_(tup):
 
     if pred is not None:
         try:
-            pred_asm = compiler.apply(
-                pred,
-                config,
-            )
-        except Exception as ex:
-            print("[compile_] exception")
-            print(ex)
+            pred_asm = compiler.apply(pred, config)
+        except Exception as exc:
+            print("[compile_] exception", file=sys.stderr)
+            print(exc, file=sys.stderr)
             pred_asm = None
     else:
         pred_asm = None
 
-    if pred_asm is not None:
-        dist = round(
-            edit_dist(
-                gt_asm,
-                pred_asm,
-            ),
-            4,
-        )
-    else:
-        dist = 1
-
-    sample = Sample(
-        pred,
-        config,
-        pred_asm,
-        dist,
-    )
-    return sample
+    dist = round(edit_dist(gt_asm, pred_asm), 4) if pred_asm is not None else 1
+    return Sample(pred, config, pred_asm, dist)
 
 
-def compile_codes(
-    args,
-    n_proc=32,
-    timeout=30,
-):
+def compile_codes(args, n_proc=32, timeout=30):
     if n_proc == 1:
-        res = []
-        for arg in tqdm(args):
-            res.append(compile_(arg))
-    else:
-        res = safe_run(
-            n_proc,
-            compile_,
-            args,
-            timeout=timeout,
-        )
-
-    return res
+        return [compile_(arg) for arg in tqdm(args)]
+    return safe_run(n_proc, compile_, args, timeout=timeout)
 
 
 def main():
-    argparser = argparse.ArgumentParser()
-    argparser.add_argument(
-        "-i",
-        type=str,
-        required=True,
-    )
-    argparser.add_argument(
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-i", type=str, required=True, help="Input C source file.")
+    parser.add_argument(
         "-o",
         type=str,
         default=None,
+        help="Optional output ELF binary path. This is not the ASM output.",
     )
-    argparser.add_argument(
+    parser.add_argument(
         "--strip-all",
         action="store_true",
-        help=(
-            "Keep only func0, then set func0.st_size to 0. "
-            "This preserves the target entry/name while hiding "
-            "its ground-truth end boundary."
-        ),
+        help="Keep only the entry symbol, strip everything else, and set its st_size to 0.",
     )
-    argparser.add_argument(
+    parser.add_argument(
         "--infer-bound",
         action="store_true",
-        help=(
-            "Ask DisAssembler to use Ghidra to infer func0's "
-            "function boundary."
-        ),
+        help="Ask DisAssembler/Ghidra to infer the target function boundary.",
     )
-    args = argparser.parse_args()
+    args = parser.parse_args()
 
-    compiler = Compiler(
-        infer_bound=args.infer_bound,
-    )
+    compiler = Compiler(infer_bound=args.infer_bound)
+
     config = Config(
-        compiler="gcc-12",
-        flags=["-O3"],
+        compiler="gcc-8",
+        flags=[
+            "-O2",
+            "-fPIE",
+            "-fstack-protector-strong",
+            "-fstack-clash-protection",
+            "-fcf-protection",
+        ],
     )
 
-    with open(
-        args.i,
-        "r",
-        encoding="utf-8",
-    ) as f:
+    with open(args.i, "r", encoding="utf-8") as f:
         code = f.read()
 
     asm = compiler.apply(
@@ -785,7 +536,9 @@ def main():
         out_path=args.o,
         strip_all=args.strip_all,
     )
+
     print(asm)
+
 
 
 if __name__ == "__main__":

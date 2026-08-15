@@ -341,7 +341,6 @@ def _run_decompile_job(job_id: str, payload: dict):
             server=payload["server"],
             model_name=payload["model_name"],
             n_gpus=payload["n_gpus"],
-            save_dir=str(job_dir / "decompiler"),
         )
         with STATE_LOCK:
             JOB_DECOMPILERS[job_id] = decompiler

@@ -150,6 +150,7 @@ class SynthRepairer:
     ):
         jobs = []
         original_dists = {}
+        missing_configs = []
 
         for name, instance in self.instances.items():
             if instance.solved and seed_map is None:
@@ -165,9 +166,8 @@ class SynthRepairer:
 
             config = instance.best_config
             if config is None:
-                raise ValueError(
-                    f"No selected best_config for synth task {name!r}"
-                )
+                missing_configs.append(name)
+                continue
 
             _, original_dist = instance.find_best()
             original_dists[name] = original_dist
@@ -184,6 +184,12 @@ class SynthRepairer:
                         "candidates_per_round": candidates_per_round,
                     }
                 )
+
+        if missing_configs:
+            print(
+                f"[WARN] skipped synth repair for {len(missing_configs)} "
+                "tasks without a selected compiler config."
+            )
 
         return jobs, original_dists
 
