@@ -14,7 +14,7 @@ from pdec.compiler import Compiler
 from pdec.configs import config_from_environment
 from pdec.disassembler import collect_benchmark_tasks
 from pdec.llm_query import call_llm
-from pdec.utils import edit_dist, safe_run
+from pdec.utils import edit_dist, safe_run, sanitize_filename_component
 
 
 INLINE_ASM_RE = re.compile(
@@ -61,12 +61,17 @@ def collect_inputs(bench_name, jobs=None, chunksize=1, limit=0):
         disasm_chunksize=chunksize,
         limit=limit,
     )
-    prior_dir = os.path.join(bench_dir, ".prior")
+    _, compiler, compiler_flag, _ = config_from_environment()
+    pseudo_dir_name = (
+        f".{sanitize_filename_component(compiler)}_"
+        f"{sanitize_filename_component(compiler_flag)}_pseudo"
+    )
+    prior_dir = os.path.join(bench_dir, pseudo_dir_name)
     tasks = []
     for name, asm in zip(names, asms):
         prior_path = os.path.join(prior_dir, name + ".c")
         if not os.path.isfile(prior_path):
-            print(f"[WARN] skipping {name}: missing Ghidra pseudo-code, run gen_prior.py first")
+            print(f"[WARN] skipping {name}: missing Ghidra pseudo-code, run gen_pseudo.py first")
             continue
         with open(prior_path, encoding="utf-8") as stream:
             tasks.append((name, stream.read(), asm))

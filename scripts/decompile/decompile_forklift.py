@@ -3,7 +3,7 @@ decompile_forklift.py — Run Forklift on PDec benchmarks.
 
 Forklift lifts x86 Clang O3 assembly to LLVM IR (Oz).  For each benchmark
 function this script:
-  1. Takes C source + deps from data.json
+  1. Takes the preserved C input from the benchmark's .source directory
   2. Compiles to Clang O3 x86 assembly internally via InferenceDataset
   3. Runs the Forklift BART model → LLVM IR at Oz
   4. Saves .ll files to {bench_dir}/.decompile_forklift/
@@ -16,7 +16,7 @@ Two compiler variants are supported:
                        (not yet public; provide path via --model-path)
 
 Usage:
-    conda run -n forklift python3 tests/main/decompile_forklift.py \\
+    python scripts/decompile/decompile_forklift.py \\
         --benchmarks synthesis exebench human_eval \\
         --compiler clang \\
         --device cuda
@@ -39,9 +39,12 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT   = os.path.abspath(os.path.join(_SCRIPT_DIR, '../..'))
 _BENCH_ROOT  = os.path.join(_REPO_ROOT, 'benchmarks')
 
-# Default: forklift repo sits one level above the PDec repo.
-# Override with --forklift-dir on the command line.
-_FORKLIFT_DIR_DEFAULT = os.path.join(_REPO_ROOT, '../forklift')
+# Keep the minimal upstream runtime and checkpoint together under models/.
+_FORKLIFT_DIR_DEFAULT = os.path.join(_REPO_ROOT, 'models', 'forklift')
+_FORKLIFT_MODEL_DEFAULT = os.path.join(
+    _FORKLIFT_DIR_DEFAULT,
+    'checkpoint',
+)
 
 # ---------------------------------------------------------------------------
 # Model / direction config per compiler variant
@@ -64,7 +67,7 @@ _COMPILERS_KEYS = {
 
 # Public HuggingFace model IDs (gcc model not yet released publicly)
 _HF_MODELS = {
-    'clang':    'jordiae/clang_opt3_ir_optz-ir_optz-2024-01-15-0959-e1bf-bc2b',
+    'clang':    _FORKLIFT_MODEL_DEFAULT,
     'gcc':      None,  # supply via --model-path when received from authors
     'clang_o3': None,  # supply via --model-path
 }
@@ -264,8 +267,7 @@ def main():
     )
     parser.add_argument(
         '--forklift-dir', default=_FORKLIFT_DIR_DEFAULT,
-        help='Path to the forklift repo root '
-             '(default: ../forklift relative to PDec root)',
+        help='Path to the Forklift runtime (default: models/forklift)',
     )
     args = parser.parse_args()
 

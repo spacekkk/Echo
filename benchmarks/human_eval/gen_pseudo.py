@@ -3,14 +3,21 @@ import json
 from pathlib import Path
 from tqdm import tqdm
 
+from pdec.configs import config_from_environment
 from pdec.prior.ghidra_prior import gen_ghidra_priors
+from pdec.utils import sanitize_filename_component
 
 
 if __name__ == "__main__":
     with open("data.json", "r") as f:
         data = json.load(f)
 
-    os.makedirs(".prior", exist_ok=True)
+    _, compiler, compiler_flag, _ = config_from_environment()
+    pseudo_dir = Path(
+        f".{sanitize_filename_component(compiler)}_"
+        f"{sanitize_filename_component(compiler_flag)}_pseudo"
+    )
+    pseudo_dir.mkdir(exist_ok=True)
 
     task_names = []
     bin_paths = []
@@ -34,6 +41,6 @@ if __name__ == "__main__":
     )
 
     for task_name, prior in zip(task_names, priors):
-        out_path = Path(".prior") / f"{task_name}.c"
+        out_path = pseudo_dir / f"{task_name}.c"
         with open(out_path, "w") as f:
             f.write("" if prior is None else prior)

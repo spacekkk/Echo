@@ -3,9 +3,8 @@ decompile_slade.py — Run SLaDe's BART model on PDec benchmarks.
 
 For each benchmark function:
   1. Obtain GAS assembly:
-       - synthesis/human_eval: compile ref.c with gcc-12 (or clang-14) -S -O3
-       - exebench: reuse stored angha_gcc_x86_O3 assembly from data.json
-         (falls back to compiling synth_deps+func_def if not present)
+       - load the preserved C input from the benchmark's .source directory
+       - compile it with gcc-12 (or clang-14) -S -O3
   2. Tokenise as  <c> <mask:0> </c> <intel> <opt3> {asm} </opt> </intel>
   3. Run BartForConditionalGeneration.generate  (beam=5, nbest=5)
   4. Detokenise and save to  {bench_dir}/.decompile/{task_name}.c
@@ -14,7 +13,7 @@ For each benchmark function:
 After each benchmark, run its eval.py and print the metrics.
 
 Usage:
-    conda run -n slade python3 decompile_slade.py \\
+    python scripts/decompile/decompile_slade.py \\
         --benchmarks synthesis exebench human_eval \\
         --compiler gcc        \\   # gcc | clang
         --device cpu              # cpu | cuda
@@ -80,9 +79,8 @@ def _try_infer_types(pred: str) -> str:
 _REPO_ROOT  = os.path.abspath(os.path.join(_SCRIPT_DIR, '../..'))
 _BENCH_ROOT = os.path.join(_REPO_ROOT, 'benchmarks')
 
-# Default: slade artifact sits one level above the PDec repo.
-# Override with --slade-dir on the command line.
-_SLADE_DIR_DEFAULT = os.path.join(_REPO_ROOT, '../slade_artifact/slade_artifact_cgo24_second')
+# The reproduction artifact and checkpoint live together under models/.
+_SLADE_DIR_DEFAULT = os.path.join(_REPO_ROOT, 'models', 'slade')
 
 _MODEL_SUBPATH = 'output/export-new_train-2023-04-28-2313-1dff-748d-checkpoint_best'
 
@@ -413,7 +411,7 @@ def main():
     )
     parser.add_argument(
         '--slade-dir', default=_SLADE_DIR_DEFAULT,
-        help='Path to slade_artifact_cgo24_second/ directory (default: ../slade_artifact/slade_artifact_cgo24_second relative to repo root)',
+        help='Path to the SLaDe artifact directory (default: models/slade)',
     )
     args = parser.parse_args()
 

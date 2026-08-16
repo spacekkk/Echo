@@ -120,9 +120,13 @@ def dec(bench_dir, name, repeat, rounds):
         priors = [None] * len(asms)
         prompts = [before + a + after for a in asms] * repeat
     else:
+        pseudo_dir_name = (
+            f".{sanitize_filename_component(default_cc)}_"
+            f"{sanitize_filename_component(default_cc_flag)}_pseudo"
+        )
         priors = []
         for path in bin_paths:
-            prior_path = path.replace(".binary", ".prior").replace(".o", ".c")
+            prior_path = path.replace(".binary", pseudo_dir_name).replace(".o", ".c")
             with open(prior_path, "r") as f:
                 priors.append(f.read())
         prompts = [before + a.strip() + after for a in priors] * repeat
