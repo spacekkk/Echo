@@ -115,11 +115,14 @@ class Decompiler:
         avg_dist = sum(dists) / len(dists) if dists else math.inf
         return matches / len(self.instances), avg_dist
 
-    def print_stage_summary(self, label: str, improved: int = 0):
+    def print_stage_summary(self, label: str, improved=None):
         match_rate, avg_dist = self.calc_metrics()
+        improved_names = sorted(set(improved or []))
         print(
             f"[SUMMARY] {label}: match_rate={match_rate:.2%}, "
-            f"avg_edit_dist={avg_dist:.4f}, improved={improved}"
+            f"avg_edit_dist={avg_dist:.4f}, "
+            f"improved_tasks={len(improved_names)}, "
+            f"improved_task_names={improved_names}"
         )
 
     def _infer_configs_from_codes(self, codes):
@@ -202,7 +205,12 @@ class Decompiler:
         self.compile_and_record(names, codes, configs)
 
         for name, instance in self.instances.items():
-            instance.best_config = best_configs.get(name, None)
+            best_config = best_configs.get(name, None)
+            # Config synthesis can legitimately have no result for a task
+            # which Phase 1 already solved.  Keep the config attached to that
+            # exact-match sample instead of making the match irreproducible.
+            if best_config is not None:
+                instance.best_config = best_config
 
     def run_config_synthesis(self, topk: int = 5, rounds: int = 3, keep: int = 8):
         synthesizer = ConfigSynthesizer(self.instances)
@@ -330,13 +338,6 @@ class Decompiler:
             if 1 in phase_json_paths:
                 self.export_records_json(phase_json_paths[1])
 
-        seed_map = self.build_seed_map(k=topk)
-        print(
-            f"[INFO] froze {sum(len(seeds) for seeds in seed_map.values())} "
-            f"checkpoint seeds across {len(seed_map)} tasks; later stages keep "
-            "one independent best result per seed."
-        )
-
         if initial_is_llm:
             if rule_neural_rounds:
                 print(
@@ -356,7 +357,7 @@ class Decompiler:
                     fix_compile_errors=True,
                 )
                 self.print_stage_summary(
-                    f"Phase 3 round {round_index + 1} LLM", improved or 0
+                    f"Phase 3 round {round_index + 1} LLM", improved
                 )
             if 3 in phase_json_paths:
                 self.export_records_json(phase_json_paths[3])
@@ -369,18 +370,26 @@ class Decompiler:
                     f"--- rule/neural round {round_index + 1}/"
                     f"{rule_neural_rounds} ---"
                 )
-              # improved = self.apply_synth_repair(
-              #     topk=topk,
-              #     seed_map=seed_map,
-              #     num_workers=num_workers,
-              #     max_steps=rule_max_steps,
-              #     timeout_s=rule_timeout_s,
-              #     seed=seed + round_index,
-              #     candidates_per_round=rule_candidates_per_round,
-              # )
-              # self.print_stage_summary(
-              #     f"Phase 2 round {round_index + 1} rule", improved
-              # )
+                # Start every round from the current global top-k.  Results
+                # produced by earlier rounds can therefore replace weaker
+                # Phase-1 candidates instead of refining a frozen seed set.
+                seed_map = self.build_seed_map(k=topk)
+                print(
+                    f"[INFO] selected {sum(len(seeds) for seeds in seed_map.values())} "
+                    f"current top-k seeds across {len(seed_map)} tasks."
+                )
+                improved = self.apply_synth_repair(
+                    topk=topk,
+                    seed_map=seed_map,
+                    num_workers=num_workers,
+                    max_steps=rule_max_steps,
+                    timeout_s=rule_timeout_s,
+                    seed=seed + round_index,
+                    candidates_per_round=rule_candidates_per_round,
+                )
+                self.print_stage_summary(
+                    f"Phase 2 round {round_index + 1} rule", improved
+                )
                 improved = self._run_with_model(
                     neural_model,
                     self.apply_seed_repair,
@@ -389,7 +398,7 @@ class Decompiler:
                     include_target_asm=False,
                 )
                 self.print_stage_summary(
-                    f"Phase 2 round {round_index + 1} neural", improved or 0
+                    f"Phase 2 round {round_index + 1} neural", improved
                 )
             if 2 in phase_json_paths:
                 self.export_records_json(phase_json_paths[2])
@@ -401,28 +410,28 @@ class Decompiler:
         print("=== Stage 3: rule + neural + LLM refinement ===")
         for round_index in range(llm_rounds):
             print(f"--- full refinement round {round_index + 1}/{llm_rounds} ---")
-            improved = self.apply_synth_repair(
-                topk=topk,
-                seed_map=seed_map,
-                num_workers=num_workers,
-                max_steps=rule_max_steps,
-                timeout_s=rule_timeout_s,
-                seed=seed + rule_neural_rounds + round_index,
-                candidates_per_round=rule_candidates_per_round,
-            )
-            self.print_stage_summary(
-                f"Phase 3 round {round_index + 1} rule", improved
-            )
-            improved = self._run_with_model(
-                neural_model,
-                self.apply_seed_repair,
-                seed_map=seed_map,
-                n_repeats=neural_repair_repeats,
-                include_target_asm=False,
-            )
-            self.print_stage_summary(
-                f"Phase 3 round {round_index + 1} neural", improved or 0
-            )
+          # improved = self.apply_synth_repair(
+          #     topk=topk,
+          #     seed_map=seed_map,
+          #     num_workers=num_workers,
+          #     max_steps=rule_max_steps,
+          #     timeout_s=rule_timeout_s,
+          #     seed=seed + rule_neural_rounds + round_index,
+          #     candidates_per_round=rule_candidates_per_round,
+          # )
+          # self.print_stage_summary(
+          #     f"Phase 3 round {round_index + 1} rule", improved
+          # )
+          # improved = self._run_with_model(
+          #     neural_model,
+          #     self.apply_seed_repair,
+          #     seed_map=seed_map,
+          #     n_repeats=neural_repair_repeats,
+          #     include_target_asm=False,
+          # )
+          # self.print_stage_summary(
+          #     f"Phase 3 round {round_index + 1} neural", improved or 0
+          # )
             improved = self._run_with_model(
                 llm_model,
                 self.apply_seed_repair,
@@ -435,7 +444,7 @@ class Decompiler:
                 fix_compile_errors=True,
             )
             self.print_stage_summary(
-                f"Phase 3 round {round_index + 1} LLM", improved or 0
+                f"Phase 3 round {round_index + 1} LLM", improved
             )
         if 3 in phase_json_paths:
             self.export_records_json(phase_json_paths[3])
@@ -546,26 +555,35 @@ class Decompiler:
         return topk_map
 
     def build_seed_map(self, k: int = 5):
-        """Freeze the Stage-1 top-k as independent refinement trajectories."""
+        """Snapshot the current top-k as independent refinement trajectories."""
         seed_map = {}
+        missing_config_count = 0
         for name, instance in self.instances.items():
             seeds = []
             for code in instance.get_topk_codes(k):
                 pred_asm = instance.code2asm.get(code)
                 compile_error = None
                 if pred_asm is None:
-                    try:
-                        instance.compiler.apply(
-                            code,
-                            self._get_instance_compile_config(instance),
-                            raise_on_error=True,
+                    config = self._get_instance_compile_config(instance)
+                    if config is None:
+                        missing_config_count += 1
+                        compile_error = (
+                            "No compiler config was selected for this task."
                         )
-                    except CompilationError as exc:
-                        compile_error = "\n".join(
-                            part for part in [
-                                f"{exc.stage}: {exc}", exc.stderr, exc.stdout,
-                            ] if part
-                        )[-12000:]
+                    else:
+                        try:
+                            instance.compiler.apply(
+                                code,
+                                config,
+                                raise_on_error=True,
+                            )
+                        except CompilationError as exc:
+                            compile_error = "\n".join(
+                                part for part in [
+                                    f"{exc.stage}: {exc}", exc.stderr,
+                                    exc.stdout,
+                                ] if part
+                            )[-12000:]
                 seeds.append({
                     "code": code,
                     "asm": pred_asm,
@@ -574,6 +592,11 @@ class Decompiler:
                 })
             if seeds:
                 seed_map[name] = seeds
+        if missing_config_count:
+            print(
+                f"[WARN] retained {missing_config_count} seeds without a "
+                "selected compiler config; refinement will skip them."
+            )
         return seed_map
 
     def apply_seed_repair(
@@ -645,7 +668,7 @@ class Decompiler:
             metadata.append((name, seed_index, code))
 
         samples = compile_codes(compile_inputs) if compile_inputs else []
-        improved = 0
+        improved_names = set()
         for (name, seed_index, code), sample in zip(metadata, samples):
             if sample is None:
                 continue
@@ -661,9 +684,13 @@ class Decompiler:
                     "dist": sample.dist,
                     "compile_error": None,
                 }
-                improved += 1
-        print(f"[INFO] seed repair improved {improved} trajectories.")
-        return improved
+                improved_names.add(name)
+        improved_names = sorted(improved_names)
+        print(
+            f"[INFO] seed repair improved {len(improved_names)} tasks: "
+            f"{improved_names}"
+        )
+        return improved_names
 
     def apply_neural_repair(
         self,
@@ -760,7 +787,7 @@ class Decompiler:
             seed=seed,
             pass_probs=pass_probs,
         )
-        results = repairer.apply(
+        return repairer.apply(
             topk=topk,
             num_workers=num_workers,
             max_steps=max_steps,
@@ -768,7 +795,6 @@ class Decompiler:
             candidates_per_round=candidates_per_round,
             seed_map=seed_map,
         )
-        return results
 
     def get_bests(self, with_dist: bool = False):
         res = {}
@@ -790,12 +816,17 @@ class Decompiler:
         payload = {}
         for name, instance in self.instances.items():
             preds, asms, dists = instance.export_records()
+            best_config = instance.get_best_config()
             payload[name] = {
                 "gt_asm": instance.asm,
-                "config": instance.best_config.to_str() if instance.best_config is not None else None,
+                "config": (
+                    best_config.to_str()
+                    if best_config is not None else None
+                ),
                 "preds": preds,
                 "asms": asms,
                 "dists": dists,
+                "configs": instance.export_record_configs(),
             }
 
         os.makedirs(os.path.dirname(out_file) or ".", exist_ok=True)
@@ -816,12 +847,20 @@ class Decompiler:
             preds = info.get("preds", [])
             asms = info.get("asms", [])
             dists = info.get("dists", [])
+            record_configs = info.get("configs")
 
             if self.instances[task_name].asm != gt_asm:
                 raise ValueError(f"gt_asm mismatch for task {task_name}")
 
             if not (len(preds) == len(asms) == len(dists)):
                 raise ValueError(f"Invalid record length for task {task_name}")
+            if (
+                record_configs is not None
+                and len(record_configs) != len(preds)
+            ):
+                raise ValueError(
+                    f"Invalid record config length for task {task_name}"
+                )
 
             instance = self.instances[task_name]
 
@@ -831,14 +870,30 @@ class Decompiler:
                 instance.best_config = cfg
                 loaded_configs.append(config_str)
 
-            for pred, pred_asm, dist in zip(preds, asms, dists):
+            if record_configs is None:
+                # Backward compatibility: old checkpoints only stored one
+                # task-level config.
+                record_configs = [config_str] * len(preds)
+
+            for pred, pred_asm, dist, record_config_str in zip(
+                preds, asms, dists, record_configs
+            ):
                 if contains_inline_asm(pred):
                     print(
                         f"[WARN] rejected inline-asm record for "
                         f"{task_name}."
                     )
                     continue
-                instance.add_serialized_record(pred=pred, pred_asm=pred_asm, dist=dist)
+                record_config = None
+                if record_config_str is not None:
+                    record_config = Config()
+                    record_config.from_str(record_config_str)
+                instance.add_serialized_record(
+                    pred=pred,
+                    pred_asm=pred_asm,
+                    dist=dist,
+                    config=record_config,
+                )
 
         if len(loaded_configs) > 0 and all(x == loaded_configs[0] for x in loaded_configs):
             cfg = Config()
@@ -914,7 +969,7 @@ class Decompiler:
             pred = info["pred"]
             if pred is None:
                 continue
-            instance_config = self.instances[task_name].best_config
+            instance_config = self.instances[task_name].get_best_config()
             if instance_config is not None:
                 configs[task_name] = instance_config.to_str()
             out_path = os.path.join(decompile_path, f"{task_name}.c")
@@ -944,6 +999,7 @@ class DecompilerInstance:
         self.code_score = {}
         self.config_score = {}
         self.code2asm = {}
+        self.code2config = {}
 
         self.code_order = []
         self.best_config = None
@@ -970,6 +1026,13 @@ class DecompilerInstance:
             dists.append(1 - self.code_score[code])
 
         return preds, asms, dists
+
+    def export_record_configs(self):
+        return [
+            self.code2config[code].to_str()
+            if self.code2config.get(code) is not None else None
+            for code in self.code_order
+        ]
 
     def get_topk_codes(self, k: int):
         tups = [(code, score) for code, score in self.code_score.items()]
@@ -1002,16 +1065,26 @@ class DecompilerInstance:
 
         score = 1 - sample.dist
 
-        if sample.code not in self.code_score:
+        old_score = self.code_score.get(sample.code)
+        if old_score is None:
             self.code_score[sample.code] = score
             self.code2asm[sample.code] = sample.asm
+            self.code2config[sample.code] = sample.config
         else:
-            if self.code_score[sample.code] < score:
+            if old_score < score:
                 self.code2asm[sample.code] = sample.asm
+                self.code2config[sample.code] = sample.config
+            elif old_score == score and self.code2config.get(sample.code) is None:
+                self.code2config[sample.code] = sample.config
             self.code_score[sample.code] = max(
                 self.code_score[sample.code],
                 score,
             )
+
+        if sample.dist == 0 and sample.config is not None:
+            # Phase-1 exact matches must carry the compiler configuration
+            # which produced the matching assembly.
+            self.best_config = sample.config
 
         if sample.config is not None:
             if sample.config not in self.config_score:
@@ -1022,7 +1095,7 @@ class DecompilerInstance:
                     score,
                 )
 
-    def add_serialized_record(self, pred, pred_asm, dist):
+    def add_serialized_record(self, pred, pred_asm, dist, config=None):
         if pred is None:
             return
 
@@ -1033,13 +1106,28 @@ class DecompilerInstance:
         if pred not in self.code_score:
             self.code_score[pred] = score
             self.code2asm[pred] = pred_asm
+            self.code2config[pred] = config
         else:
+            old_score = self.code_score[pred]
             self.code_score[pred] = max(self.code_score[pred], score)
-            if self.code2asm.get(pred) is None and pred_asm is not None:
+            if old_score < score or (
+                self.code2asm.get(pred) is None and pred_asm is not None
+            ):
                 self.code2asm[pred] = pred_asm
+                self.code2config[pred] = config
+            elif self.code2config.get(pred) is None and config is not None:
+                self.code2config[pred] = config
 
         if dist == 0:
             self.solved = True
+            if config is not None:
+                self.best_config = config
+
+    def get_best_config(self):
+        pred, _ = self.find_best()
+        if pred is not None and self.code2config.get(pred) is not None:
+            return self.code2config[pred]
+        return self.best_config
 
     def find_best(self, k: int = None):
         best_pred = None

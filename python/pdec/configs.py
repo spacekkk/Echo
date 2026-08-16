@@ -3,9 +3,49 @@ import os
 import random
 import difflib
 import re
+import shlex
+from collections.abc import Mapping
 
 
 config_end_token = "\n// <|end_of_config|>\n"
+
+
+def config_from_environment(
+    environ: Mapping[str, str] | None = None,
+    *,
+    compiler_key: str = "DEFAULT_CC",
+    flags_key: str = "DEFAULT_CC_FLAG",
+) -> tuple["Config", str, str, list[str]]:
+    """Build a compiler config from shell-style environment variables.
+
+    The returned metadata keeps command-line entry points from having to
+    parse the same variables again for status messages.  ``environ`` is
+    injectable so callers and tests are not tied to process-global state.
+    """
+    source = os.environ if environ is None else environ
+    compiler = source[compiler_key]
+    flags_text = source[flags_key]
+    flags = shlex.split(flags_text)
+    return Config(compiler=compiler, flags=flags), compiler, flags_text, flags
+
+
+def prediction_configs(code: str, default: "Config") -> list["Config"]:
+    """Return prediction config first, followed by the default fallback.
+
+    Invalid config text is treated like a failed prediction and falls back to
+    the benchmark configuration.  Duplicate defaults are removed.
+    """
+    configs = []
+    if code and "// Config:" in code:
+        try:
+            predicted = Config()
+            predicted.from_code(code)
+            configs.append(predicted)
+        except (TypeError, ValueError):
+            pass
+    if not configs or configs[0].compiler != default.compiler or configs[0].flags != default.flags:
+        configs.append(default)
+    return configs
 
 
 # ------------------------------------------------------------

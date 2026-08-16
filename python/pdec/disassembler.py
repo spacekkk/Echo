@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -61,6 +62,14 @@ _AUXILIARY_DIRECTIVE_RE = re.compile(
     r"protected|weak)\b",
     re.IGNORECASE,
 )
+_STRING_DATA_DIRECTIVE_RE = re.compile(
+    r"^\s*\.(?:ascii|string|asciz)\b",
+    re.IGNORECASE,
+)
+_SINGLE_STRING_DIRECTIVE_RE = re.compile(
+    r'^\s*\.(ascii|string)\s+"((?:\\.|[^"\\])*)"\s*$',
+    re.IGNORECASE,
+)
 
 
 def _strip_plt(text: str) -> str:
@@ -69,6 +78,10 @@ def _strip_plt(text: str) -> str:
 
 def _symbol_tokens(text: str):
     """Yield symbol-like operands, excluding assembler mnemonics/directives."""
+    # String payloads are bytes, not assembler expressions.  In particular,
+    # text such as ``[main]`` must not create a function dependency.
+    if _STRING_DATA_DIRECTIVE_RE.match(text):
+        return
     code = text.split("#", 1)[0]
     for match in _SYMBOL_RE.finditer(code):
         token = match.group(1)
@@ -196,6 +209,42 @@ def _remove_nops(lines: list[str]):
         if not _is_nop_bytes(values):
             output.extend(lines[index:end])
         index = end
+    return output
+
+
+def _merge_ascii_string_runs(lines: list[str]):
+    """Merge only consecutive .ascii fragments ending in one .string."""
+    output = []
+    index = 0
+    while index < len(lines):
+        first = _SINGLE_STRING_DIRECTIVE_RE.match(lines[index])
+        if not first or first.group(1).lower() != "ascii":
+            output.append(lines[index])
+            index += 1
+            continue
+
+        fragments = []
+        end = index
+        while end < len(lines):
+            match = _SINGLE_STRING_DIRECTIVE_RE.match(lines[end])
+            if not match or match.group(1).lower() != "ascii":
+                break
+            fragments.append(match.group(2))
+            end += 1
+
+        terminal = (
+            _SINGLE_STRING_DIRECTIVE_RE.match(lines[end])
+            if end < len(lines)
+            else None
+        )
+        if terminal and terminal.group(1).lower() == "string":
+            fragments.append(terminal.group(2))
+            output.append(f'.string "{"".join(fragments)}"')
+            index = end + 1
+        else:
+            output.extend(lines[index:end])
+            index = end
+
     return output
 
 
@@ -374,7 +423,7 @@ class _DDisasmImage:
             ):
                 continue
             body.append(stripped)
-        return body
+        return _merge_ascii_string_runs(body)
 
     def normalize(
         self,
@@ -489,6 +538,10 @@ class _DDisasmImage:
         }
 
         def rewrite(line: str):
+            # Preserve literal bytes exactly.  Symbol replacement is only
+            # meaningful in instructions and data expressions such as .quad.
+            if _STRING_DATA_DIRECTIVE_RE.match(line):
+                return line
             line = _strip_plt(line)
             replacements = {}
             replacements.update(bb_map)
@@ -691,6 +744,13 @@ class DisAssembler:
             raise FileNotFoundError(fpath)
         return _DDisasmImage(self._run_ddisasm(path))
 
+    def disassemble_image(self, fpath: str) -> str:
+        """Return the complete, unfiltered DDisasm assembly for an image."""
+        path = Path(fpath)
+        if not path.is_file():
+            raise FileNotFoundError(fpath)
+        return self._run_ddisasm(path)
+
     def discover_functions(self, fpath: str):
         image = self._image(fpath)
         discovered = []
@@ -771,6 +831,242 @@ class DisAssembler:
             "DisAssembler no longer invokes Ghidra; use a dedicated "
             "decompiler for pseudocode"
         )
+
+
+def is_binary_file(path: os.PathLike[str] | str) -> bool:
+    """Return whether ``path`` starts with a supported executable header."""
+    try:
+        with open(path, "rb") as stream:
+            magic = stream.read(4)
+    except OSError:
+        return False
+    return (
+        magic == b"\x7fELF"
+        or magic[:2] == b"MZ"
+        or magic
+        in {
+            b"\xfe\xed\xfa\xce",
+            b"\xce\xfa\xed\xfe",
+            b"\xfe\xed\xfa\xcf",
+            b"\xcf\xfa\xed\xfe",
+            b"\xca\xfe\xba\xbe",
+            b"\xbe\xba\xfe\xca",
+        }
+    )
+
+
+def load_function_manifest(
+    benchmark_dir: os.PathLike[str] | str,
+    *,
+    filename: str = "functions.tsv",
+) -> list[dict] | None:
+    """Load function ranges from a tab-separated benchmark manifest."""
+    benchmark_dir = os.path.abspath(os.fspath(benchmark_dir))
+    manifest_path = os.path.join(benchmark_dir, filename)
+    if not os.path.isfile(manifest_path):
+        return None
+
+    tasks = []
+    seen = set()
+    with open(manifest_path, encoding="utf-8") as stream:
+        for line_number, raw_line in enumerate(stream, 1):
+            line = raw_line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) != 5:
+                raise ValueError(
+                    f"{manifest_path}:{line_number}: expected 5 "
+                    "tab-separated fields"
+                )
+            task_name, binary_rel, func_name, entry_text, ranges_text = fields
+            if task_name in seen:
+                raise ValueError(
+                    f"{manifest_path}:{line_number}: duplicate task name "
+                    f"{task_name!r}"
+                )
+            seen.add(task_name)
+            binary_path = os.path.abspath(os.path.join(benchmark_dir, binary_rel))
+            if not os.path.isfile(binary_path):
+                raise FileNotFoundError(
+                    f"{manifest_path}:{line_number}: binary does not exist: "
+                    f"{binary_path}"
+                )
+            try:
+                ranges = [
+                    tuple(int(value, 0) for value in item.split("-", 1))
+                    for item in ranges_text.split(",")
+                    if item
+                ]
+            except ValueError as exc:
+                raise ValueError(
+                    f"{manifest_path}:{line_number}: invalid function range"
+                ) from exc
+            if not ranges or any(len(item) != 2 for item in ranges):
+                raise ValueError(
+                    f"{manifest_path}:{line_number}: no function ranges"
+                )
+            tasks.append(
+                {
+                    "task_name": task_name,
+                    "binary_path": binary_path,
+                    "func_name": func_name,
+                    "entry": int(entry_text, 0),
+                    "ranges": ranges,
+                }
+            )
+    if not tasks:
+        raise RuntimeError(f"No function tasks found in {manifest_path}")
+    return tasks
+
+
+def _disassemble_binary_job(job):
+    path, infer_bound = job
+    try:
+        assembly = DisAssembler(infer_bound=infer_bound).apply(path)
+        return path, assembly, None if assembly is not None else "DisAssembler.apply returned None"
+    except Exception as exc:
+        return path, None, repr(exc)
+
+
+def _disassemble_manifest_job(task):
+    try:
+        assembly = DisAssembler(
+            data_info=True,
+            func_name=task["func_name"],
+            func_entry=task["entry"],
+            func_ranges=task["ranges"],
+            infer_bound=True,
+        ).apply(task["binary_path"])
+        if assembly is None:
+            return task["task_name"], None, "DisAssembler.apply returned None"
+        lines = assembly.splitlines()
+        if lines:
+            lines[0] = "func0"
+        return task["task_name"], "\n".join(lines).rstrip("\n"), None
+    except Exception as exc:
+        return task["task_name"], None, repr(exc)
+
+
+def parallel_disassemble(
+    binary_paths,
+    *,
+    num_workers: int | None = None,
+    chunksize: int = 1,
+    infer_bound: bool = False,
+    progress: bool = True,
+) -> tuple[list[str | None], dict[str, str]]:
+    """Disassemble paths concurrently, preserving input order.
+
+    Returns ``(assemblies, errors)`` instead of printing failures so library
+    callers can choose their own reporting policy.
+    """
+    paths = [os.fspath(path) for path in binary_paths]
+    if infer_bound and num_workers is None:
+        num_workers = 16
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
+        results = list(
+            tqdm(
+                executor.map(
+                    _disassemble_binary_job,
+                    ((path, infer_bound) for path in paths),
+                    chunksize=chunksize,
+                ),
+                total=len(paths),
+                desc="Disassembling",
+                disable=not progress,
+            )
+        )
+    by_path = {path: assembly for path, assembly, _ in results}
+    errors = {path: error for path, _, error in results if error is not None}
+    return [by_path.get(path) for path in paths], errors
+
+
+def parallel_disassemble_manifest(
+    tasks,
+    *,
+    num_workers: int | None = None,
+    chunksize: int = 1,
+    progress: bool = True,
+) -> tuple[list[str | None], dict[str, str]]:
+    """Disassemble manifest-selected functions, preserving task order."""
+    tasks = list(tasks)
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
+        results = list(
+            tqdm(
+                executor.map(_disassemble_manifest_job, tasks, chunksize=chunksize),
+                total=len(tasks),
+                desc="Disassembling functions",
+                disable=not progress,
+            )
+        )
+    by_name = {name: assembly for name, assembly, _ in results}
+    errors = {name: error for name, _, error in results if error is not None}
+    return [by_name.get(task["task_name"]) for task in tasks], errors
+
+
+def collect_benchmark_tasks(
+    benchmark_name: str,
+    *,
+    benchmarks_root: os.PathLike[str] | str = "../../benchmarks",
+    num_workers: int | None = None,
+    disasm_chunksize: int = 1,
+    limit: int = 0,
+    infer_bound: bool = False,
+    progress: bool = True,
+) -> tuple[str, list[str], list[str]]:
+    """Discover and disassemble all usable tasks in a benchmark directory."""
+    benchmark_dir = os.path.join(os.fspath(benchmarks_root), benchmark_name)
+    manifest_tasks = load_function_manifest(benchmark_dir)
+    if manifest_tasks is not None:
+        selected = manifest_tasks[:limit] if limit else manifest_tasks
+        assemblies, errors = parallel_disassemble_manifest(
+            selected,
+            num_workers=num_workers,
+            chunksize=disasm_chunksize,
+            progress=progress,
+        )
+        pairs = [
+            (task["task_name"], assembly)
+            for task, assembly in zip(selected, assemblies)
+            if assembly is not None
+        ]
+    else:
+        binary_dir = os.path.join(benchmark_dir, ".binary")
+        if not os.path.isdir(binary_dir):
+            raise FileNotFoundError(f"Binary directory does not exist: {binary_dir}")
+        filenames = sorted(
+            name
+            for name in os.listdir(binary_dir)
+            if is_binary_file(os.path.join(binary_dir, name))
+        )
+        if limit:
+            filenames = filenames[:limit]
+        if not filenames:
+            raise RuntimeError(f"No binary files found under {binary_dir}")
+        paths = [os.path.join(binary_dir, name) for name in filenames]
+        assemblies, errors = parallel_disassemble(
+            paths,
+            num_workers=num_workers,
+            chunksize=disasm_chunksize,
+            infer_bound=infer_bound,
+            progress=progress,
+        )
+        pairs = [
+            (name.removesuffix(".o"), assembly)
+            for name, assembly in zip(filenames, assemblies)
+            if assembly is not None
+        ]
+    if errors:
+        print(f"[WARN] {len(errors)} disassembly failures:")
+        for name, error in errors.items():
+            print(f"  - {name}: {error}")
+    if not pairs:
+        raise RuntimeError(
+            f"No valid assembly was produced for benchmark {benchmark_name}."
+        )
+    names, assemblies = zip(*pairs)
+    return benchmark_dir, list(names), list(assemblies)
 
 
 def main():

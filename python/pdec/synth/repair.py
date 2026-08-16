@@ -230,11 +230,11 @@ class SynthRepairer:
         )
         if not jobs:
             print("[INFO] no unsolved candidates for synth repair.")
-            return 0
+            return []
 
         results = self._parallel_search(jobs, num_workers)
-        improved = 0
-        solved = 0
+        improved_names = set()
+        solved_names = set()
 
         for result in results:
             name = result["name"]
@@ -258,7 +258,7 @@ class SynthRepairer:
                     pred_asm=result["best_pred_asm"],
                     dist=new_dist,
                 )
-                improved += 1
+                improved_names.add(name)
                 if seed_map is not None:
                     seed_map[name][result["seed_index"]] = {
                         "code": result["best_pred"],
@@ -266,11 +266,12 @@ class SynthRepairer:
                         "dist": new_dist,
                     }
                 if new_dist == 0:
-                    solved += 1
+                    solved_names.add(name)
 
-        unit = "seed trajectories" if seed_map is not None else "tasks"
+        improved_names = sorted(improved_names)
+        solved_names = sorted(solved_names)
         print(
-            f"[INFO] synth repair improved {improved} {unit} "
-            f"and solved {solved} {unit}."
+            f"[INFO] synth repair improved {len(improved_names)} tasks: "
+            f"{improved_names}; solved {len(solved_names)} tasks."
         )
-        return improved
+        return improved_names

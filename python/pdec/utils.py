@@ -11,6 +11,27 @@ import os
 import shutil
 from clang import cindex
 
+
+def reset_directory(path: os.PathLike[str] | str) -> None:
+    """Replace ``path`` with an empty directory."""
+    path = os.fspath(path)
+    if os.path.exists(path):
+        shutil.rmtree(path)
+    os.makedirs(path, exist_ok=True)
+
+
+def sanitize_filename_component(value: str, *, empty: str = "default") -> str:
+    """Convert a shell-style option string into a portable filename part."""
+    import shlex
+
+    parts = shlex.split(value)
+    if not parts:
+        return empty
+    return "_".join(
+        part.lstrip("-").replace("/", "_").replace("=", "-").replace(" ", "_")
+        for part in parts
+    )
+
 def filter_code(code: str):
     if code == None:
         return True
@@ -67,6 +88,17 @@ def simplify_asm(asm: str):
     text = text.replace(", ", ",")
     text = text.replace(".BB_", "L")
     return text + data
+
+def get_asm_inst_num(asm: str):
+    if asm == None:
+        return 0
+    lines = asm.splitlines(keepends=True)
+    split_idx = None
+    for i, line in enumerate(lines):
+        if line.startswith(("CONSTANTS", "DATA")):
+            return i
+    return i
+
 
 def get_asm_name(asm: str):
     name_line = asm.split("\n")[0]

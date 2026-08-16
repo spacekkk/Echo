@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate readable assembly diffs for the current .decompile outputs.
+"""Generate readable assembly diffs for the best prediction of each task.
 
 The PDec record contains the ground-truth disassembly and the disassembly
 obtained after compiling each prediction with the task's evaluation config.
@@ -22,7 +22,8 @@ DEFAULT_RECORD = (
   # / "../../tests/main/records/coreutils_pdec-1.3b_10_1_nd.json"
   # / "../../tests/main/records/coreutils_pdec-1.3b_10_1_pdec-1.3b_2_3_repair.json"
   # / "/nfs_global/S/bijun/work/super/PDec/scripts/decompile/records/coreutils_pdec-1.3b_10_10_pdec-1.3b_2_10_repair.json"
-    / "/nfs_global/S/bijun/work/super/PDec/scripts/decompile/records/coreutils_pdec-1.3b_pipeline_10_10_3.json"
+  # / "/nfs_global/S/bijun/work/super/PDec/scripts/decompile/records/coreutils_pdec-1.3b_pipeline_10_10_3.json"
+    / "/nfs_global/S/bijun/work/super/PDec/scripts/decompile/records/mirai_built_pdec-l_pipeline_1_0_0.phase_3.json"
 ).resolve()
 
 
@@ -32,14 +33,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--decompile-dir", type=Path, default=SCRIPT_DIR / ".decompile")
     parser.add_argument("--output-dir", type=Path, default=SCRIPT_DIR / ".diff")
     return parser.parse_args()
-
-
-def find_prediction(record: dict, source: str) -> int | None:
-    """Return the record index matching a dumped prediction."""
-    for index, prediction in enumerate(record.get("preds", [])):
-        if prediction is not None and prediction.strip() == source.strip():
-            return index
-    return None
 
 
 def main() -> None:
@@ -60,15 +53,29 @@ def main() -> None:
             missing.append(f"{task_name}: task absent from record")
             continue
 
-        source = source_path.read_text(encoding="utf-8")
-        index = find_prediction(record, source)
-        if index is None:
-            missing.append(f"{task_name}: current C source absent from record")
+        predictions = record.get("preds", [])
+        assemblies = record.get("asms", [])
+        distances = record.get("dists", [])
+        if not (len(predictions) == len(assemblies) == len(distances)):
+            missing.append(f"{task_name}: record arrays have different lengths")
             continue
 
+        candidates = [
+            (distance, index)
+            for index, (prediction, distance) in enumerate(
+                zip(predictions, distances)
+            )
+            if prediction is not None and distance is not None
+        ]
+        if not candidates:
+            missing.append(f"{task_name}: no prediction with a valid distance")
+            continue
+
+        _, index = min(candidates)
+        source = predictions[index]
         truth_asm = record["gt_asm"]
-        pred_asm = record["asms"][index]
-        distance = record["dists"][index]
+        pred_asm = assemblies[index]
+        distance = distances[index]
         config = record.get("config") or "(unknown)"
 
         task_dir = args.output_dir / task_name
@@ -118,6 +125,8 @@ def main() -> None:
     )
     (args.output_dir / "README.txt").write_text(
         "Each task directory contains truth.asm, pred.asm, and asm.diff.\n"
+        "The source and predicted assembly use the same record candidate with\n"
+        "the smallest distance (the earliest candidate wins a tie).\n"
         "The diff direction is pred.asm -> truth.asm.\n"
         "Distance is character-level Levenshtein distance normalized by the\n"
         "longer assembly string plus one, matching pdec.utils.edit_dist().\n"

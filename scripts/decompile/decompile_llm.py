@@ -2,13 +2,11 @@ import argparse
 import os
 import re
 
-from decompile_pdec import (
-    collect_tasks,
-    get_default_config,
-    reset_directory,
-)
+from pdec.configs import config_from_environment
 from pdec.decompiler import Decompiler
+from pdec.disassembler import collect_benchmark_tasks
 from pdec.llm_query import OfficialLLMModel
+from pdec.utils import reset_directory
 
 
 def _record_tag(value):
@@ -98,7 +96,7 @@ def main(argv=None):
         raise ValueError("--limit must be zero or greater")
     print(args)
 
-    bench_dir, task_names, asms = collect_tasks(
+    bench_dir, task_names, asms = collect_benchmark_tasks(
         args.bench,
         num_workers=args.jobs,
         disasm_chunksize=args.disasm_chunksize,
@@ -118,7 +116,7 @@ def main(argv=None):
     config = None
     if args.known_configs:
         config, default_cc, default_cc_flag, default_cc_flags = (
-            get_default_config()
+            config_from_environment()
         )
         print(f"[config] DEFAULT_CC      = {default_cc}")
         print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")

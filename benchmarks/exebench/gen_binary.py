@@ -1,6 +1,5 @@
 import json
 import os
-import shlex
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from multiprocessing import get_context
 from pathlib import Path
@@ -8,24 +7,19 @@ from pathlib import Path
 from tqdm import tqdm
 
 from pdec.compiler import Compiler
-from pdec.configs import Config
+from pdec.configs import Config, config_from_environment
+from pdec.disassembler import DisAssembler
 from pdec.normalize import normalize_c_code
 from pdec.utils import format_c_code
-
-
-def get_default_config_values():
-    default_cc = os.environ["DEFAULT_CC"]
-    default_cc_flag = os.environ["DEFAULT_CC_FLAG"]
-    default_cc_flags = shlex.split(default_cc_flag)
-
-    return default_cc, default_cc_flag, default_cc_flags
 
 
 def build_one(row, default_cc, default_cc_flags):
     """Compile one task in a worker process."""
     task_name = row["task_name"]
-    c_path = Path(".c") / f"{task_name}.c"
+    source_path = Path(".source") / f"{task_name}.c"
     o_path = Path(".binary") / f"{task_name}.o"
+    s_path = Path(".s") / f"{task_name}.s"
+    all_asm_path = Path(".asm_all") / f"{task_name}.s"
 
     func_dep = row.get("real_deps", "")
     func_body = row.get("func_def", "")
@@ -35,7 +29,7 @@ def build_one(row, default_cc, default_cc_flags):
     code = normalize_c_code(code)
 
     try:
-        c_path.write_text(code, encoding="utf-8")
+        source_path.write_text(code, encoding="utf-8")
 
         config = Config(
             compiler=default_cc,
@@ -49,6 +43,14 @@ def build_one(row, default_cc, default_cc_flags):
     if asm is None:
         return task_name, "Compiler.apply returned None"
 
+    if not asm.splitlines() or asm.splitlines()[0].rstrip(":") != "func0":
+        return task_name, "filtered assembly is not func0"
+    s_path.write_text(asm, encoding="utf-8")
+    all_asm_path.write_text(
+        DisAssembler().disassemble_image(o_path),
+        encoding="utf-8",
+    )
+
     return task_name, None
 
 
@@ -57,11 +59,10 @@ def main():
         data = json.load(f)
 
     Path(".binary").mkdir(parents=True, exist_ok=True)
-    Path(".c").mkdir(parents=True, exist_ok=True)
+    for directory in (".source", ".s", ".asm_all"):
+        Path(directory).mkdir(parents=True, exist_ok=True)
 
-    default_cc, default_cc_flag, default_cc_flags = (
-        get_default_config_values()
-    )
+    _, default_cc, default_cc_flag, default_cc_flags = config_from_environment()
 
     try:
         num_workers = int(

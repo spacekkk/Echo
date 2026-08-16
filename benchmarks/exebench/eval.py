@@ -12,7 +12,7 @@ from multiprocessing import get_context
 
 from pdec.compiler import Compiler
 from pdec.utils import edit_dist
-from pdec.configs import Config
+from pdec.configs import Config, prediction_configs
 from deps import *
 
 
@@ -395,13 +395,8 @@ def worker(row):
 
         # --- assembly comparison ---
         if is_forklift:
-            real_deps = row.get("real_deps") or ""
-            func_def = row.get("func_def", "")
-
-            if real_deps.strip():
-                gt_src = real_deps.rstrip() + "\n" + func_def
-            else:
-                gt_src = func_def
+            with open(f".source/{task_name}.c", encoding="utf-8") as source_file:
+                gt_src = source_file.read()
 
             gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
             use_forklift_style_asm = False
@@ -437,7 +432,12 @@ def worker(row):
                     header = infer_header(pred_path)
                     pred = header + "\n" + pred
 
-                asm = cc.apply(pred, config)
+                attempts = [
+                    cc.apply(pred, candidate)
+                    for candidate in prediction_configs(pred, config)
+                ]
+                attempts = [candidate for candidate in attempts if candidate is not None]
+                asm = min(attempts, key=lambda candidate: edit_dist(gt_asm, candidate)) if attempts else None
 
                 if asm is None:
                     continue

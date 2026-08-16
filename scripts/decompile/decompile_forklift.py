@@ -73,60 +73,24 @@ _HF_MODELS = {
 # Benchmark loaders — yield (task_name, fname, func_def, deps)
 # ---------------------------------------------------------------------------
 
+def _load_source(bench_dir, task_name):
+    path = os.path.join(bench_dir, '.source', f'{task_name}.c')
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
 def _load_synthesis(bench_dir):
     with open(os.path.join(bench_dir, 'data.json')) as f:
         data = json.load(f)
-    for fname, entry in data.items():
-        deps     = entry.get('real_deps') or ''
-        func_def = entry.get('ref.c', '')
-        yield fname, fname, func_def, deps
+    for task_name in data:
+        yield task_name, 'func0', _load_source(bench_dir, task_name), ''
 
 
 def _load_exebench(bench_dir):
     with open(os.path.join(bench_dir, 'data.json')) as f:
         data = json.load(f)
-
-    # PDec's local ExeBench snapshot only stores GCC assembly.  Forklift's
-    # paper/HF benchmark stores the Clang O3 input assembly and Clang IR
-    # targets in the `clang` revision, so use those rows directly for the
-    # model input instead of recompiling locally.
-    hf_rows = {}
-    try:
-        from datasets import load_dataset
-        wanted = {(entry['path'], entry['fname']) for entry in data}
-        ds = load_dataset(
-            'jordiae/exebench',
-            split='test_synth',
-            revision='clang',
-            subsets=['test_synth'],
-            streaming=True,
-        )
-        for idx, row in enumerate(ds):
-            if idx >= 512 or len(hf_rows) == len(wanted):
-                break
-            key = (row.get('path'), row.get('fname'))
-            if key in wanted:
-                renamed_targets = []
-                renamed_codes = []
-                for target, code in zip(row['asm']['target'], row['asm']['code']):
-                    if target.startswith('angha_'):
-                        target = 'real_' + target[len('angha_'):]
-                    renamed_targets.append(target)
-                    renamed_codes.append(code)
-                row = dict(row)
-                row['asm'] = {'target': renamed_targets, 'code': renamed_codes}
-                hf_rows[key] = row
-    except BaseException as exc:
-        print(f'[warn] failed to load Forklift HF ExeBench rows; '
-              f'falling back to local recompilation: {exc}')
-
     for entry in data:
         task_name = entry['task_name']
-        fname     = entry['fname']
-        func_def  = entry.get('func_def', '')
-        deps      = entry.get('synth_deps') or ''
-        model_row = hf_rows.get((entry.get('path'), fname))
-        yield task_name, fname, func_def, deps, model_row
+        yield task_name, 'func0', _load_source(bench_dir, task_name), ''
 
 
 def _load_exebench_real(bench_dir):
@@ -134,9 +98,9 @@ def _load_exebench_real(bench_dir):
         data = json.load(f)
     for entry in data:
         task_name = entry['task_name']
-        fname     = entry['fname']
-        func_def  = entry.get('func_def', '')
-        deps      = entry.get('real_deps') or ''
+        fname     = 'func0'
+        func_def  = _load_source(bench_dir, task_name)
+        deps      = ''
         yield task_name, fname, func_def, deps
 
 
@@ -145,10 +109,7 @@ def _load_human_eval(bench_dir):
         data = json.load(f)
     for entry in data:
         task_name = entry['task_name']
-        fname     = entry.get('func_name') or 'func0'
-        func      = entry.get('func', '')
-        func_dep  = entry.get('func_dep') or ''
-        yield task_name, fname, func, func_dep
+        yield task_name, 'func0', _load_source(bench_dir, task_name), ''
 
 
 _LOADERS = {

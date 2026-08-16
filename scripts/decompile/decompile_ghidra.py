@@ -3,7 +3,6 @@ import json
 import logging
 import os
 import re
-import shlex
 import shutil
 import warnings
 from tqdm import tqdm
@@ -12,10 +11,10 @@ logging.disable(logging.INFO)
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
 from pdec.compiler import Compiler
-from pdec.configs import Config
+from pdec.configs import config_from_environment
+from pdec.disassembler import collect_benchmark_tasks
 from pdec.llm_query import call_llm
 from pdec.utils import edit_dist, safe_run
-from decompile_pdec import collect_tasks
 
 
 INLINE_ASM_RE = re.compile(
@@ -24,13 +23,6 @@ INLINE_ASM_RE = re.compile(
     r"^\s*#\s*pragma\s+GCC\s+target\b)",
     re.MULTILINE,
 )
-
-
-def get_default_config():
-    compiler = os.environ["DEFAULT_CC"]
-    flags_text = os.environ["DEFAULT_CC_FLAG"]
-    flags = shlex.split(flags_text)
-    return Config(compiler=compiler, flags=flags), compiler, flags_text, flags
 
 
 def extract_c_code(text):
@@ -63,7 +55,7 @@ def clean_c_code(text):
 
 
 def collect_inputs(bench_name, jobs=None, chunksize=1, limit=0):
-    bench_dir, names, asms = collect_tasks(
+    bench_dir, names, asms = collect_benchmark_tasks(
         bench_name,
         num_workers=jobs,
         disasm_chunksize=chunksize,
@@ -123,7 +115,7 @@ def compile_candidate(name, raw, compiler, config, tmp_dir, suffix):
 
 def decompile(bench_name, model_name, parallel=32, timeout=240,
               jobs=None, chunksize=1, limit=0, out_file=None, keep_tmp=False):
-    config, cc, flag_text, flags = get_default_config()
+    config, cc, flag_text, flags = config_from_environment()
     print(f"[config] compiler={cc}")
     print(f"[config] flags={flags}")
     bench_dir, tasks = collect_inputs(bench_name, jobs, chunksize, limit)

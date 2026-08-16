@@ -1,40 +1,29 @@
 import os
 import json
-import shlex
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from tqdm import tqdm
 
 from pdec.compiler import Compiler
-from pdec.configs import Config
+from pdec.configs import Config, config_from_environment
+from pdec.disassembler import DisAssembler
 from pdec.utils import format_c_code
 from pdec.normalize import normalize_c_code
-
-
-def get_default_config():
-    default_cc = os.environ["DEFAULT_CC"]
-    default_cc_flag = os.environ["DEFAULT_CC_FLAG"]
-    default_cc_flags = shlex.split(default_cc_flag)
-
-    config = Config(
-        compiler=default_cc,
-        flags=default_cc_flags,
-    )
-
-    return config, default_cc, default_cc_flag, default_cc_flags
 
 
 def build_one(fname, item, default_cc, default_cc_flags):
     c = item["ref.c"]
 
-    c_path = f".c/{fname}.c"
-    o_path = f".binary/{fname}.o"
+    source_path = Path(".source") / f"{fname}.c"
+    binary_path = Path(".binary") / f"{fname}.o"
+    asm_path = Path(".s") / f"{fname}.s"
+    all_asm_path = Path(".asm_all") / f"{fname}.s"
 
     code = format_c_code(c)
     code = normalize_c_code(code)
 
-    with open(c_path, "w") as f:
-        f.write(code)
+    source_path.write_text(code, encoding="utf-8")
 
     # 每个 worker 自己创建 Compiler / Config，避免线程安全问题
     compiler = Compiler()
@@ -43,7 +32,7 @@ def build_one(fname, item, default_cc, default_cc_flags):
         flags=default_cc_flags,
     )
 
-    asm = compiler.apply(code, config, out_path=o_path)
+    asm = compiler.apply(code, config, out_path=str(binary_path))
 
     if asm is None:
         raise RuntimeError(
@@ -51,6 +40,13 @@ def build_one(fname, item, default_cc, default_cc_flags):
             f"with compiler={default_cc}, flags={default_cc_flags}"
         )
 
+    if not asm.splitlines() or asm.splitlines()[0].rstrip(":") != "func0":
+        raise RuntimeError(f"filtered assembly for {fname} is not func0")
+    asm_path.write_text(asm, encoding="utf-8")
+    all_asm_path.write_text(
+        DisAssembler().disassemble_image(binary_path),
+        encoding="utf-8",
+    )
     return fname
 
 
@@ -59,9 +55,10 @@ if __name__ == "__main__":
         data = json.load(f)
 
     os.makedirs(".binary", exist_ok=True)
-    os.makedirs(".c", exist_ok=True)
+    for directory in (".source", ".s", ".asm_all"):
+        os.makedirs(directory, exist_ok=True)
 
-    _, default_cc, default_cc_flag, default_cc_flags = get_default_config()
+    _, default_cc, default_cc_flag, default_cc_flags = config_from_environment()
 
     print(f"[config] DEFAULT_CC      = {default_cc}")
     print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")

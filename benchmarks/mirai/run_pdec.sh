@@ -15,5 +15,5 @@ DEFAULT_CC_FLAG=-O2 \
 PYTHONPATH="${REPO_ROOT}/python" \
   "${PYTHON:-python3}" \
   pdec_single.py \
-  --bench coreutils \
+  --bench mirai_built \
   "$@"

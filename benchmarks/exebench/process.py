@@ -86,7 +86,14 @@ def finalize_row(row, task_idx):
             if key in row and row[key] is not None:
                 row[key] = rename_func_in_text(row[key], old_name, "func0")
 
-    row.pop("asm", None)
+    asm = row.get("asm")
+    if old_name and isinstance(asm, dict):
+        asm["code"] = [
+            re.sub(rf"\b{re.escape(old_name)}\b", "func0", code)
+            if isinstance(code, str)
+            else code
+            for code in (asm.get("code") or [])
+        ]
     row["fname"] = "func0"
     row["task_name"] = f"task_{task_idx}"
     return row

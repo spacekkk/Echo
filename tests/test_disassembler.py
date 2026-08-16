@@ -38,6 +38,12 @@ FUN_402000:
     .quad .L_500010
 .L_500010:
     .string "hello"
+.L_500020:
+    .ascii "[m"
+    .ascii "a"
+    .ascii "i"
+    .ascii "n] "
+    .string "FUN_402000 failed"
 .L_UNUSED:
     .string "unused"
 
@@ -109,6 +115,38 @@ class DDisasmNormalizerTests(unittest.TestCase):
         self.assertNotRegex(output, r"\bnop")
         self.assertNotIn("@PLT", output)
         self.assertNotIn("unused", output)
+
+    def test_preserves_symbols_inside_string_directives(self):
+        assembly = ASSEMBLY.replace(
+            '    .quad .L_500010',
+            '    .quad .L_500020',
+        )
+        image = _DDisasmImage(assembly)
+        function = image.select_function("FUN_401000", 0x401000)
+        output, key_map = image.normalize(function, include_constants=True)
+
+        self.assertIn('\t.string "[main] FUN_402000 failed"', output)
+        self.assertNotIn("\t.ascii", output)
+        self.assertNotIn("F_2 failed", output)
+        self.assertEqual(
+            key_map["functions"],
+            {"FUN_401000": "func0", "FUN_402000": "F_1", ".L_402001": "F_2"},
+        )
+
+    def test_does_not_merge_ascii_without_terminal_string(self):
+        assembly = ASSEMBLY.replace(
+            '    .quad .L_500010',
+            '    .quad .L_500020',
+        ).replace(
+            '    .string "FUN_402000 failed"',
+            '    .ascii "FUN_402000 failed"',
+        )
+        image = _DDisasmImage(assembly)
+        function = image.select_function("FUN_401000", 0x401000)
+        output, _ = image.normalize(function, include_constants=True)
+
+        self.assertIn('\t.ascii "[m"', output)
+        self.assertIn('\t.ascii "FUN_402000 failed"', output)
 
     def test_can_omit_constant_payload(self):
         image = _DDisasmImage(ASSEMBLY)

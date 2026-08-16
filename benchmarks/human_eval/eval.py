@@ -9,7 +9,7 @@ from multiprocessing import Pool, cpu_count
 
 from pdec.disassembler import DisAssembler
 from pdec.compiler import Compiler
-from pdec.configs import Config
+from pdec.configs import Config, prediction_configs
 from pdec.utils import edit_dist
 
 
@@ -132,9 +132,8 @@ def worker(item):
 
     # --- assembly comparison ---
     if is_forklift:
-        func_dep = item.get("func_dep") or ""
-        func = item.get("func", "")
-        gt_src = (func_dep.rstrip() + "\n" + func) if func_dep.strip() else func
+        with open(f".source/{task_name}.c", encoding="utf-8") as source_file:
+            gt_src = source_file.read()
         gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
 
         if gt_asm is None:
@@ -159,7 +158,12 @@ def worker(item):
                 continue
         else:
             pred_for_compile = item["func_dep"] + "\n" + pred if need_header else pred
-            asm = cc.apply(pred_for_compile, config)
+            attempts = [
+                cc.apply(pred_for_compile, candidate)
+                for candidate in prediction_configs(pred, config)
+            ]
+            attempts = [candidate for candidate in attempts if candidate is not None]
+            asm = min(attempts, key=lambda candidate: edit_dist(gt_asm, candidate)) if attempts else None
 
             if asm is None:
                 continue

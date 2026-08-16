@@ -241,15 +241,17 @@ class SladeModel:
 # Each yields  (task_name, fname, c_source_or_None, pre_asm_or_None)
 # ---------------------------------------------------------------------------
 
+def _load_source(bench_dir: str, task_name: str) -> str:
+    path = os.path.join(bench_dir, '.source', f'{task_name}.c')
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
 def _load_synthesis(bench_dir: str):
     """synthesis data.json is a dict keyed by function name."""
     with open(os.path.join(bench_dir, 'data.json')) as f:
         data = json.load(f)
-    for fname, entry in data.items():
-        real_deps = entry.get('real_deps') or ''
-        ref_c     = entry.get('ref.c', '')
-        c_source  = (real_deps.rstrip() + '\n' + ref_c) if real_deps.strip() else ref_c
-        yield fname, fname, c_source, None
+    for task_name in data:
+        yield task_name, 'func0', _load_source(bench_dir, task_name), None
 
 
 def _load_exebench(bench_dir: str):
@@ -261,21 +263,7 @@ def _load_exebench(bench_dir: str):
         data = json.load(f)
     for entry in data:
         task_name   = entry['task_name']
-        fname       = entry['fname']
-        asm_targets = entry.get('asm', {}).get('target', [])
-        asm_codes   = entry.get('asm', {}).get('code',   [])
-        pre_asm = None
-        for t, c in zip(asm_targets, asm_codes):
-            if t == 'angha_gcc_x86_O3' and c:
-                pre_asm = c
-                break
-        if pre_asm:
-            yield task_name, fname, None, pre_asm
-        else:
-            synth_deps = entry.get('synth_deps') or ''
-            func_def   = entry.get('func_def', '')
-            c_source   = (synth_deps.rstrip() + '\n' + func_def) if synth_deps.strip() else func_def
-            yield task_name, fname, c_source, None
+        yield task_name, 'func0', _load_source(bench_dir, task_name), None
 
 
 def _load_exebench_real(bench_dir: str):
@@ -284,11 +272,7 @@ def _load_exebench_real(bench_dir: str):
         data = json.load(f)
     for entry in data:
         task_name = entry['task_name']
-        fname     = entry['fname']
-        real_deps = entry.get('real_deps') or ''
-        func_def  = entry.get('func_def', '')
-        c_source  = (real_deps.rstrip() + '\n' + func_def) if real_deps.strip() else func_def
-        yield task_name, fname, c_source, None
+        yield task_name, 'func0', _load_source(bench_dir, task_name), None
 
 
 def _load_human_eval(bench_dir: str):
@@ -297,11 +281,7 @@ def _load_human_eval(bench_dir: str):
         data = json.load(f)
     for entry in data:
         task_name = entry['task_name']
-        func_name = entry.get('func_name') or 'func0'
-        func_dep  = entry.get('func_dep') or ''
-        func      = entry.get('func', '')
-        c_source  = (func_dep.rstrip() + '\n' + func) if func_dep.strip() else func
-        yield task_name, func_name, c_source, None
+        yield task_name, 'func0', _load_source(bench_dir, task_name), None
 
 
 _LOADERS = {

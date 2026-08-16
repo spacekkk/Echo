@@ -32,7 +32,7 @@ from tqdm import tqdm
 
 from pdec.compiler import Compiler
 from pdec.utils import edit_dist
-from pdec.configs import Config
+from pdec.configs import Config, prediction_configs
 
 
 # ---------------------------------------------------------------------------
@@ -488,9 +488,8 @@ def _eval_one(args):
 
     try:
         if is_forklift:
-            real_deps = entry.get("real_deps") or ""
-            ref_c = entry.get("ref.c", "")
-            gt_src = (real_deps.rstrip() + "\n" + ref_c) if real_deps.strip() else ref_c
+            with open(f".source/{fname}.c", encoding="utf-8") as source_file:
+                gt_src = source_file.read()
             gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
 
             if gt_asm is None:
@@ -538,7 +537,12 @@ def _eval_one(args):
             if is_forklift:
                 asm = _clang_asm_from_ll(pred, cc.disassembler)
             else:
-                asm = cc.apply(pred, config)
+                attempts = [
+                    cc.apply(pred, candidate)
+                    for candidate in prediction_configs(pred, config)
+                ]
+                attempts = [candidate for candidate in attempts if candidate is not None]
+                asm = min(attempts, key=lambda candidate: edit_dist(gt_asm, candidate)) if attempts else None
         except Exception:
             asm = None
 

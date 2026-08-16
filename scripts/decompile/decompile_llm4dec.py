@@ -12,10 +12,8 @@ from tqdm import tqdm
 import shutil
 
 from pdec.disassembler import DisAssembler
-from pdec.utils import *
-from pdec.model import PDecModel
-from pdec.configs import Config
-from pdec.compiler import *
+from pdec.utils import sanitize_filename_component
+from pdec.configs import config_from_environment, name2compiler
 from pdec.decompiler import Decompiler
 
 
@@ -27,44 +25,15 @@ servers = {
 }
 
 
-def get_default_config():
-    default_cc = os.environ["DEFAULT_CC"]
-    default_cc_flag = os.environ["DEFAULT_CC_FLAG"]
-    default_cc_flags = shlex.split(default_cc_flag)
-
-    config = Config(
-        compiler=default_cc,
-        flags=default_cc_flags,
-    )
-
-    return config, default_cc, default_cc_flag, default_cc_flags
-
-
-def sanitize_flag_for_filename(flag_string: str) -> str:
-    parts = shlex.split(flag_string)
-    if not parts:
-        return "default"
-
-    safe_parts = []
-    for part in parts:
-        part = part.lstrip("-")
-        part = part.replace("/", "_")
-        part = part.replace("=", "-")
-        part = part.replace(" ", "_")
-        safe_parts.append(part)
-
-    return "_".join(safe_parts)
-
-
 def llm4dec_disam(
     bin_path,
     compiler,
     compiler_flag,
     func_name="func0",
 ):
-    opt_state = sanitize_flag_for_filename(compiler_flag)
+    opt_state = sanitize_filename_component(compiler_flag)
 
-    file_name = bin_path.replace(".o", "").replace(".binary", ".c")
+    file_name = bin_path.replace(".o", "").replace(".binary", ".source")
     output_file = f"{file_name}_out"
     input_file = f"{file_name}.c"
 
@@ -129,7 +98,7 @@ def dec(bench_dir, name, repeat, rounds):
     bin_paths = [os.path.join(bin_dir, x) for x in bin_fnames]
     bench_name = bench_dir.split("/")[-1]
 
-    config, default_cc, default_cc_flag, default_cc_flags = get_default_config()
+    config, default_cc, default_cc_flag, default_cc_flags = config_from_environment()
 
     print(f"[config] DEFAULT_CC      = {default_cc}")
     print(f"[config] DEFAULT_CC_FLAG = {default_cc_flag}")
