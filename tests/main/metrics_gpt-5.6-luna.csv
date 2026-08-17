@@ -1,0 +1,13 @@
+benchmark,method,config,mr,cr,dist
+"human_eval","gpt-5.6-luna","gcc-12 -O1",0.1341,0.7256,0.2081
+"exebench","gpt-5.6-luna","gcc-12 -O1",0.5800,0.7250,0.1099
+"synthesis","gpt-5.6-luna","gcc-12 -O1",0.3661,0.9732,0.1619
+"human_eval","gpt-5.6-luna","gcc-12 -O2",0.1280,0.6220,0.2332
+"exebench","gpt-5.6-luna","gcc-12 -O2",0.5500,0.6750,0.1331
+"synthesis","gpt-5.6-luna","gcc-12 -O2",0.5625,0.9643,0.0971
+"human_eval","gpt-5.6-luna","gcc-12 -O3",0.1890,0.6890,0.2419
+"exebench","gpt-5.6-luna","gcc-12 -O3",0.5350,0.6800,0.1410
+"synthesis","gpt-5.6-luna","gcc-12 -O3",0.6339,0.9286,0.0916
+"human_eval","gpt-5.6-luna","clang-14 -O3",0.2317,0.6890,0.1813
+"exebench","gpt-5.6-luna","clang-14 -O3",0.5500,0.6650,0.1067
+"synthesis","gpt-5.6-luna","clang-14 -O3",0.6161,0.9286,0.0914

@@ -65,6 +65,7 @@ class Decompiler:
         model_name: str = "pdec-1.3b-sft",
         n_gpus: int = 1,
         model=None,
+        extended_configs: list = None,
     ):
         self.server = server
         self.model_name = model_name
@@ -81,11 +82,20 @@ class Decompiler:
         self.topk = 5
         self.known_config = None
         self.instances = {}
+        self.extended_configs = list(extended_configs or [])
+        self.match_rate_history = []
+        self.edit_dist_history = []
+
+    def set_extended_configs(self, configs=None):
+        """Set extra compiler configurations considered during synthesis."""
+        self.extended_configs = list(configs or [])
 
     def set_tasks(self, task_names: list, asms: list, config: Config = None):
         assert len(task_names) == len(asms)
 
         self.instances = {}
+        self.match_rate_history = []
+        self.edit_dist_history = []
         for name, asm in zip(task_names, asms):
             self.instances[name] = DecompilerInstance(name, asm)
 
@@ -114,6 +124,13 @@ class Decompiler:
 
         avg_dist = sum(dists) / len(dists) if dists else math.inf
         return matches / len(self.instances), avg_dist
+
+    def record_round_metrics(self):
+        """Append the current best metrics for one completed pipeline round."""
+        match_rate, edit_dist = self.calc_metrics()
+        self.match_rate_history.append(match_rate)
+        self.edit_dist_history.append(edit_dist)
+        return match_rate, edit_dist
 
     def print_stage_summary(self, label: str, improved=None):
         match_rate, avg_dist = self.calc_metrics()
@@ -197,7 +214,7 @@ class Decompiler:
 
         for name, instance in self.instances.items():
             best_config = best_configs.get(name, None)
-            for code in instance.code_order:
+            for code in instance.get_topk_codes(50):
                 names.append(name)
                 codes.append(code)
                 configs.append(best_config)
@@ -212,8 +229,21 @@ class Decompiler:
             if best_config is not None:
                 instance.best_config = best_config
 
-    def run_config_synthesis(self, topk: int = 5, rounds: int = 3, keep: int = 8):
-        synthesizer = ConfigSynthesizer(self.instances)
+    def run_config_synthesis(
+        self,
+        topk: int = 5,
+        rounds: int = 3,
+        keep: int = 8,
+        extended_configs: list = None,
+    ):
+        synthesizer = ConfigSynthesizer(
+            self.instances,
+            known_config=self.known_config,
+            extended_configs=(
+                self.extended_configs
+                if extended_configs is None else extended_configs
+            ),
+        )
         best_configs = synthesizer.synthesize(
             topk=topk,
             rounds=rounds,
@@ -235,6 +265,7 @@ class Decompiler:
 
         print(f"[INFO] per-task config synthesis finished for {solved} tasks.")
         print(self.calc_metrics())
+        self.record_round_metrics()
 
     def _run_with_model(self, model, callback, **kwargs):
         previous_model = self.model
@@ -278,9 +309,11 @@ class Decompiler:
         """Run the three-stage decompilation/refinement workflow.
 
         Stage 1 performs initial decompilation and finalizes compiler configs.
-        Stage 2 repeats rule then neural refinement.  Stage 3 repeats rule,
-        neural, then LLM refinement.  If Stage 1 itself uses an LLM, later
-        rounds use LLM refinement only, as there is no separate neural model.
+        Stage 2 repeats rule then neural refinement.
+        Stage 3 repeats LLM refinement.
+        
+        If Stage 1 itself uses an LLM, later rounds use LLM refinement only,
+         as there is no separate neural model.
 
         Set ``start_phase`` to 2 or 3 together with ``resume_json`` to resume
         from a JSON exported after the preceding phase.  ``phase_json_paths``
@@ -359,6 +392,7 @@ class Decompiler:
                 self.print_stage_summary(
                     f"Phase 3 round {round_index + 1} LLM", improved
                 )
+                self.record_round_metrics()
             if 3 in phase_json_paths:
                 self.export_records_json(phase_json_paths[3])
             return
@@ -400,6 +434,7 @@ class Decompiler:
                 self.print_stage_summary(
                     f"Phase 2 round {round_index + 1} neural", improved
                 )
+                self.record_round_metrics()
             if 2 in phase_json_paths:
                 self.export_records_json(phase_json_paths[2])
 
@@ -446,6 +481,7 @@ class Decompiler:
             self.print_stage_summary(
                 f"Phase 3 round {round_index + 1} LLM", improved
             )
+            self.record_round_metrics()
         if 3 in phase_json_paths:
             self.export_records_json(phase_json_paths[3])
 
@@ -472,7 +508,8 @@ class Decompiler:
 
             if len(names) == 0:
                 print(f"[INFO] all tasks solved before nd round {r}.")
-                break
+                self.record_round_metrics()
+                continue
 
             prompt_config = (
                 self.known_config.to_str()
@@ -498,6 +535,7 @@ class Decompiler:
             e = time.time()
             print(f"=== neural decompile round: {r}, time {e - s:.4f}")
             print(self.calc_metrics())
+            self.record_round_metrics()
 
         if self.known_config is not None:
             for instance in self.instances.values():
@@ -528,7 +566,8 @@ class Decompiler:
 
             if len(names) == 0:
                 print(f"[INFO] all tasks solved before nd round {r}.")
-                break
+                self.record_round_metrics()
+                continue
 
             print("Num to repair ", len(prompts))
             codes = self.predict_codes(prompts, temperature = temperature)
@@ -538,6 +577,7 @@ class Decompiler:
             e = time.time()
             print(f"=== neural decompile round: {r}, time {e - s:.4f}")
             print(self.calc_metrics())
+            self.record_round_metrics()
 
         for instance in self.instances.values():
             instance.best_config = config
@@ -559,6 +599,8 @@ class Decompiler:
         seed_map = {}
         missing_config_count = 0
         for name, instance in self.instances.items():
+            if instance.solved:
+                continue
             seeds = []
             for code in instance.get_topk_codes(k):
                 pred_asm = instance.code2asm.get(code)
@@ -813,7 +855,12 @@ class Decompiler:
         return res
 
     def export_records_json(self, out_file: str):
-        payload = {}
+        payload = {
+            "__metrics__": {
+                "match_rate": self.match_rate_history,
+                "edit_dist": self.edit_dist_history,
+            },
+        }
         for name, instance in self.instances.items():
             preds, asms, dists = instance.export_records()
             best_config = instance.get_best_config()
@@ -836,9 +883,21 @@ class Decompiler:
         print(f"Saved exported records to {out_file}")
 
     def _load_records_payload(self, payload):
+        metrics = payload.get("__metrics__", {})
+        match_rates = metrics.get("match_rate", [])
+        edit_dists = metrics.get("edit_dist", [])
+        if len(match_rates) != len(edit_dists):
+            raise ValueError(
+                "Invalid metric history: match_rate and edit_dist lengths differ"
+            )
+        self.match_rate_history = list(match_rates)
+        self.edit_dist_history = list(edit_dists)
+
         loaded_configs = []
 
         for task_name, info in payload.items():
+            if task_name == "__metrics__":
+                continue
             if task_name not in self.instances:
                 raise ValueError(f"Task {task_name} is not initialized in current decompiler.")
 
@@ -926,7 +985,10 @@ class Decompiler:
         with open(in_file, "r") as f:
             payload = json.load(f)
 
-        items = list(payload.items())
+        items = [
+            item for item in payload.items()
+            if item[0] != "__metrics__"
+        ]
         if limit:
             items = items[:limit]
         if not items:
@@ -952,10 +1014,14 @@ class Decompiler:
 
         self.set_tasks(task_names, asms)
 
-        if len(items) == len(payload) and not strip_config:
+        record_count = len(payload) - ("__metrics__" in payload)
+        if len(items) == record_count and not strip_config:
             self.load_records_json(in_file)
         else:
-            self._load_records_payload(dict(items))
+            selected_payload = dict(items)
+            if "__metrics__" in payload:
+                selected_payload["__metrics__"] = payload["__metrics__"]
+            self._load_records_payload(selected_payload)
             print(f"Loaded selected records from {in_file}")
 
         return task_names

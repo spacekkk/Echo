@@ -1,0 +1,16 @@
+benchmark,method,config,mr,cr,dist
+"human_eval","ghidra","gcc-12 -O1",0.0427,0.7744,0.2690
+"synthesis","ghidra","gcc-12 -O1",0.0268,0.9554,0.2877
+"exebench","ghidra","gcc-12 -O1",0.4900,0.6450,0.1229
+"human_eval","ghidra","gcc-12 -O1",0.0366,0.7988,0.2702
+"synthesis","ghidra","gcc-12 -O1",0.0357,0.9554,0.2806
+"exebench","ghidra","gcc-12 -O1",0.5200,0.6500,0.1194
+"human_eval","ghidra","gcc-12 -O2",0.0427,0.7561,0.3160
+"synthesis","ghidra","gcc-12 -O2",0.0536,0.9554,0.2402
+"exebench","ghidra","gcc-12 -O2",0.5150,0.6050,0.1507
+"human_eval","ghidra","gcc-12 -O3",0.0488,0.7744,0.3136
+"synthesis","ghidra","gcc-12 -O3",0.1607,0.9554,0.2696
+"exebench","ghidra","gcc-12 -O3",0.4850,0.5900,0.1501
+"human_eval","ghidra","clang-14 -O3",0.1159,0.7073,0.2395
+"synthesis","ghidra","clang-14 -O3",0.2946,0.9554,0.1878
+"exebench","ghidra","clang-14 -O3",0.5100,0.6300,0.1239

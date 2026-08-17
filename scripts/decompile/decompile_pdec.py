@@ -14,8 +14,8 @@ from pdec.utils import reset_directory
 
 
 # Decompile
-ND_MODEL_NAME = "pdec-l"
-ND_SERVER = "http://10.200.80.16:8000"
+ND_MODEL_NAME = "pdec-1.3b"
+ND_SERVER = "http://10.200.198.55:8000"
 
 def main(argv=None):
     parser = argparse.ArgumentParser(

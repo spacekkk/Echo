@@ -2,7 +2,7 @@ import math
 import time
 import httpx
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 from openai import OpenAI
 
@@ -18,36 +18,38 @@ class PDecModel:
     ):
         if server is None:
             raise ValueError("server must not be None")
-        if request_batch_size <= 0:
-            raise ValueError("request_batch_size must be greater than 0")
-        if stats_workers <= 0:
-            raise ValueError("stats_workers must be greater than 0")
+        if request_batch_size <= 0 or stats_workers <= 0:
+            raise ValueError("request_batch_size and stats_workers must be > 0")
 
         self.model_name = model_name
         self.server = server.rstrip("/")
         self.request_batch_size = request_batch_size
         self.stats_workers = stats_workers
 
-        self.max_new_tokens = 2048
-        self.max_total_tokens = 8192
-        self.max_prompt_tokens = self.max_total_tokens - self.max_new_tokens
-
-        max_connections = max(request_batch_size, stats_workers)
+        max_conn = max(request_batch_size, stats_workers)
         self.http_client = httpx.Client(
             trust_env=False,
             timeout=None,
             limits=httpx.Limits(
-                max_connections=max_connections,
-                max_keepalive_connections=max_connections,
+                max_connections=max_conn,
+                max_keepalive_connections=max_conn,
             ),
         )
-
         self.client = OpenAI(
             api_key="EMPTY",
             base_url=f"{self.server}/v1",
             timeout=None,
             http_client=self.http_client,
         )
+
+        self.max_new_tokens = 4096
+        self.max_total_tokens = self._get_max_model_len()
+        self.max_prompt_tokens = self.max_total_tokens - self.max_new_tokens
+        if self.max_prompt_tokens <= 0:
+            raise ValueError(
+                f"max_model_len={self.max_total_tokens} <= "
+                f"max_new_tokens={self.max_new_tokens}"
+            )
 
         print(f"Using remote vLLM server: {self.server}")
         print(
@@ -56,46 +58,66 @@ class PDecModel:
             f"max generation: {self.max_new_tokens}"
         )
 
+    def _get_max_model_len(self) -> int:
+        r = self.http_client.get(f"{self.server}/v1/models")
+        r.raise_for_status()
+        models = r.json().get("data", [])
+        if not models:
+            raise RuntimeError("/v1/models returned no models")
+
+        model = next(
+            (m for m in models if m.get("id") == self.model_name),
+            models[0] if len(models) == 1 else None,
+        )
+        if model is None:
+            raise RuntimeError(
+                f"Model {self.model_name!r} not found: "
+                f"{[m.get('id') for m in models]}"
+            )
+        if "max_model_len" not in model:
+            raise RuntimeError(f"No max_model_len in model info: {model}")
+
+        return int(model["max_model_len"])
+
     def gen_prompt(
         self,
         inp: str,
         prev: Optional[str] = None,
         config: Optional[str] = None,
     ) -> List[Dict[str, str]]:
-        content = "# What's the source code of the following assembly code:\n" + inp
-        return [{"role": "user", "content": content}]
+        return [{
+            "role": "user",
+            "content": "# What's the source code of the following assembly code:\n" + inp,
+        }]
 
     def gen_repair_prompt(self, pred: str, diff: str) -> List[Dict[str, str]]:
-        content = (
-            "# Refine the following code based on assembly difference:\n"
-            + pred
-            + "\n# Assembly difference:\n"
-            + diff
-        )
-        return [{"role": "user", "content": content}]
+        return [{
+            "role": "user",
+            "content": (
+                "# Refine the following code based on assembly difference:\n"
+                f"{pred}\n# Assembly difference:\n{diff}"
+            ),
+        }]
 
     def gen_repair_prompt_v1(self, pred: str, asm: str) -> List[Dict[str, str]]:
-        content = (
-            "# Refine the following code based on the following assembly:\n"
-            + pred
-            + "\n# Assembly:\n"
-            + asm
-        )
-        return [{"role": "user", "content": content}]
+        return [{
+            "role": "user",
+            "content": (
+                "# Refine the following code based on the following assembly:\n"
+                f"{pred}\n# Assembly:\n{asm}"
+            ),
+        }]
 
     def _get_prompt_token_count(self, messages: List[Dict[str, str]]) -> int:
-        response = self.http_client.post(
+        r = self.http_client.post(
             f"{self.server}/tokenize",
             json={"model": self.model_name, "messages": messages},
         )
-        response.raise_for_status()
-
-        data = response.json()
-        token_ids = data.get("tokens")
-        if token_ids is None:
-            raise RuntimeError(f"/tokenize response does not contain 'tokens': {data}")
-
-        return len(token_ids)
+        r.raise_for_status()
+        tokens = r.json().get("tokens")
+        if tokens is None:
+            raise RuntimeError(f"/tokenize response has no tokens: {r.json()}")
+        return len(tokens)
 
     def _get_prompt_token_counts(
         self,
@@ -104,150 +126,123 @@ class PDecModel:
         counts: List[Optional[int]] = [None] * len(inputs)
         workers = min(self.stats_workers, len(inputs))
 
-        with ThreadPoolExecutor(max_workers=workers) as executor:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
             futures = {
-                executor.submit(self._get_prompt_token_count, messages): i
-                for i, messages in enumerate(inputs)
+                ex.submit(self._get_prompt_token_count, x): i
+                for i, x in enumerate(inputs)
             }
+            for n, f in enumerate(as_completed(futures), 1):
+                counts[futures[f]] = f.result()
+                if n % 500 == 0:
+                    print(f"Tokenized prompts: {n}/{len(inputs)}")
 
-            for completed, future in enumerate(as_completed(futures), 1):
-                index = futures[future]
-                counts[index] = future.result()
-
-                if completed % 500 == 0:
-                    print(f"Tokenized prompts: {completed}/{len(inputs)}")
-
-        missing = [i for i, count in enumerate(counts) if count is None]
-        if missing:
-            raise RuntimeError(f"Failed to obtain token counts for indices: {missing}")
-
-        return [count for count in counts if count is not None]
+        if any(x is None for x in counts):
+            raise RuntimeError("Failed to obtain all token counts")
+        return [int(x) for x in counts]
 
     @staticmethod
-    def _percentile(sorted_values: List[int], percentile: float) -> float:
-        if not sorted_values:
+    def _percentile(v: List[int], p: float) -> float:
+        if not v:
             return 0.0
-        if len(sorted_values) == 1:
-            return float(sorted_values[0])
-
-        pos = (len(sorted_values) - 1) * percentile
-        lower = math.floor(pos)
-        upper = math.ceil(pos)
-
-        if lower == upper:
-            return float(sorted_values[lower])
-
-        weight = pos - lower
-        return sorted_values[lower] * (1 - weight) + sorted_values[upper] * weight
+        if len(v) == 1:
+            return float(v[0])
+        pos = (len(v) - 1) * p
+        lo, hi = math.floor(pos), math.ceil(pos)
+        if lo == hi:
+            return float(v[lo])
+        w = pos - lo
+        return v[lo] * (1 - w) + v[hi] * w
 
     def _print_token_statistics(self, token_counts: List[int]) -> None:
         if not token_counts:
             return
 
-        values = sorted(token_counts)
-        total = len(values)
-        mean = sum(values) / total
-
+        v = sorted(token_counts)
+        n = len(v)
         print("\n=== Prompt token statistics ===")
-        print(f"count: {total}")
-        print(f"min:   {values[0]}")
-        print(f"mean:  {mean:.1f}")
-        print(f"p25:   {self._percentile(values, 0.25):.0f}")
-        print(f"p50:   {self._percentile(values, 0.50):.0f}")
-        print(f"p75:   {self._percentile(values, 0.75):.0f}")
-        print(f"p90:   {self._percentile(values, 0.90):.0f}")
-        print(f"p95:   {self._percentile(values, 0.95):.0f}")
-        print(f"p99:   {self._percentile(values, 0.99):.0f}")
-        print(f"max:   {values[-1]}")
+        print(f"count: {n}")
+        print(f"min:   {v[0]}")
+        print(f"mean:  {sum(v) / n:.1f}")
+        for p in (25, 50, 75, 90, 95, 99):
+            print(f"p{p}:   {self._percentile(v, p / 100):.0f}")
+        print(f"max:   {v[-1]}")
 
         bins = [
-            (0, 1024),
-            (1025, 2048),
-            (2049, 3072),
-            (3073, 4096),
-            (4097, 5120),
+            (0, 1024), (1025, 2048), (2049, 3072),
+            (3073, 4096), (4097, 5120),
             (5121, self.max_prompt_tokens),
         ]
-
         print("\n=== Token distribution ===")
-        for low, high in bins:
-            count = sum(low <= value <= high for value in values)
-            print(f"{low:4d}-{high:4d}: {count:6d} ({count / total:6.2%})")
+        for lo, hi in bins:
+            if lo <= hi:
+                c = sum(lo <= x <= hi for x in v)
+                print(f"{lo:4d}-{hi:4d}: {c:6d} ({c / n:6.2%})")
 
-        over_limit = [value for value in values if value > self.max_prompt_tokens]
+        over = [x for x in v if x > self.max_prompt_tokens]
+        removed = [x - self.max_prompt_tokens for x in over]
+
         print(
             f">{self.max_prompt_tokens:4d}: "
-            f"{len(over_limit):6d} ({len(over_limit) / total:6.2%})"
+            f"{len(over):6d} ({len(over) / n:6.2%})"
         )
-
-        removed = [value - self.max_prompt_tokens for value in over_limit]
-
         print("\n=== Prompt truncation ===")
-        print(
-            f"truncated: {len(over_limit)}/{total} "
-            f"({len(over_limit) / total:.2%})"
-        )
-
+        print(f"truncated: {len(over)}/{n} ({len(over) / n:.2%})")
+        print(f"tokens removed: {sum(removed)}")
         if removed:
-            print(f"tokens removed: {sum(removed)}")
             print(f"avg removed: {sum(removed) / len(removed):.1f}")
             print(f"max removed: {max(removed)}")
-        else:
-            print("tokens removed: 0")
-
         print()
 
     def _predict_one(
         self,
-        messages: List[Dict[str, str]],
+        messages: Union[str, List[Dict[str, str]]],
         temperature: float,
     ) -> str:
-        response = self.client.chat.completions.create(
+        kwargs = dict(
             model=self.model_name,
-            messages=messages,
             temperature=temperature,
             max_tokens=self.max_new_tokens,
             extra_body={"truncate_prompt_tokens": self.max_prompt_tokens},
         )
 
-        if not response.choices:
-            raise RuntimeError("vLLM returned no choices")
+        if isinstance(messages, str):
+            r = self.client.completions.create(prompt=messages, **kwargs)
+            if not r.choices:
+                raise RuntimeError("vLLM returned no choices")
+            return r.choices[0].text or ""
 
-        return response.choices[0].message.content or ""
+        r = self.client.chat.completions.create(messages=messages, **kwargs)
+        if not r.choices:
+            raise RuntimeError("vLLM returned no choices")
+        return r.choices[0].message.content or ""
 
     def _predict_remote(
         self,
-        inputs: List[List[Dict[str, str]]],
+        inputs: List[Union[str, List[Dict[str, str]]]],
         temperature: float,
     ) -> List[str]:
-        total = len(inputs)
-        results: List[Optional[str]] = [None] * total
+        results: List[Optional[str]] = [None] * len(inputs)
 
-        for start in range(0, total, self.request_batch_size):
-            end = min(start + self.request_batch_size, total)
+        for start in range(0, len(inputs), self.request_batch_size):
+            end = min(start + self.request_batch_size, len(inputs))
             batch = inputs[start:end]
+            print(f"Generating remote batch: {start + 1}-{end}/{len(inputs)}")
 
-            print(f"Generating remote batch: {start + 1}-{end}/{total}")
-
-            with ThreadPoolExecutor(max_workers=len(batch)) as executor:
+            with ThreadPoolExecutor(max_workers=len(batch)) as ex:
                 futures = {
-                    executor.submit(self._predict_one, messages, temperature): i
-                    for i, messages in enumerate(batch)
+                    ex.submit(self._predict_one, x, temperature): i
+                    for i, x in enumerate(batch)
                 }
+                for f in as_completed(futures):
+                    results[start + futures[f]] = f.result()
 
-                for future in as_completed(futures):
-                    local_index = futures[future]
-                    results[start + local_index] = future.result()
-
-        missing = [i for i, result in enumerate(results) if result is None]
-        if missing:
-            raise RuntimeError(f"vLLM did not return results for indices: {missing}")
-
-        return [result for result in results if result is not None]
+        if any(x is None for x in results):
+            raise RuntimeError("vLLM did not return all results")
+        return [str(x) for x in results]
 
     def predict(
         self,
-        prompts: List[Optional[List[Dict[str, str]]]],
+        prompts: List[Optional[Union[str, List[Dict[str, str]]]]],
         temperature: float = 0.8,
         truncation_workers: Optional[int] = None,
     ) -> List[Optional[str]]:
@@ -256,29 +251,20 @@ class PDecModel:
         if not prompts:
             raise ValueError("prompts must not be empty")
 
-        indexed_prompts = [(i, prompt) for i, prompt in enumerate(prompts) if prompt is not None]
-        if not indexed_prompts:
+        indexed = [(i, p) for i, p in enumerate(prompts) if p is not None]
+        if not indexed:
             return [None] * len(prompts)
 
-        inputs = [prompt for _, prompt in indexed_prompts]
+        inputs = [p for _, p in indexed]
 
-        stats_start = time.time()
-        token_counts = self._get_prompt_token_counts(inputs)
-        print(f"Prompt token statistics time: {time.time() - stats_start:.2f}s")
-        self._print_token_statistics(token_counts)
+        # token_counts = self._get_prompt_token_counts(inputs)
+        # self._print_token_statistics(token_counts)
 
-        generation_start = time.time()
-        generated_results = self._predict_remote(inputs, temperature)
-        print(f"Generation time: {time.time() - generation_start:.2f}s")
-
-        if len(generated_results) != len(indexed_prompts):
-            raise RuntimeError(
-                "Number of generated results does not match submitted prompts: "
-                f"{len(generated_results)} != {len(indexed_prompts)}"
-            )
+        t = time.time()
+        generated = self._predict_remote(inputs, temperature)
+        print(f"Generation time: {time.time() - t:.2f}s")
 
         results: List[Optional[str]] = [None] * len(prompts)
-        for (original_index, _), prediction in zip(indexed_prompts, generated_results):
-            results[original_index] = prediction
-
+        for (i, _), pred in zip(indexed, generated):
+            results[i] = pred
         return results

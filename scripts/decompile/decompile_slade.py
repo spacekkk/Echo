@@ -149,14 +149,17 @@ def _gas_get_func_asm(all_asm: str, fname: str):
     return '\n'.join(stripped) + '\n'
 
 
-def compile_to_gas(c_source: str, fname: str, compiler_bin: str):
+def compile_to_gas(c_source: str, fname: str, compiler_bin: str, opt_level: str = 'O3'):
     """
-    Compile *c_source* with  <compiler_bin> -S -O3 -x c  and extract
+    Compile *c_source* with the requested optimisation level and extract
     function *fname*.  Returns the func_asm string, or None on failure.
     """
     try:
         result = subprocess.run(
-            [compiler_bin, '-S', '-O3', '-x', 'c', '-o', '/dev/stdout', '-'],
+            [
+                compiler_bin, '-S', f'-{opt_level}', '-x', 'c',
+                '-o', '/dev/stdout', '-',
+            ],
             input=c_source.encode(),
             capture_output=True,
             timeout=30,
@@ -192,7 +195,7 @@ class SladeModel:
         self.max_pos = self.model.config.max_position_embeddings
 
     def _tokenize(self, asm_text: str):
-        template  = f'<c> <mask:0> </c> <intel> <opt3> {asm_text} </opt> </intel>'
+        template = f'<c> <mask:0> </c> <intel> <opt3> {asm_text} </opt> </intel>'
         normalised = self.tokenizer.normalizer.normalize_str(template)
         return self.tokenizer.encode(normalised).ids
 
@@ -240,7 +243,11 @@ class SladeModel:
 # ---------------------------------------------------------------------------
 
 def _load_source(bench_dir: str, task_name: str) -> str:
-    path = os.path.join(bench_dir, '.source', f'{task_name}.c')
+    filename = f'{task_name}.c'
+    source_dir = os.path.join(bench_dir, '.source')
+    if not os.path.isdir(source_dir):
+        source_dir = os.path.join(bench_dir, '.c')
+    path = os.path.join(source_dir, filename)
     with open(path, encoding='utf-8') as f:
         return f.read()
 
@@ -298,6 +305,7 @@ def decompile_benchmark(
     bench_dir:    str,
     model:        SladeModel,
     compiler_bin: str,
+    opt_level:    str = 'O3',
     num_beams:    int = 5,
 ):
     """
@@ -318,7 +326,7 @@ def decompile_benchmark(
         if pre_asm is not None:
             asm = pre_asm
         else:
-            asm = compile_to_gas(c_source, fname, compiler_bin)
+            asm = compile_to_gas(c_source, fname, compiler_bin, opt_level)
             if asm is None:
                 n_asm_fail += 1
                 continue
@@ -398,6 +406,10 @@ def main():
         help='Compiler used to produce input GAS assembly (default: gcc)',
     )
     parser.add_argument(
+        '--opt-level', default='O3', choices=['O1', 'O2', 'O3'],
+        help='Optimisation used to compile the input program (default: O3)',
+    )
+    parser.add_argument(
         '--device', default=None,
         help='torch device: cpu / cuda / cuda:0 … (auto-detect if omitted)',
     )
@@ -434,6 +446,7 @@ def main():
             f'  clang: sudo apt install clang-14'
         )
     print(f'Compiler: {compiler_bin}')
+    print(f'Optimisation: -{args.opt_level}')
     print(f'Model:    {model_path}')
 
     if not os.path.isdir(model_path):
@@ -459,7 +472,10 @@ def main():
         print(f'Benchmark: {bench_name}')
         print(f'{"="*60}')
 
-        decompile_benchmark(bench_name, bench_dir, model, compiler_bin, num_beams=args.beam)
+        decompile_benchmark(
+            bench_name, bench_dir, model, compiler_bin,
+            opt_level=args.opt_level, num_beams=args.beam,
+        )
 
         if args.run_eval:
             run_eval(bench_dir, bench_name)

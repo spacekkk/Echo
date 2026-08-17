@@ -5,19 +5,45 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from openai import OpenAI
 from tqdm import tqdm
 
+from .configs import compiler_config
+
 
 OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
-REPAIR_SYSTEM_PROMPT = """You are an expert in C, compiler optimization, and x86-64 assembly. Your task is to repair decompiled C so that compiling it with the fixed compiler configuration reproduces the target assembly as exactly as possible. Focus on ABI-visible types, integer width and signedness, casts, memory access width, branch structure, and tail calls. Think through the repair internally, but output only one self-contained compilable C program in a ```c block. Never use inline assembly, including asm, __asm, or __asm__. Never emit or modify compiler configuration comments."""
+REPAIR_SYSTEM_PROMPT = """You are an expert in C, compiler optimization, and x86-64 assembly. Your task is to repair decompiled C so that recompiling it with the fixed compiler configuration matches the target assembly as exactly as possible, not merely its behavior. Focus on ABI-visible types, integer width and signedness, casts, memory access width, branch structure, instruction selection, register allocation, and tail calls. Think through the repair internally, but output only one self-contained compilable C program in a ```c block. Never use inline assembly, including asm, __asm, or __asm__. Never emit or modify compiler configuration comments."""
 
-DECOMPILE_SYSTEM_PROMPT = """You are an expert in C, compiler optimization, and x86-64 assembly. Decompile the supplied assembly into one self-contained compilable C program using only C constructs. Infer the compiler and optimization flags that most likely produced the assembly. The first two lines inside the C block must be exactly in this format:
+DECOMPILE_SYSTEM_PROMPT = """You are an expert in C, compiler optimization, and x86-64 assembly. Decompile the supplied target assembly into one self-contained compilable C program using only C constructs. The primary objective is that recompiling the generated C with the selected compiler configuration matches the target assembly as exactly as possible, not merely that the C is functionally equivalent. When the compiler configuration is unknown, infer it only from the compiler versions and flag combinations explicitly allowed in the user prompt, and make the first two lines inside the C block exactly:
 // Config: <compiler> || <flags>
 // <|end_of_config|>
 For example:
 // Config: gcc-13 || -O0
 // <|end_of_config|>
-Think through the translation internally, but output only the configured C program in a ```c block. Never use inline assembly, including asm, __asm, or __asm__."""
+When the user supplies a known fixed configuration, use it and do not emit configuration comments. Think through the translation internally, but output only the C program in a ```c block. Never use inline assembly, including asm, __asm, or __asm__."""
+
+
+def _format_compiler_config_scope():
+    """Describe the exact compiler/configuration search space in compilers.py."""
+    sections = []
+    for cc_type, info in compiler_config.items():
+        compilers = ", ".join(
+            f"{name} ({version})"
+            for name, version in info["compilers"].items()
+        )
+        flag_combinations = []
+        for flags in info["basic_flags"] + info["common_flags"]:
+            rendered = " ".join(flags)
+            if rendered not in flag_combinations:
+                flag_combinations.append(rendered)
+        sections.append(
+            f"- {cc_type.upper()} compiler identifiers and versions: {compilers}\n"
+            f"  Allowed flag combinations (choose exactly one): "
+            f"{'; '.join(flag_combinations)}"
+        )
+    return "\n".join(sections)
+
+
+COMPILER_CONFIG_SCOPE = _format_compiler_config_scope()
 
 
 def _extract_c_code(response_text):
@@ -90,10 +116,11 @@ class OfficialLLMModel:
 
     def gen_prompt(self, asm, prev=None, config=None):
         content = (
-            "Decompile the following assembly into functionally equivalent "
-            "C source code.\n"
+            "Decompile the following target assembly into C source code whose "
+            "recompiled assembly matches the target assembly as exactly as "
+            "possible. Functional equivalence alone is not sufficient.\n"
             "Return the complete program wrapped in ```c and ```.\n\n"
-            "# Assembly:\n"
+            "# Target assembly:\n"
         )
         content += asm
         if config is None:
@@ -103,7 +130,11 @@ class OfficialLLMModel:
                 "// Config: <compiler> || <flags>\n"
                 "// <|end_of_config|>\n"
                 "Example: // Config: gcc-13 || -O0 followed by the "
-                "end-of-config line."
+                "end-of-config line.\n\n"
+                "The prediction must choose one exact compiler identifier and "
+                "one exact flag combination from this supported range, which "
+                "is defined by compilers.py:\n"
+                f"{COMPILER_CONFIG_SCOPE}"
             )
         else:
             content += (
@@ -129,8 +160,10 @@ class OfficialLLMModel:
                 f"```asm\n{target_asm}\n```\n\n"
             )
         return (
-            "Repair the C program to match the original target assembly "
-            "under the fixed compiler configuration.\n"
+            "Repair the C program so that recompiling it under the fixed "
+            "compiler configuration matches the original target assembly as "
+            "exactly as possible. Functional equivalence alone is not "
+            "sufficient.\n"
             "Return the corrected program wrapped in ```c and ```.\n\n"
             f"# C program:\n{pred}\n\n"
             f"{target_block}"
@@ -147,8 +180,9 @@ class OfficialLLMModel:
     def gen_compile_fix_prompt(self, pred, compiler_error):
         return (
             "Fix this C program so it compiles under the fixed compiler "
-            "configuration. Preserve its intended behavior and return only "
-            "the complete corrected program wrapped in ```c and ```.\n\n"
+            "configuration while preserving its source structure and its "
+            "objective of recompiling to match the target assembly. Return "
+            "only the complete corrected program wrapped in ```c and ```.\n\n"
             f"# C program:\n{pred}\n\n"
             f"# Compiler diagnostics:\n```text\n{compiler_error}\n```\n\n"
             "Do not use inline assembly or emit compiler configuration comments."

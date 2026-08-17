@@ -1,0 +1,13 @@
+benchmark,method,config,mr,cr,dist
+"human_eval","pdec","gcc-12 -O1",0.8476,0.9329,0.0082
+"exebench","pdec","gcc-12 -O1",0.8200,0.8600,0.0254
+"synthesis","pdec","gcc-12 -O1",0.9643,0.9821,0.0020
+"human_eval","pdec","gcc-12 -O2",0.7744,0.8476,0.0187
+"exebench","pdec","gcc-12 -O2",0.7600,0.8000,0.0413
+"synthesis","pdec","gcc-12 -O2",0.9018,0.9464,0.0119
+"human_eval","pdec","gcc-12 -O3",0.7256,0.8415,0.0246
+"exebench","pdec","gcc-12 -O3",0.7500,0.7800,0.0495
+"synthesis","pdec","gcc-12 -O3",0.9286,0.9732,0.0071
+"human_eval","pdec","clang-14 -O3",0.7744,0.8354,0.0190
+"exebench","pdec","clang-14 -O3",0.7650,0.7850,0.0388
+"synthesis","pdec","clang-14 -O3",0.9732,0.9821,0.0033

@@ -10,6 +10,7 @@ import subprocess
 import shlex
 from tqdm import tqdm
 import shutil
+from urllib.parse import urlsplit
 
 from pdec.disassembler import DisAssembler
 from pdec.utils import sanitize_filename_component
@@ -17,12 +18,16 @@ from pdec.configs import config_from_environment, name2compiler
 from pdec.decompiler import Decompiler
 
 
-servers = {
-    "llm4dec-1.3b-v1.5": "http://10.200.198.55:8000",
-    "llm4dec-1.3b-v2": "http://10.200.240.50:8000",
-    "llm4dec-6.7b-v1.5": "http://10.200.198.55:8000",
-    "llm4dec-6.7b-v2": "http://10.200.198.50:8000",
-}
+def normalize_server_address(address):
+    address = address.strip().rstrip("/")
+    if "://" not in address:
+        address = f"http://{address}"
+    parsed = urlsplit(address)
+    if not parsed.hostname:
+        raise ValueError(f"Invalid server address: {address!r}")
+    if parsed.port is None:
+        address = f"{address}:8000"
+    return address
 
 
 def llm4dec_disam(
@@ -33,9 +38,10 @@ def llm4dec_disam(
 ):
     opt_state = sanitize_filename_component(compiler_flag)
 
-    file_name = bin_path.replace(".o", "").replace(".binary", ".source")
-    output_file = f"{file_name}_out"
-    input_file = f"{file_name}.c"
+    input_file = bin_path.replace(".binary", ".source").replace(".o", ".c")
+    if not os.path.exists(input_file):
+        input_file = bin_path.replace(".binary", ".c").replace(".o", ".c")
+    output_file = f"{os.path.splitext(input_file)[0]}_out"
 
     compiler_flags = shlex.split(compiler_flag)
 
@@ -91,7 +97,7 @@ def llm4dec_disam(
     return asm_clean.strip()
 
 
-def dec(bench_dir, name, repeat, rounds):
+def dec(bench_dir, name, server, repeat, rounds):
     bin_dir = os.path.join(bench_dir, ".binary")
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
     task_names = [x.replace(".o", "") for x in bin_fnames]
@@ -138,7 +144,8 @@ def dec(bench_dir, name, repeat, rounds):
 
     print("Querying model ...")
 
-    server = servers[name]
+    server = normalize_server_address(server)
+    print(f"Server:   {server}")
     decompiler = Decompiler(server=server, model_name=name, n_gpus=8)
     decompiler.set_tasks(task_names, pdec_asms, config)
     decompiler.apply_external(
@@ -151,7 +158,14 @@ def dec(bench_dir, name, repeat, rounds):
     )
 
     os.makedirs("records", exist_ok=True)
-    out_file = f"records/.{bench_name}_{name}_{repeat}_{rounds}.json"
+    config_label = (
+        f"{sanitize_filename_component(default_cc)}_"
+        f"{sanitize_filename_component(default_cc_flag)}"
+    )
+    out_file = (
+        f"records/.{bench_name}_{name}_{config_label}_"
+        f"{repeat}_{rounds}.json"
+    )
     decompiler.export_records_json(out_file)
     print(f"Saved to {out_file}")
 
@@ -173,8 +187,22 @@ if __name__ == "__main__":
     parser.add_argument("-b", "--bench", type=str, default="exebench_real")
     parser.add_argument("-rt", "--repeat", type=int, default=1)
     parser.add_argument("-rd", "--round", type=int, default=1)
+    parser.add_argument(
+        "-s", "--server", "--server-address",
+        required=True,
+        help=(
+            "vLLM server URL or host/IP. Bare addresses use "
+            "http://<address>:8000."
+        ),
+    )
 
     args = parser.parse_args()
     print(args)
 
-    dec(f"../../benchmarks/{args.bench}", args.name, args.repeat, args.round)
+    dec(
+        f"../../benchmarks/{args.bench}",
+        args.name,
+        args.server,
+        args.repeat,
+        args.round,
+    )

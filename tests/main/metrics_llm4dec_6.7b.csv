@@ -1,0 +1,25 @@
+benchmark,method,config,mr,cr,dist
+"human_eval","llm4dec-6.7b-v1.5","gcc-12 -O1",0.1768,0.3415,0.2199
+"exebench","llm4dec-6.7b-v1.5","gcc-12 -O1",0.3000,0.3650,0.1813
+"synthesis","llm4dec-6.7b-v1.5","gcc-12 -O1",0.5625,0.7143,0.1047
+"human_eval","llm4dec-6.7b-v1.5","gcc-12 -O2",0.1585,0.3780,0.2572
+"exebench","llm4dec-6.7b-v1.5","gcc-12 -O2",0.2800,0.3450,0.1990
+"synthesis","llm4dec-6.7b-v1.5","gcc-12 -O2",0.5893,0.7857,0.1153
+"human_eval","llm4dec-6.7b-v1.5","gcc-12 -O3",0.1402,0.3476,0.3081
+"exebench","llm4dec-6.7b-v1.5","gcc-12 -O3",0.2750,0.3600,0.2145
+"synthesis","llm4dec-6.7b-v1.5","gcc-12 -O3",0.3929,0.7232,0.1746
+"human_eval","llm4dec-6.7b-v1.5","clang-14 -O3",0.0915,0.2439,0.3393
+"exebench","llm4dec-6.7b-v1.5","clang-14 -O3",0.2800,0.3500,0.2093
+"synthesis","llm4dec-6.7b-v1.5","clang-14 -O3",0.4375,0.5446,0.2163
+"human_eval","llm4dec-6.7b-v2","gcc-12 -O1",0.2195,0.5427,0.1962
+"exebench","llm4dec-6.7b-v2","gcc-12 -O1",0.3200,0.3800,0.1915
+"synthesis","llm4dec-6.7b-v2","gcc-12 -O1",0.6339,0.7946,0.0787
+"human_eval","llm4dec-6.7b-v2","gcc-12 -O2",0.1280,0.4268,0.2668
+"exebench","llm4dec-6.7b-v2","gcc-12 -O2",0.3250,0.4100,0.1969
+"synthesis","llm4dec-6.7b-v2","gcc-12 -O2",0.5446,0.8036,0.1288
+"human_eval","llm4dec-6.7b-v2","gcc-12 -O3",0.1220,0.4634,0.2935
+"exebench","llm4dec-6.7b-v2","gcc-12 -O3",0.2950,0.3850,0.1920
+"synthesis","llm4dec-6.7b-v2","gcc-12 -O3",0.3393,0.7589,0.1784
+"human_eval","llm4dec-6.7b-v2","clang-14 -O3",0.1524,0.4390,0.2789
+"exebench","llm4dec-6.7b-v2","clang-14 -O3",0.2700,0.3400,0.2047
+"synthesis","llm4dec-6.7b-v2","clang-14 -O3",0.4107,0.6071,0.2298

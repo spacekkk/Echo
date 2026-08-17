@@ -25,9 +25,12 @@ Usage:
 import os
 import sys
 import json
+import math
+import re
 import shutil
 import subprocess
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 
 from tqdm import tqdm
 
@@ -77,7 +80,11 @@ _HF_MODELS = {
 # ---------------------------------------------------------------------------
 
 def _load_source(bench_dir, task_name):
-    path = os.path.join(bench_dir, '.source', f'{task_name}.c')
+    filename = f'{task_name}.c'
+    source_dir = os.path.join(bench_dir, '.source')
+    if not os.path.isdir(source_dir):
+        source_dir = os.path.join(bench_dir, '.c')
+    path = os.path.join(source_dir, filename)
     with open(path, encoding='utf-8') as f:
         return f.read()
 
@@ -126,13 +133,19 @@ _LOADERS = {
 # Decompile one benchmark
 # ---------------------------------------------------------------------------
 
-def decompile_benchmark(bench_name, bench_dir, evaluator, direction,
-                        compilers_keys, num_beams=5, output_suffix='forklift'):
+def decompile_benchmark(bench_name, bench_dir, evaluators, direction,
+                        compilers_keys, num_beams=5, batch_size=8,
+                        output_suffix='forklift'):
     """
     Runs Forklift over every function in bench_name and writes .ll predictions
     to {bench_dir}/.decompile_{output_suffix}/.
     """
     from forklift.utils import InferenceDataset
+
+    if not isinstance(evaluators, (list, tuple)):
+        evaluators = [evaluators]
+    if not evaluators:
+        raise ValueError('at least one Forklift evaluator is required')
 
     loader       = _LOADERS[bench_name]
     decompile_dir = os.path.join(bench_dir, f'.decompile_{output_suffix}')
@@ -142,8 +155,11 @@ def decompile_benchmark(bench_name, bench_dir, evaluator, direction,
 
     items = list(loader(bench_dir))
     n_ok = n_asm_fail = n_model_fail = 0
+    prepared = []
 
-    for item in tqdm(items, desc=bench_name):
+    # Compilation is CPU-side preparation.  Keep the resulting rows so model
+    # generation can run in real batches instead of one task at a time.
+    for item in tqdm(items, desc=f'{bench_name} prepare'):
         if len(item) == 5:
             task_name, fname, func_def, deps, model_row = item
         else:
@@ -166,35 +182,92 @@ def decompile_benchmark(bench_name, bench_dir, evaluator, direction,
                 n_asm_fail += 1
                 continue
 
-        # 2. Run Forklift model
+        prepared.append((task_name, rows[0]))
+
+    # Padding and autoregressive beam decoding are governed by the longest
+    # member of a batch.  Length bucketing avoids mixing tiny functions with
+    # near-limit functions.  Restrict this behavior to exebench for now.
+    if bench_name == 'exebench':
+        prepared.sort(
+            key=lambda item: evaluators[0].input_length(item[1], direction)
+        )
+
+    first_failure_reported = False
+
+    def predict_chunk(chunk, evaluator):
+        """Predict a chunk, splitting it on failure (including CUDA OOM)."""
+        nonlocal first_failure_reported
         try:
-            preds = evaluator.predict_batch([(rows[0], direction)])
-        except BaseException:
-            n_model_fail += 1
-            continue
+            return evaluator.predict_batch(
+                [(row, direction) for _, row in chunk]
+            )
+        except Exception as exc:
+            if len(chunk) > 1:
+                midpoint = len(chunk) // 2
+                return (
+                    predict_chunk(chunk[:midpoint], evaluator)
+                    + predict_chunk(chunk[midpoint:], evaluator)
+                )
+            if not first_failure_reported:
+                print(
+                    f'[forklift] first inference failure for {chunk[0][0]}: '
+                    f'{type(exc).__name__}: {exc}',
+                    file=sys.stderr,
+                )
+                first_failure_reported = True
+            return [None]
 
-        hyps = preds[0] if (preds and preds[0]) else []
-        if not hyps or not hyps[0].strip():
-            n_model_fail += 1
-            continue
+    # 2. Batched Forklift generation.
+    num_devices = len(evaluators)
+    per_device_batch_size = max(1, math.ceil(batch_size / num_devices))
+    wave_size = per_device_batch_size * num_devices
+    print(
+        f'[forklift] inference devices={num_devices}, '
+        f'total_batch={batch_size}, per_device_batch={per_device_batch_size}'
+    )
 
-        # 3. Save every returned hypothesis.  eval.py performs the paper-style
-        #    top-k selection using compilation and IO tests.
-        n_written = 0
-        for hyp_idx, hyp in enumerate(hyps):
-            if not hyp.strip():
-                continue
-            suffix = '' if hyp_idx == 0 else f'.hyp{hyp_idx}'
-            ll_path = os.path.join(decompile_dir, f'{task_name}{suffix}.ll')
-            with open(ll_path, 'w') as f:
-                f.write(hyp)
-            n_written += 1
+    progress = tqdm(total=len(prepared), desc=f'{bench_name} infer')
+    executor = ThreadPoolExecutor(max_workers=num_devices)
+    for wave_start in range(0, len(prepared), wave_size):
+        wave = prepared[wave_start:wave_start + wave_size]
+        jobs = []
+        for device_index, evaluator in enumerate(evaluators):
+            start = device_index * per_device_batch_size
+            chunk = wave[start:start + per_device_batch_size]
+            if chunk:
+                jobs.append((
+                    chunk,
+                    executor.submit(predict_chunk, chunk, evaluator),
+                ))
 
-        if n_written == 0:
-            n_model_fail += 1
-            continue
+        for chunk, future in jobs:
+            predictions = future.result()
+            for (task_name, _), hyps in zip(chunk, predictions):
+                if not hyps or not hyps[0].strip():
+                    n_model_fail += 1
+                    continue
 
-        n_ok += 1
+                # Save every returned hypothesis. eval.py performs paper-style
+                # top-k selection using compilation and IO tests.
+                n_written = 0
+                for hyp_idx, hyp in enumerate(hyps):
+                    if not hyp.strip():
+                        continue
+                    suffix = '' if hyp_idx == 0 else f'.hyp{hyp_idx}'
+                    ll_path = os.path.join(
+                        decompile_dir, f'{task_name}{suffix}.ll'
+                    )
+                    with open(ll_path, 'w') as f:
+                        f.write(hyp)
+                    n_written += 1
+
+                if n_written:
+                    n_ok += 1
+                else:
+                    n_model_fail += 1
+            progress.update(len(chunk))
+    executor.shutdown()
+    progress.close()
 
     total = len(items)
     print(
@@ -262,6 +335,10 @@ def main():
         help='Beam width for BART decoding (default: 5)',
     )
     parser.add_argument(
+        '--batch-size', type=int, default=8,
+        help='Number of programs decoded together (default: 8)',
+    )
+    parser.add_argument(
         '--no-eval', dest='run_eval', action='store_false', default=True,
         help='Skip running eval.py after decompilation',
     )
@@ -270,6 +347,8 @@ def main():
         help='Path to the Forklift runtime (default: models/forklift)',
     )
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error('--batch-size must be at least 1')
 
     # Make forklift package importable
     forklift_dir = os.path.abspath(args.forklift_dir)
@@ -308,9 +387,30 @@ def main():
         beam=args.beam,
         nbest=args.beam,
     )
-    evaluator = Evaluator(config)
-    evaluator.model = evaluator.model.to(args.device)
-    print('Model loaded.\n')
+    if args.device == 'cuda':
+        visible_devices = torch.cuda.device_count()
+        slurm_devices = os.environ.get('SLURM_GPUS_ON_NODE')
+        slurm_device_match = re.match(r'\d+', slurm_devices or '')
+        allocated_devices = (
+            int(slurm_device_match.group())
+            if slurm_device_match else visible_devices
+        )
+        num_devices = min(visible_devices, allocated_devices, args.batch_size)
+        print(
+            f'CUDA devices       : visible={visible_devices}, '
+            f'Slurm={slurm_devices!r}, using={num_devices}'
+        )
+        device_names = [f'cuda:{index}' for index in range(num_devices)]
+    else:
+        device_names = [args.device]
+
+    evaluators = []
+    for device_name in device_names:
+        evaluator = Evaluator(config)
+        evaluator.model = evaluator.model.to(device_name)
+        evaluators.append(evaluator)
+        print(f'  loaded model on {device_name}')
+    print('Models loaded.\n')
 
     # Output dir suffix and eval model name derive from compiler variant
     output_suffix = 'forklift' if args.compiler == 'clang' else f'forklift_{args.compiler}'
@@ -328,8 +428,9 @@ def main():
         print(f'{"="*60}')
 
         decompile_benchmark(
-            bench_name, bench_dir, evaluator, direction, compilers_keys,
-            num_beams=args.beam, output_suffix=output_suffix,
+            bench_name, bench_dir, evaluators, direction, compilers_keys,
+            num_beams=args.beam, batch_size=args.batch_size,
+            output_suffix=output_suffix,
         )
 
         if args.run_eval:

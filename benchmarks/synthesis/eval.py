@@ -488,7 +488,10 @@ def _eval_one(args):
 
     try:
         if is_forklift:
-            with open(f".source/{fname}.c", encoding="utf-8") as source_file:
+            source_path = f".source/{fname}.c"
+            if not os.path.exists(source_path):
+                source_path = f".c/{fname}.c"
+            with open(source_path, encoding="utf-8") as source_file:
                 gt_src = source_file.read()
             gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
 

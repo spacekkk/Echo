@@ -1,18 +1,31 @@
 import math
 import time
 import random
+import re
 
 from pdec.compiler import compile_codes
-from pdec.configs import Config
+from pdec.configs import Config, cc_info, canonical_compiler_name
 
 
 class ConfigSynthesizer:
-    def __init__(self, instances: dict, seed: int = 1234):
+    def __init__(
+        self,
+        instances: dict,
+        seed: int = 1234,
+        extended_configs=None,
+        known_config=None,
+    ):
         """
         instances: Dict[str, DecompilerInstance]
         """
         self.instances = instances
         self.rng = random.Random(seed)
+        self.extended_configs = list(extended_configs or [])
+        self.known_config = self._clone_config(known_config)
+        self.search_space = self._collapse_search_space(
+            self._build_search_space(self.extended_configs),
+            self.known_config,
+        )
 
     def _config_key(self, config):
         if config is None:
@@ -38,38 +51,128 @@ class ConfigSynthesizer:
     def _clone_config(self, cfg):
         if cfg is None:
             return None
+        flags = getattr(cfg, "flags", None)
+        if flags is None:
+            return Config(
+                compiler=getattr(cfg, "compiler", None),
+                flags=None,
+            )
         return self._make_config(
             getattr(cfg, "compiler", None),
-            list(getattr(cfg, "flags", []) or []),
+            flags,
         )
 
-    def _random_config_from_parents(self, a, b):
-        """
-        Constraints:
-        - compiler is chosen from parent compilers
-        - flags are chosen as a whole from one parent
-        - no internal crossover on flags
-        - no new flags are introduced
-        """
-        if a is None and b is None:
+    def _coerce_config(self, value):
+        if isinstance(value, Config):
+            return self._clone_config(value)
+        if isinstance(value, str):
+            cfg = Config()
+            cfg.from_str(value)
+            return cfg
+        if isinstance(value, dict):
+            return self._make_config(value["compiler"], value["flags"])
+        if isinstance(value, (tuple, list)) and len(value) == 2:
+            return self._make_config(value[0], value[1])
+        raise TypeError(
+            "extended configs must be Config, config strings, "
+            "(compiler, flags) pairs, or mappings"
+        )
+
+    def _build_search_space(self, extended_configs):
+        configs = []
+        for cc_type, info in cc_info.items():
+            flag_groups = info["basic_flags"] + info["common_flags"]
+            for compiler in info["compilers"]:
+                for flags in flag_groups:
+                    configs.append(self._make_config(compiler, flags))
+        configs.extend(self._coerce_config(x) for x in extended_configs)
+        return self._dedup_configs(configs)
+
+    def _collapse_search_space(self, search_space, known_config):
+        """Collapse every known config dimension during initialization."""
+        if known_config is None:
+            return search_space
+
+        known_compiler = getattr(known_config, "compiler", None)
+        known_flags = getattr(known_config, "flags", None)
+        known_flags_key = tuple(known_flags) if known_flags is not None else None
+        collapsed = [
+            config for config in search_space
+            if (known_compiler is None or config.compiler == known_compiler)
+            and (
+                known_flags_key is None
+                or tuple(config.flags or []) == known_flags_key
+            )
+        ]
+
+        # A complete known config is authoritative even when its flags were
+        # supplied outside compilers.py's default search space.
+        if not collapsed and known_compiler is not None and known_flags is not None:
+            collapsed = [self._clone_config(known_config)]
+        return self._dedup_configs(collapsed)
+
+    def _compiler_position(self, compiler):
+        match = re.fullmatch(r"(gcc|clang)-(\d+)", compiler or "")
+        if match is None:
+            return None, None
+        return match.group(1), int(match.group(2))
+
+    def _config_distance(self, left, right):
+        """Distance used both for projection and mutation weighting."""
+        if self._config_key(left) == self._config_key(right):
+            return 0.0
+
+        left_type, left_version = self._compiler_position(
+            canonical_compiler_name(getattr(left, "compiler", ""))
+        )
+        right_type, right_version = self._compiler_position(
+            canonical_compiler_name(getattr(right, "compiler", ""))
+        )
+        if left_type is None or right_type is None:
+            compiler_distance = 2.0
+        elif left_type != right_type:
+            compiler_distance = 2.0
+        else:
+            compiler_distance = min(abs(left_version - right_version) / 10, 1.0)
+
+        left_flags = set(getattr(left, "flags", []) or [])
+        right_flags = set(getattr(right, "flags", []) or [])
+        union = left_flags | right_flags
+        flag_distance = (
+            len(left_flags ^ right_flags) / len(union) if union else 0.0
+        )
+        return compiler_distance + flag_distance
+
+    def _nearest_space_config(self, config):
+        if config is None or not self.search_space:
             return None
-        if a is None:
-            return self._clone_config(b)
-        if b is None:
-            return self._clone_config(a)
+        return self._clone_config(min(
+            self.search_space,
+            key=lambda candidate: (
+                self._config_distance(config, candidate),
+                self._config_key(candidate),
+            ),
+        ))
 
-        a_comp = getattr(a, "compiler", None)
-        b_comp = getattr(b, "compiler", None)
-        a_flags = list(getattr(a, "flags", []) or [])
-        b_flags = list(getattr(b, "flags", []) or [])
-
-        compiler_choices = [x for x in [a_comp, b_comp] if x is not None]
-        if len(compiler_choices) == 0:
+    def _mutate_config(self, config, excluded_keys=None):
+        excluded_keys = set(excluded_keys or ())
+        current_key = self._config_key(config)
+        candidates = [
+            candidate for candidate in self.search_space
+            if self._config_key(candidate) != current_key
+            and self._config_key(candidate) not in excluded_keys
+        ]
+        if not candidates:
             return None
-        compiler = self.rng.choice(compiler_choices)
-
-        flags = list(self.rng.choice([a_flags, b_flags]))
-        return self._make_config(compiler, flags)
+        # Nearby configurations receive more probability while every legal
+        # unseen configuration remains reachable.
+        weights = [
+            1.0 / (1.0 + self._config_distance(config, candidate)) ** 2
+            for candidate in candidates
+        ]
+        return self._clone_config(self.rng.choices(
+            candidates, weights=weights, k=1,
+        )[0])
 
     def _collect_task_candidates(self, topk=5):
         """
@@ -91,7 +194,10 @@ class ConfigSynthesizer:
                 continue
 
             codes = instance.get_topk_codes(topk)
-            configs = self._dedup_configs(instance.get_topk_configs(topk))
+            configs = self._dedup_configs(
+                self._nearest_space_config(cfg)
+                for cfg in instance.get_topk_configs(topk)
+            )
 
             if len(codes) == 0 or len(configs) == 0:
                 continue
@@ -176,32 +282,18 @@ class ConfigSynthesizer:
         if len(parent_configs) == 0:
             return pool[:budget]
 
-        trials = 0
-        max_trials = max(100, budget * 50)
-
-        while len(pool) < budget and trials < max_trials:
-            trials += 1
-
-            if len(parent_configs) == 1:
-                a = parent_configs[0]
-                b = parent_configs[0]
-            else:
-                a, b = self.rng.sample(parent_configs, 2)
-
-            child = self._random_config_from_parents(a, b)
+        # Evolve each retained top config exactly once. Mutation samples from
+        # the legal global space, weighted toward similar configurations.
+        for parent in parent_configs:
+            if len(pool) >= budget:
+                break
+            child = self._mutate_config(
+                parent,
+                excluded_keys=historical_seen | pool_keys,
+            )
             if child is None:
                 continue
-
             key = self._config_key(child)
-            if key is None:
-                continue
-
-            if key in pool_keys:
-                continue
-
-            if key in historical_seen:
-                continue
-
             pool.append(child)
             pool_keys.add(key)
 

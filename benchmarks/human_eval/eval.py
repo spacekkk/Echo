@@ -132,7 +132,10 @@ def worker(item):
 
     # --- assembly comparison ---
     if is_forklift:
-        with open(f".source/{task_name}.c", encoding="utf-8") as source_file:
+        source_path = f".source/{task_name}.c"
+        if not os.path.exists(source_path):
+            source_path = f".c/{task_name}.c"
+        with open(source_path, encoding="utf-8") as source_file:
             gt_src = source_file.read()
         gt_asm = _clang_asm_from_c(gt_src, cc.disassembler)
 

@@ -153,7 +153,9 @@ class SynthRepairer:
         missing_configs = []
 
         for name, instance in self.instances.items():
-            if instance.solved and seed_map is None:
+            # Exact-match tasks need no refinement.  This check remains here
+            # even when a caller supplies a stale seed_map containing them.
+            if instance.solved:
                 continue
 
             seed_codes = (
@@ -233,8 +235,7 @@ class SynthRepairer:
             return []
 
         results = self._parallel_search(jobs, num_workers)
-        improved_names = set()
-        solved_names = set()
+        touched_names = set()
 
         for result in results:
             name = result["name"]
@@ -258,18 +259,24 @@ class SynthRepairer:
                     pred_asm=result["best_pred_asm"],
                     dist=new_dist,
                 )
-                improved_names.add(name)
+                touched_names.add(name)
                 if seed_map is not None:
                     seed_map[name][result["seed_index"]] = {
                         "code": result["best_pred"],
                         "asm": result["best_pred_asm"],
                         "dist": new_dist,
                     }
-                if new_dist == 0:
-                    solved_names.add(name)
-
-        improved_names = sorted(improved_names)
-        solved_names = sorted(solved_names)
+        # A better individual seed is not necessarily a better task result.
+        # Report improvement only when the task's global best distance moved.
+        improved_names = []
+        solved_names = []
+        for name in sorted(touched_names):
+            _, new_best_dist = self.instances[name].find_best()
+            old_best_dist = original_dists[name]
+            if new_best_dist < old_best_dist:
+                improved_names.append(name)
+                if old_best_dist != 0 and new_best_dist == 0:
+                    solved_names.append(name)
         print(
             f"[INFO] synth repair improved {len(improved_names)} tasks: "
             f"{improved_names}; solved {len(solved_names)} tasks."

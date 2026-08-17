@@ -17,6 +17,11 @@ from pdec.llm_query import call_llm
 from pdec.utils import edit_dist, safe_run, sanitize_filename_component
 
 
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_REPO_ROOT = os.path.abspath(os.path.join(_SCRIPT_DIR, "../.."))
+_BENCH_ROOT = os.path.join(_REPO_ROOT, "benchmarks")
+
+
 INLINE_ASM_RE = re.compile(
     r"(?:\b(?:__asm__|__asm|asm)\s*(?:volatile\s*)?\(|"
     r"\b__attribute__\s*\(\s*\(\s*naked\b|"
@@ -57,6 +62,7 @@ def clean_c_code(text):
 def collect_inputs(bench_name, jobs=None, chunksize=1, limit=0):
     bench_dir, names, asms = collect_benchmark_tasks(
         bench_name,
+        benchmarks_root=_BENCH_ROOT,
         num_workers=jobs,
         disasm_chunksize=chunksize,
         limit=limit,
@@ -88,6 +94,7 @@ Hard constraints:
 - Do not paste or encode assembly in C strings.
 - Emit exactly one source-defined function and only necessary headers.
 - Return only a fenced ```c block, with no explanation.
+- The recompiled assembly code should exactly match the target assembly, do not follow the structure of the pseudo code.
 
 Task: {task_name}
 

@@ -61,10 +61,10 @@ def parse_args(argv=None):
         default=None,
         help="Optional OpenAI-compatible API base URL override.",
     )
-    parser.add_argument("--init-repeat", type=int, default=2)
+    parser.add_argument("--init-repeat", type=int, default=1)
     parser.add_argument("--init-rounds", type=int, default=1)
     parser.add_argument("--repair-repeat", type=int, default=1)
-    parser.add_argument("--repair-rounds", type=int, default=10)
+    parser.add_argument("--repair-rounds", type=int, default=0)
     parser.add_argument("-k", "--topk", type=int, default=2)
     parser.add_argument("-j", "--jobs", type=int, default=None)
     parser.add_argument("--api-workers", type=int, default=32)
@@ -80,12 +80,6 @@ def parse_args(argv=None):
         action="store_true",
         default=True,
         help="Use DEFAULT_CC/DEFAULT_CC_FLAG (default).",
-    )
-    config_group.add_argument(
-        "--unknown-configs",
-        dest="known_configs",
-        action="store_false",
-        help="Ask the LLM to infer and emit a compiler config.",
     )
     return parser.parse_args(argv)
 
