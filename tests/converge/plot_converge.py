@@ -43,9 +43,26 @@ def get_dists(item: Dict[str, Any], task_id: str, source_name: str) -> List[Any]
     return dists
 
 
+def get_saved_metrics(data: Dict[str, Any], source_name: str) -> Dict[str, List[float]]:
+    metrics = data.get("__metrics__")
+    if not isinstance(metrics, dict):
+        raise ValueError(f"{source_name} does not contain a valid '__metrics__' object.")
+    result = {}
+    for name in ("match_rate", "edit_dist"):
+        values = metrics.get(name)
+        if not isinstance(values, list) or not values:
+            raise ValueError(f"{source_name} has no valid __metrics__.{name} list.")
+        result[name] = [float(value) for value in values]
+    if len(result["match_rate"]) != len(result["edit_dist"]):
+        raise ValueError(f"Metric lengths differ in {source_name}.")
+    return result
+
+
 def infer_max_samples(data: Dict[str, Any], source_name: str) -> int:
     max_len = 0
     for task_id, item in data.items():
+        if task_id == "__metrics__":
+            continue
         dists = get_dists(item, task_id, source_name)
         max_len = max(max_len, len(dists))
     return max_len
@@ -68,10 +85,12 @@ def compute_match_rate_from_one_json(
     if not data:
         return []
 
-    total_tasks = len(data)
+    total_tasks = sum(task_id != "__metrics__" for task_id in data)
     match_counts = [0] * max_samples
 
     for task_id, item in data.items():
+        if task_id == "__metrics__":
+            continue
         dists = get_dists(item, task_id, source_name)
         dists = dists[:max_samples]
 
@@ -98,6 +117,8 @@ def compute_final_best_so_far_edit_distance(
     best_dists: List[float] = []
 
     for task_id, item in data.items():
+        if task_id == "__metrics__":
+            continue
         dists = get_dists(item, task_id, source_name)
 
         if not dists:
@@ -123,7 +144,7 @@ def configure_paper_style(
             "legend.fontsize": legend_fontsize,
             "xtick.labelsize": 9,
             "ytick.labelsize": 9,
-            "figure.figsize": (4.8, 2.8),
+            "figure.figsize": (4.0, 2.8),
             "figure.dpi": 120,
             "savefig.dpi": 300,
             "savefig.bbox": "standard",
@@ -157,11 +178,7 @@ def display_nd_nr(
 
 def load_and_compute_curve(json_path: str, max_samples: int) -> List[float]:
     data = load_json(json_path)
-    return compute_match_rate_from_one_json(
-        data=data,
-        max_samples=max_samples,
-        source_name=json_path,
-    )
+    return get_saved_metrics(data, json_path)["match_rate"][:max_samples]
 
 
 def plot_fig_a_llm4dec_vs_ours(
@@ -172,8 +189,8 @@ def plot_fig_a_llm4dec_vs_ours(
 
     # Use fixed figure size and fixed axes box.
     # This prevents the first PDF from becoming narrower due to tight cropping.
-    fig = plt.figure(figsize=(4.8, 2.8))
-    ax = fig.add_axes([0.15, 0.18, 0.80, 0.62])
+    fig = plt.figure(figsize=(4.0, 2.8))
+    ax = fig.add_axes([0.18, 0.18, 0.77, 0.62])
 
     non_empty_curves = [
         (label, rates, color, linestyle, linewidth)
@@ -187,7 +204,8 @@ def plot_fig_a_llm4dec_vs_ours(
 
     curve_map = {}
 
-    for label, rates, color, linestyle, linewidth in curves:
+    markers = ["o", "s", "^"]
+    for curve_idx, (label, rates, color, linestyle, linewidth) in enumerate(curves):
         if not rates:
             continue
 
@@ -197,55 +215,18 @@ def plot_fig_a_llm4dec_vs_ours(
         ax.plot(
             xs,
             rates,
-            linestyle=linestyle,
+            linestyle="-",
             linewidth=linewidth,
             color=color,
+            marker=markers[curve_idx % len(markers)],
+            markersize=3.2,
+            markevery=max(1, len(rates) // 10),
+            markerfacecolor="white",
+            markeredgewidth=0.8,
             label=label,
         )
 
-    convergence_labels = [
-        "L4D-v2-6.7B",
-        "Ours-ND-1.3B",
-    ]
-
-    # Move final-value labels inside the plotting frame.
-    label_offsets = {
-        "L4D-v2-6.7B": -8,
-        "Ours-ND-1.3B": 8,
-    }
-
-    for label in convergence_labels:
-        if label not in curve_map:
-            print(f"[WARN] Cannot find curve for convergence label: {label}")
-            continue
-
-        rates, color, linestyle = curve_map[label]
-        final_rate = rates[-1]
-
-        ax.axhline(
-            y=final_rate,
-            linestyle=linestyle,
-            linewidth=0.9,
-            color=color,
-            alpha=0.45,
-        )
-
-        ax.annotate(
-            f"{final_rate:.1%}",
-            xy=(max_x, final_rate),
-            # Negative x offset places the label to the left of the last point,
-            # i.e., inside the axes instead of outside the right border.
-            xytext=(-8, label_offsets[label]),
-            textcoords="offset points",
-            va="center",
-            ha="right",
-            fontsize=8,
-            color=color,
-            clip_on=True,
-            zorder=10,
-        )
-
-    ax.set_xlabel("Number of queries")
+    ax.set_xlabel("Rounds")
     ax.set_ylabel("Match Rate")
 
     ax.set_xlim(1, max_x)
@@ -254,9 +235,10 @@ def plot_fig_a_llm4dec_vs_ours(
     ax.grid(
         True,
         which="major",
-        linestyle=":",
-        linewidth=0.6,
-        alpha=0.55,
+        color="#d9d9d9",
+        linestyle="-",
+        linewidth=0.55,
+        alpha=0.75,
     )
 
     ax.legend(
@@ -280,32 +262,20 @@ def plot_fig_a_llm4dec_vs_ours(
 def generate_fig_a(args):
     input_paths = [
         args.llm4dec_13b_v15_json,
-        args.llm4dec_13b_v2_json,
         args.llm4dec_67b_v15_json,
-        args.llm4dec_67b_v2_json,
         args.ours_json,
     ]
 
     for path in input_paths:
         check_file_exists(path)
 
-    llm4dec_13b_v15_rates = load_and_compute_curve(
-        json_path=args.llm4dec_13b_v15_json,
-        max_samples=args.max_samples_a,
-    )
-
     llm4dec_67b_v15_rates = load_and_compute_curve(
         json_path=args.llm4dec_67b_v15_json,
         max_samples=args.max_samples_a,
     )
 
-    llm4dec_13b_v2_rates = load_and_compute_curve(
-        json_path=args.llm4dec_13b_v2_json,
-        max_samples=args.max_samples_a,
-    )
-
-    llm4dec_67b_v2_rates = load_and_compute_curve(
-        json_path=args.llm4dec_67b_v2_json,
+    llm4dec_13b_v15_rates = load_and_compute_curve(
+        json_path=args.llm4dec_13b_v15_json,
         max_samples=args.max_samples_a,
     )
 
@@ -314,16 +284,14 @@ def generate_fig_a(args):
         max_samples=args.max_samples_a,
     )
 
-    v15_color = "#9467bd"   # purple
-    v2_color = "#ff7f0e"    # orange
-    ours_color = "#1f77b4"  # blue
+    v15_color = "#4D4D4D"       # dark gray, L4D 6.7B
+    v15_13b_color = "#9E9E9E"   # light gray, L4D 1.3B
+    ours_color = "#0072B2"      # blue, Ours
 
     plot_fig_a_llm4dec_vs_ours(
         curves=[
-            ("L4D-v1-1.3B", llm4dec_13b_v15_rates, v15_color, "-", 1.8),
-            ("L4D-v1-6.7B", llm4dec_67b_v15_rates, v15_color, "--", 2.0),
-            ("L4D-v2-1.3B", llm4dec_13b_v2_rates, v2_color, "-", 1.8),
-            ("L4D-v2-6.7B", llm4dec_67b_v2_rates, v2_color, "--", 2.0),
+            ("L4D-v1-6.7B", llm4dec_67b_v15_rates, v15_color, "-", 2.0),
+            ("L4D-v1-1.3B", llm4dec_13b_v15_rates, v15_13b_color, "-", 1.8),
             ("Ours-ND-1.3B", ours_rates, ours_color, "-", 2.4),
         ],
         output_path=args.output_a,
@@ -339,48 +307,35 @@ def generate_fig_a(args):
 # ============================================================
 
 def plot_fig_b_nd_nr_ablation_curves(
-    curves: List[Tuple[str, int, int, List[float]]],
+    curves: List[Tuple[str, int, int, int, List[float]]],
     output_path: str,
 ):
     configure_paper_style(legend_fontsize=7, line_width=1.8)
 
-    fig = plt.figure(figsize=(4.8, 2.8))
-    ax = fig.add_axes([0.15, 0.18, 0.80, 0.62])
+    fig = plt.figure(figsize=(4.0, 2.8))
+    ax = fig.add_axes([0.18, 0.18, 0.77, 0.62])
 
     non_empty_curves = [
-        (label, nd_display, nr_display, rates)
-        for label, nd_display, nr_display, rates in curves
+        (label, nd_display, nr_display, synthesis_index, rates)
+        for label, nd_display, nr_display, synthesis_index, rates in curves
         if rates
     ]
 
     if not non_empty_curves:
         raise ValueError("No valid curves to plot for Figure B.")
 
-    max_x_axis = max(len(rates) for _, _, _, rates in non_empty_curves)
+    max_x_axis = max(len(rates) for _, _, _, _, rates in non_empty_curves)
 
-    base_colors = [
-        "#ff7f0e",  # orange
-        "#2ca02c",  # green
-        "#d62728",  # red
-        "#9467bd",  # purple
-        "#8c564b",  # brown
-        "#1f77b4",  # blue
-        "#e377c2",  # pink
-        "#7f7f7f",  # gray
-        "#bcbd22",  # olive
-        "#17becf",  # cyan
-    ]
+    # Sequential blue palette: configurations differ by tone, not line style.
+    base_colors = ["#9ECAE1", "#6BAED6", "#3182BD", "#08519C"]
+    markers = ["o", "s", "^", "v"]
 
     colors = [
         base_colors[i % len(base_colors)]
         for i in range(len(non_empty_curves))
     ]
 
-    final_rates = [rates[-1] for _, _, _, rates in non_empty_curves]
-    best_idx = max(range(len(final_rates)), key=lambda i: final_rates[i])
-    worst_idx = min(range(len(final_rates)), key=lambda i: final_rates[i])
-
-    for idx, (label, nd_display, nr_display, rates) in enumerate(non_empty_curves):
+    for idx, (label, nd_display, nr_display, synthesis_index, rates) in enumerate(non_empty_curves):
         xs_axis = list(range(1, len(rates) + 1))
 
         ax.plot(
@@ -389,85 +344,66 @@ def plot_fig_b_nd_nr_ablation_curves(
             linestyle="-",
             linewidth=1.8,
             color=colors[idx],
+            marker=markers[idx],
+            markersize=3.0,
+            markevery=5,
+            markerfacecolor="white",
+            markeredgewidth=0.75,
             label=label,
         )
-
-    # Mark best and worst convergence values.
-    for tag, idx, y_offset in [
-        ("Best", best_idx, 8),
-        ("Worst", worst_idx, -12),
-    ]:
-        label, nd_display, nr_display, rates = non_empty_curves[idx]
-        final_rate = rates[-1]
-        final_x = len(rates)
-
         ax.scatter(
-            [final_x],
-            [final_rate],
-            s=34,
+            [synthesis_index],
+            [rates[synthesis_index - 1]],
+            marker="D",
+            s=28,
             color=colors[idx],
             edgecolor="black",
             linewidth=0.6,
+            label="Config synthesis" if idx == 0 else None,
             zorder=5,
         )
+        if nr_display == 0:
+            ax.axhline(
+                y=rates[synthesis_index - 1],
+                color="#8c8c8c",
+                linestyle="--",
+                linewidth=1.0,
+                alpha=0.7,
+                zorder=1,
+            )
 
-        ax.axhline(
-            y=final_rate,
-            linestyle=":",
-            linewidth=0.9,
-            color=colors[idx],
-            alpha=0.5,
-        )
-
-        ax.annotate(
-            f"{tag}: {final_rate:.1%}\nND={nd_display}, NR={nr_display}",
-            xy=(final_x, final_rate),
-            xytext=(-78, y_offset),
-            textcoords="offset points",
-            fontsize=7,
-            ha="left",
-            va="center",
-            color=colors[idx],
-            bbox=dict(
-                boxstyle="round,pad=0.2",
-                fc="white",
-                ec=colors[idx],
-                lw=0.5,
-                alpha=0.85,
-            ),
-            arrowprops=dict(
-                arrowstyle="->",
-                color=colors[idx],
-                lw=0.6,
-                shrinkA=0,
-                shrinkB=3,
-            ),
-            zorder=10,
-        )
-
-    ax.set_xlabel("Number of queries")
+    ax.set_xlabel("Rounds")
     ax.set_ylabel("Match Rate")
 
     ax.set_xlim(1, max_x_axis)
-    ax.set_ylim(0.0, 1.02)
+    ax.set_ylim(0.2, 1.02)
 
     ax.grid(
         True,
         which="major",
-        linestyle=":",
-        linewidth=0.6,
-        alpha=0.55,
+        color="#d9d9d9",
+        linestyle="-",
+        linewidth=0.55,
+        alpha=0.75,
     )
 
+    handles, labels = ax.get_legend_handles_labels()
+    ordered = sorted(
+        zip(handles, labels),
+        key=lambda item: (item[1] == "Config synthesis", item[1]),
+    )
+    handles, labels = zip(*ordered)
     ax.legend(
+        handles,
+        labels,
         loc="lower center",
-        bbox_to_anchor=(0.5, 1.04),
-        ncol=3,
+        bbox_to_anchor=(0.5, 1.035),
+        ncol=5,
         borderaxespad=0.0,
-        handlelength=1.8,
-        columnspacing=0.8,
-        handletextpad=0.4,
-        fontsize=7,
+        handlelength=1.15,
+        columnspacing=0.4,
+        handletextpad=0.25,
+        fontsize=7.2,
     )
 
     fig.savefig(output_path, bbox_inches=None)
@@ -487,16 +423,13 @@ def generate_fig_b(args):
 
         path = os.path.join(
             args.records_dir,
-            (
-                f"{args.bench}_pdec-nd_{args.init_repeat}_{nd}"
-                f"_pdec-nr_{args.repair_repeat}_{nr}_repair.json"
-            ),
+            f"{args.bench}_pdec-1.3b_pipeline_{nd}_{nr}_0.phase_3.json",
         )
 
         check_file_exists(path)
 
         data = load_json(path)
-        observed_max = infer_max_samples(data, path)
+        observed_max = len(get_saved_metrics(data, path)["match_rate"])
         global_max_samples = max(global_max_samples, observed_max)
 
         loaded_items.append((nd, nr, path, data, observed_max))
@@ -510,11 +443,7 @@ def generate_fig_b(args):
     curves = []
 
     for nd, nr, path, data, observed_max in loaded_items:
-        rates = compute_match_rate_from_one_json(
-            data=data,
-            max_samples=max_samples,
-            source_name=path,
-        )
+        rates = get_saved_metrics(data, path)["match_rate"][:max_samples]
 
         nd_display, nr_display = display_nd_nr(
             nd=nd,
@@ -522,8 +451,11 @@ def generate_fig_b(args):
             scale=args.nd_nr_display_scale,
         )
 
-        label = f"ND={nd_display}, NR={nr_display}"
-        curves.append((label, nd_display, nr_display, rates))
+        label = f"N1={nd}"
+        synthesis_index = nd + 1
+        if synthesis_index > len(rates):
+            raise ValueError(f"Config synthesis point is missing in {path}.")
+        curves.append((label, nd_display, nr_display, synthesis_index, rates))
 
         print(
             f"{label}: raw_ND={nd}, raw_NR={nr}, "
@@ -555,8 +487,8 @@ def plot_fig_c_dist_vs_nd_queries(
 ):
     configure_paper_style(legend_fontsize=7, line_width=1.8)
 
-    fig = plt.figure(figsize=(4.8, 2.8))
-    ax = fig.add_axes([0.15, 0.18, 0.80, 0.62])
+    fig = plt.figure(figsize=(4.0, 2.8))
+    ax = fig.add_axes([0.18, 0.18, 0.77, 0.62])
 
     ax.plot(
         nd_query_values,
@@ -567,33 +499,8 @@ def plot_fig_c_dist_vs_nd_queries(
         color="#1f77b4",
     )
 
-    best_idx = min(range(len(edit_dists)), key=lambda i: edit_dists[i])
-    best_nd_queries = nd_query_values[best_idx]
-    best_nr_display = nr_display_values[best_idx]
-    best_dist = edit_dists[best_idx]
-
-    ax.scatter(
-        [best_nd_queries],
-        [best_dist],
-        s=36,
-        color="#1f77b4",
-        edgecolor="black",
-        linewidth=0.6,
-        zorder=4,
-    )
-
-    ax.annotate(
-        f"ND={best_nd_queries}, NR={best_nr_display}\n{best_dist:.3f}",
-        xy=(best_nd_queries, best_dist),
-        xytext=(6, 8),
-        textcoords="offset points",
-        fontsize=8,
-        ha="left",
-        va="bottom",
-    )
-
-    ax.set_xlabel("Number of ND queries")
-    ax.set_ylabel("Final edit distance")
+    ax.set_xlabel("N1 Round Limit")
+    ax.set_ylabel("Final Edit Distance")
 
     ax.set_xticks(nd_query_values)
 
@@ -623,16 +530,13 @@ def generate_fig_c(args):
 
         path = os.path.join(
             args.records_dir,
-            (
-                f"{args.bench}_pdec-nd_{args.init_repeat}_{nd}"
-                f"_pdec-nr_{args.repair_repeat}_{nr}_repair.json"
-            ),
+            f"{args.bench}_pdec-1.3b_pipeline_{nd}_{nr}_0.phase_3.json",
         )
 
         check_file_exists(path)
 
         data = load_json(path)
-        final_dist = compute_final_best_so_far_edit_distance(data, path)
+        final_dist = get_saved_metrics(data, path)["edit_dist"][-1]
 
         nd_display, nr_display = display_nd_nr(
             nd=nd,
@@ -640,7 +544,7 @@ def generate_fig_c(args):
             scale=args.nd_nr_display_scale,
         )
 
-        nd_query_values.append(nd_display)
+        nd_query_values.append(nd)
         nr_display_values.append(nr_display)
         edit_dists.append(final_dist)
 
@@ -736,7 +640,7 @@ def plot_fig_d_repair_comparison(
             label=label,
         )
 
-    ax.set_xlabel("Number of queries")
+    ax.set_xlabel("Rounds")
     ax.set_ylabel("Match Rate")
 
     ax.set_xlim(1, max_x_axis)
@@ -858,14 +762,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--xs",
         nargs="+",
         type=int,
-        default=[1, 10, 20, 30, 40, 100],
+        default=[10, 20, 30, 40],
         help="Raw values of ND in filenames. NR is computed as total_rounds - ND.",
     )
 
     parser.add_argument(
         "--total_rounds",
         type=int,
-        default=100,
+        default=40,
         help="Raw total ND + NR value used in filenames.",
     )
 
@@ -896,19 +800,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     # Figure A inputs.
     parser.add_argument(
         "--llm4dec_13b_v15_json",
-        default="records/.human_eval_llm4dec-1.3b-v1.5_10_20.json",
+        default="records/.human_eval_llm4dec-1.3b-v1.5_gcc-12_O3_10_10.json",
         help="JSON file for LLM4Decompile-1.3B-v1.5.",
     )
 
     parser.add_argument(
-        "--llm4dec_13b_v2_json",
-        default="records/.human_eval_llm4dec-1.3b-v2_10_20.json",
-        help="JSON file for LLM4Decompile-1.3B-v2.",
-    )
-
-    parser.add_argument(
         "--llm4dec_67b_v15_json",
-        default="records/.human_eval_llm4dec-6.7b-v1.5_10_20.json",
+        default="records/.human_eval_llm4dec-6.7b-v1.5_gcc-12_O3_10_10.json",
         help="JSON file for LLM4Decompile-6.7B-v1.5.",
     )
 
@@ -920,7 +818,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "--ours_json",
-        default="records/human_eval_pdec-nd_10_100_pdec-nr_2_0_repair.json",
+        default="records/human_eval_pdec-1.3b_pipeline_10_0_0.phase_3.json",
         help="JSON file for Ours.",
     )
 
@@ -928,7 +826,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max_samples_a",
         type=int,
-        default=200,
+        default=100,
         help="Maximum number of records/queries to use for Figure A.",
     )
 
@@ -996,9 +894,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument(
-        "--skip_d",
-        action="store_true",
-        help="Skip Figure D.",
+        "--include_d",
+        dest="skip_d",
+        action="store_false",
+        default=True,
+        help="Also generate Figure D (by default only the first three are drawn).",
     )
 
     return parser

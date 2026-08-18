@@ -27,13 +27,13 @@ def configure_paper_style():
 
 
 METHOD_STYLES = {
-    "NR": {
+    "Phase-2": {
         "color": "#6baed6",
         "edgecolor": "#000000",
         "hatch": "\\\\",
         "linewidth": 0.9,
     },
-    "NR+RR": {
+    "Phase-2&Phase-3": {
         "color": "#08519c",
         "edgecolor": "#000000",
         "hatch": "",
@@ -49,15 +49,15 @@ def compute_diffs(data):
 
     Rows:
         0: ND
-        1: ND+NR
-        2: ND+NR+RR
+        1: ND+Phase-2
+        2: ND+Phase-2+Phase-3
 
     Returned diff shape:
         2 methods x num_benchmarks
 
     Rows:
-        0: NR    = ND+NR    - ND
-        1: NR+RR = ND+NR+RR - ND
+        0: Phase-2    = ND+Phase-2    - ND
+        1: Phase-2+Phase-3 = ND+Phase-2+Phase-3 - ND
     """
     data = np.array(data, dtype=float)
 
@@ -157,20 +157,20 @@ def plot_ablation_diff(output_pdf):
     ]
 
     methods = [
-        "NR",
-        "NR+RR",
+        "Phase-2",
+        "Phase-2&Phase-3",
     ]
 
     behavioral_equivalence = [
-        [75.0, 76, 93.75],  # ND
-        [83.5, 82.5, 93.75],  # ND+NR
-        [85.4, 83, 93.75],  # ND+NR+RR
+        [75.6, 74, 94.6],  # ND
+        [82.3, 78, 96.4],  # ND+Phase-2
+        [88.4, 85.5, 98.2],  # ND+Phase-2+Phase-3
     ]
 
     exact_match = [
-        [58.5, 71, 87.5],   # ND
-        [72.6, 79.5, 90.2],   # ND+NR
-        [76.2, 80.5, 90.2],   # ND+NR+RR
+        [59.2, 70, 84.8],   # ND
+        [73.2, 74, 91.1],   # ND+Phase-2
+        [78.1, 82.5, 92],   # ND+Phase-2+Phase-3
     ]
 
     behavioral_diff = compute_diffs(behavioral_equivalence)

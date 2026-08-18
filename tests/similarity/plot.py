@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, csv, json, math, re, subprocess
+import argparse, csv, json, re, subprocess
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -11,7 +11,41 @@ REPO_ROOT = SCRIPT_DIR.parents[1]
 
 FIELDS = [
     "benchmark", "method", "task", "available", "cfg_similarity",
-    "cfg_ged", "cfg_ref_nodes", "cfg_ref_edges", "cfg_pred_nodes", "cfg_pred_edges",
+    "cfg_ged", "cfg_ref_nodes", "cfg_ref_edges",
+    "cfg_pred_nodes", "cfg_pred_edges",
+]
+
+METHOD_ALIASES = {
+    "slade": "SLaDE",
+    "llm4dec-v1.5": "LLM4Dec-v1.5",
+    "llm4dec-v2": "LLM4Dec-v2",
+    "ghidra": "GPT-5.6-Ghidra",
+    "gpt-5.6": "GPT-5.6",
+    "pdec": "Ours",
+    "pdec-l": "Ours",
+    "ours": "Ours",
+}
+
+BENCHMARK_ALIASES = {
+    "human_eval": "HumanEval",
+    "humaneval": "HumanEval",
+    "exebench": "Exebench",
+    "synthesis": "Synthesis",
+}
+
+METHODS = [
+    "SLaDE",
+    "LLM4Dec-v1.5",
+    "LLM4Dec-v2",
+    "GPT-5.6-Ghidra",
+    "GPT-5.6",
+    "Ours",
+]
+
+BENCHMARKS = [
+    "HumanEval",
+    "Exebench",
+    "Synthesis",
 ]
 
 
@@ -40,19 +74,26 @@ def clang_cfg(path, clang, timeout):
         return None
 
     g = nx.DiGraph()
+
     for m in blocks:
         bid, kind = int(m.group(1)), m.group(2)
         g.add_node(
             bid,
-            kind="entry" if kind == "ENTRY"
-            else "exit" if kind == "EXIT"
-            else "block",
+            kind=(
+                "entry" if kind == "ENTRY"
+                else "exit" if kind == "EXIT"
+                else "block"
+            ),
         )
 
     for i, m in enumerate(blocks):
         end = blocks[i + 1].start() if i + 1 < len(blocks) else len(dump)
         chunk = dump[m.start():end]
-        succ = re.search(r"(?m)^\s*Succs\s+\(\d+\):([^\n]*)", chunk)
+
+        succ = re.search(
+            r"(?m)^\s*Succs\s+\(\d+\):([^\n]*)",
+            chunk,
+        )
         if not succ:
             continue
 
@@ -92,9 +133,11 @@ def cfg_similarity(ref_path, pred_path, clang, timeout):
             raise RuntimeError
 
         denom = rn + re_ + pn + pe
-        sim = 1.0 if denom == 0 else max(
-            0.0, 1.0 - float(ged) / denom
+        sim = (
+            1.0 if denom == 0
+            else max(0.0, 1.0 - float(ged) / denom)
         )
+
         return sim, float(ged), rn, re_, pn, pe
 
     except Exception:
@@ -130,19 +173,25 @@ def evaluate(ref_path, pred_path, args):
         "cfg_pred_nodes": pn,
         "cfg_pred_edges": pe,
     })
+
     return row
 
 
 def evaluate_task(item):
     ref, decompile, args = item
     pred = decompile / ref.name
-    return evaluate(ref, pred if pred.is_file() else None, args)
+    return evaluate(
+        ref,
+        pred if pred.is_file() else None,
+        args,
+    )
 
 
 def parse_args():
     p = argparse.ArgumentParser(
-        description="Evaluate CFG similarity and plot a paper-style PDF."
+        description="Evaluate CFG similarity and output a LaTeX table."
     )
+
     p.add_argument(
         "-m", "--method",
         action="append",
@@ -161,16 +210,16 @@ def parse_args():
     p.add_argument("--reference-dir", type=Path)
     p.add_argument("--decompile-dir", type=Path)
     p.add_argument("--output", type=Path)
-    p.add_argument("--pdf", type=Path)
-    p.add_argument("--clang", default="clang")
-    p.add_argument("--timeout", type=int, default=3)
-    p.add_argument("-j", "--jobs", type=int, default=32)
 
     p.add_argument(
-        "--plot-only",
-        action="store_true",
-        help="Skip evaluation and plot an existing summary CSV.",
+        "--table",
+        type=Path,
+        help=(
+            "LaTeX table output. Default: "
+            "<results-root>/cfg_similarity_table.tex"
+        ),
     )
+
     p.add_argument(
         "--summary-csv",
         type=Path,
@@ -179,6 +228,17 @@ def parse_args():
             "<results-root>/cfg_similarity_summary.csv"
         ),
     )
+
+    p.add_argument(
+        "--table-only",
+        action="store_true",
+        help="Skip evaluation and generate the table from an existing summary CSV.",
+    )
+
+    p.add_argument("--clang", default="clang")
+    p.add_argument("--timeout", type=int, default=3)
+    p.add_argument("-j", "--jobs", type=int, default=32)
+
     return p.parse_args()
 
 
@@ -198,7 +258,10 @@ def evaluate_one(args, method, benchmark):
     if not refs:
         raise RuntimeError(f"No reference files: {reference}")
 
-    work = [(ref, decompile, args) for ref in refs]
+    work = [
+        (ref, decompile, args)
+        for ref in refs
+    ]
 
     if args.jobs == 1:
         row_iter = map(evaluate_task, work)
@@ -208,6 +271,7 @@ def evaluate_one(args, method, benchmark):
         row_iter = executor.map(evaluate_task, work)
 
     rows = []
+
     try:
         for i, row in enumerate(row_iter, 1):
             rows.append(row)
@@ -220,10 +284,11 @@ def evaluate_one(args, method, benchmark):
             executor.shutdown()
 
     output.parent.mkdir(parents=True, exist_ok=True)
+
     with output.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
-        w.writeheader()
-        w.writerows(rows)
+        writer = csv.DictWriter(f, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
 
     summary = {
         "benchmark": benchmark,
@@ -248,6 +313,7 @@ def evaluate_one(args, method, benchmark):
     print(json.dumps(summary, indent=2))
     print(f"Saved: {output}")
     print(f"Saved: {summary_path}")
+
     return summary
 
 
@@ -266,210 +332,71 @@ def load_summaries(path):
     return rows
 
 
-def plot_summaries(summaries, output):
-    try:
-        import matplotlib.pyplot as plt
-        import numpy as np
-        from matplotlib.patches import Patch
-    except ImportError as exc:
-        raise RuntimeError(
-            "Plotting requires matplotlib and numpy"
-        ) from exc
+def latex_escape(text):
+    return (
+        text.replace("\\", r"\textbackslash{}")
+        .replace("_", r"\_")
+        .replace("&", r"\&")
+        .replace("%", r"\%")
+        .replace("#", r"\#")
+    )
 
-    plt.rcParams.update({
-        "font.size": 18,
-        "font.weight": "bold",
-        "axes.labelsize": 19,
-        "axes.labelweight": "bold",
-        "axes.titlesize": 19,
-        "axes.titleweight": "bold",
-        "legend.fontsize": 16,
-        "xtick.labelsize": 17,
-        "ytick.labelsize": 17,
-        "figure.figsize": (11.4, 4.35),
-        "figure.dpi": 120,
-        "savefig.dpi": 300,
-        "pdf.fonttype": 42,
-        "ps.fonttype": 42,
-        "axes.linewidth": 1.35,
-        "legend.frameon": False,
-    })
 
-    method_aliases = {
-        "slade": "SLaDE",
-        "llm4dec-v1.5": "LLM4Dec-v1.5",
-        "llm4dec-v2": "LLM4Dec-v2",
-        "ghidra": "GPT-5.6-Ghidra",
-        "gpt-5.6": "GPT-5.6",
-        "pdec": "Ours",
-        "pdec-l": "Ours",
-        "ours": "Ours",
-    }
-
-    benchmark_aliases = {
-        "human_eval": "HumanEval",
-        "humaneval": "HumanEval",
-        "exebench": "Exebench",
-        "synthesis": "Synthesis",
-    }
-
-    styles = {
-        "SLaDE": ("#fdd0a2", "++", 1.0),
-        "LLM4Dec-v1.5": ("#9ecae1", "\\\\", 1.0),
-        "LLM4Dec-v2": ("#6baed6", "", 1.0),
-        "GPT-5.6-Ghidra": ("#ffffff", "///", 1.0),
-        "GPT-5.6": ("#f2f2f2", "..", 1.0),
-        "Ours": ("#08519c", "", 1.8),
-    }
-
-    methods = [
-        "SLaDE",
-        "LLM4Dec-v1.5",
-        "LLM4Dec-v2",
-        "GPT-5.6-Ghidra",
-        "GPT-5.6",
-        "Ours",
-    ]
-
-    base_benchmarks = [
-        "HumanEval",
-        "Exebench",
-        "Synthesis",
-    ]
-
+def write_latex_table(summaries, output):
     values = {}
+
     for row in summaries:
-        benchmark = benchmark_aliases.get(
-            row["benchmark"].lower(),
-            row["benchmark"],
-        )
-        method = method_aliases.get(
+        method = METHOD_ALIASES.get(
             row["method"].lower(),
             row["method"],
         )
-        values[(benchmark, method)] = (
+        benchmark = BENCHMARK_ALIASES.get(
+            row["benchmark"].lower(),
+            row["benchmark"],
+        )
+
+        values[(method, benchmark)] = (
             float(row["cfg_similarity"]) * 100.0
         )
 
-    geomeans = {}
-    for method in methods:
-        vals = [
-            values[(benchmark, method)]
-            for benchmark in base_benchmarks
-            if (benchmark, method) in values
+    table_rows = []
+
+    for method in METHODS:
+        cells = [
+            "--"
+            if values.get((method, benchmark)) is None
+            else f"{values[(method, benchmark)]:.1f}"
+            for benchmark in BENCHMARKS
         ]
-        geomeans[method] = (
-            math.exp(
-                sum(math.log(v) for v in vals) / len(vals)
-            )
-            if vals and all(v > 0 for v in vals)
-            else None
+
+        table_rows.append(
+            f"{latex_escape(method)} & "
+            + " & ".join(cells)
+            + r" \\"
         )
 
-    benchmarks = [*base_benchmarks, "GeoMean"]
+    text = "\n".join([
+        r"\begin{table}[!tbp]",
+        r"  \centering",
+        r"  \caption{CFG similarity across different decompilation methods.}",
+        r"  \label{tab:cfg_similarity}",
+        r"  \begin{tabular}{lccc}",
+        r"    \toprule",
+        r"    Method & HumanEval & Exebench & Synthesis \\",
+        r"    \midrule",
+        *[f"    {row}" for row in table_rows],
+        r"    \bottomrule",
+        r"  \end{tabular}",
+        r"\end{table}",
+        "",
+    ])
 
-    x = np.arange(len(benchmarks)) * 1.18
-    total_width = 0.96
-    bar_width = total_width / len(methods)
-
-    fig, ax = plt.subplots(figsize=(11.4, 4.35))
-
-    for mi, method in enumerate(methods):
-        color, hatch, lw = styles[method]
-        offset = (
-            mi - (len(methods) - 1) / 2
-        ) * bar_width
-
-        for bi, benchmark in enumerate(benchmarks):
-            value = (
-                geomeans[method]
-                if benchmark == "GeoMean"
-                else values.get((benchmark, method))
-            )
-
-            missing = value is None
-            height = 0.8 if missing else value
-
-            bar = ax.bar(
-                x[bi] + offset,
-                height,
-                width=bar_width * 0.92,
-                color="#ffffff" if missing else color,
-                edgecolor="#777777" if missing else "#000000",
-                hatch="//" if missing else hatch,
-                linewidth=0.8 if missing else lw,
-            )[0]
-
-            if not missing:
-                ax.text(
-                    bar.get_x() + bar.get_width() / 2,
-                    height + 1.2,
-                    f"{value:.0f}",
-                    ha="center",
-                    va="bottom",
-                    fontsize=11,
-                    fontweight="bold",
-                    clip_on=False,
-                )
-
-    ax.set_ylabel("CFG Similarity (%)", fontweight="bold")
-    ax.set_xticks(x, benchmarks, fontweight="bold")
-    ax.set_ylim(0, 118)
-    ax.set_yticks(np.arange(0, 101, 20))
-
-    for tick in ax.get_yticklabels():
-        tick.set_fontweight("bold")
-
-    ax.grid(
-        axis="y",
-        linestyle=":",
-        linewidth=1.0,
-        alpha=0.65,
-    )
-    ax.set_axisbelow(True)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_linewidth(1.35)
-    ax.set_xlim(
-        x[0] - total_width * 0.62,
-        x[-1] + total_width * 0.62,
-    )
-
-    handles = [
-        Patch(
-            facecolor=styles[m][0],
-            edgecolor="#000000",
-            hatch=styles[m][1],
-            linewidth=styles[m][2],
-            label=m,
-        )
-        for m in methods
-    ]
-
-    legend = ax.legend(
-        handles=handles,
-        loc="lower center",
-        bbox_to_anchor=(0.5, 1.01),
-        ncol=len(methods),
-        columnspacing=0.78,
-        handlelength=1.05,
-        handletextpad=0.32,
-        borderaxespad=0.0,
-        fontsize=14,
-    )
-
-    for text in legend.get_texts():
-        text.set_fontweight("bold")
-
-    fig.tight_layout()
     output.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(
-        output,
-        bbox_inches="tight",
-        pad_inches=0.025,
-    )
-    plt.close(fig)
+    output.write_text(text, encoding="utf-8")
 
     print(f"Saved: {output}")
+    print()
+    print(text)
 
 
 def main():
@@ -479,16 +406,17 @@ def main():
         args.summary_csv
         or args.results_root / "cfg_similarity_summary.csv"
     )
-    pdf = (
-        args.pdf
-        or args.results_root / "cfg_similarity.pdf"
+
+    table_path = (
+        args.table
+        or args.results_root / "cfg_similarity_table.tex"
     )
 
-    # Plot an existing summary without recomputing CFG/GED.
-    if args.plot_only:
+    # Only regenerate the LaTeX table from previous results.
+    if args.table_only:
         summaries = load_summaries(summary_csv)
         print(f"Loaded: {summary_csv}")
-        plot_summaries(summaries, pdf)
+        write_latex_table(summaries, table_path)
         return
 
     if (
@@ -516,6 +444,7 @@ def main():
     )
 
     jobs = []
+
     for method in methods:
         method_dir = args.results_root / method
         if not method_dir.is_dir():
@@ -544,10 +473,7 @@ def main():
         for method, benchmark in jobs
     ]
 
-    summary_csv.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
+    summary_csv.parent.mkdir(parents=True, exist_ok=True)
 
     with summary_csv.open(
         "w",
@@ -562,7 +488,11 @@ def main():
         writer.writerows(summaries)
 
     print(f"Saved: {summary_csv}")
-    plot_summaries(summaries, pdf)
+
+    write_latex_table(
+        summaries,
+        table_path,
+    )
 
 
 if __name__ == "__main__":

@@ -97,7 +97,7 @@ def llm4dec_disam(
     return asm_clean.strip()
 
 
-def dec(bench_dir, name, server, repeat, rounds):
+def dec(bench_dir, name, server, repeat, rounds, temperature):
     bin_dir = os.path.join(bench_dir, ".binary")
     bin_fnames = [x for x in os.listdir(bin_dir) if x.endswith(".o")]
     task_names = [x.replace(".o", "") for x in bin_fnames]
@@ -154,7 +154,7 @@ def dec(bench_dir, name, server, repeat, rounds):
         config,
         n_repeats=repeat,
         rounds=rounds,
-        temperature=0.0,
+        temperature=temperature,
     )
 
     os.makedirs("records", exist_ok=True)
@@ -184,9 +184,10 @@ def dec(bench_dir, name, server, repeat, rounds):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-n", "--name", type=str, default="llm4dec-6.7b-v1.5")
-    parser.add_argument("-b", "--bench", type=str, default="exebench_real")
+    parser.add_argument("-b", "--bench", type=str, default="exebench")
     parser.add_argument("-rt", "--repeat", type=int, default=1)
     parser.add_argument("-rd", "--round", type=int, default=1)
+    parser.add_argument("-t", "--temperature", type=float, default=0.0)
     parser.add_argument(
         "-s", "--server", "--server-address",
         required=True,
@@ -205,4 +206,5 @@ if __name__ == "__main__":
         args.server,
         args.repeat,
         args.round,
+        args.temperature,
     )
