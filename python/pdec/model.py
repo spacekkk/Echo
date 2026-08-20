@@ -257,8 +257,8 @@ class PDecModel:
 
         inputs = [p for _, p in indexed]
 
-        # token_counts = self._get_prompt_token_counts(inputs)
-        # self._print_token_statistics(token_counts)
+        token_counts = self._get_prompt_token_counts(inputs)
+        self._print_token_statistics(token_counts)
 
         t = time.time()
         generated = self._predict_remote(inputs, temperature)

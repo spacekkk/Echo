@@ -363,6 +363,7 @@ def _run_decompile_job(job_id: str, payload: dict):
             neural_model=decompiler.model,
             llm_model=llm,
             initial_model=decompiler.model,
+            temperature=payload["temperature"],
             rule_max_steps=16,
             rule_timeout_s=10,
         )

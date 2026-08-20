@@ -3,6 +3,9 @@ import time
 import json
 import math
 import re
+import shutil
+import subprocess
+import tempfile
 import warnings
 
 warnings.simplefilter(action="ignore", category=FutureWarning)
@@ -56,6 +59,107 @@ def filter_inline_asm_predictions(names, codes):
             f"across {len(set(rejected))} tasks."
         )
     return filtered
+
+
+def extract_function_definitions(code: str) -> str:
+    """Extract top-level C function definitions from a noisy prediction."""
+    if not code:
+        return ""
+
+    # Keep indexes aligned with the original text while hiding constructs
+    # whose braces and semicolons do not belong to the C grammar.
+    scrubbed = re.sub(
+        r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
+        lambda match: re.sub(r"[^\n]", " ", match.group(0)),
+        code,
+        flags=re.DOTALL,
+    )
+    scrubbed = re.sub(
+        r"(?m)^[ \t]*#(?:\\\n|[^\n])*(?:\n|$)",
+        lambda match: re.sub(r"[^\n]", " ", match.group(0)),
+        scrubbed,
+    )
+
+    definitions = []
+    depth = 0
+    item_start = 0
+    function_start = None
+    for index, char in enumerate(scrubbed):
+        if char == "{" and depth == 0:
+            header = scrubbed[item_start:index].strip()
+            looks_like_function = (
+                "(" in header
+                and ")" in header
+                and re.search(r"\)\s*(?:__attribute__\s*\(.*\)\s*)?$", header)
+            )
+            function_start = item_start if looks_like_function else None
+            depth = 1
+        elif char == "{" and depth > 0:
+            depth += 1
+        elif char == "}" and depth > 0:
+            depth -= 1
+            if depth == 0:
+                if function_start is not None:
+                    definition = code[function_start:index + 1].strip()
+                    if definition:
+                        definitions.append(definition)
+                function_start = None
+                item_start = index + 1
+        elif char == ";" and depth == 0:
+            item_start = index + 1
+
+    return "\n\n".join(definitions)
+
+
+def _find_psychec_binary(name: str):
+    found = shutil.which(name)
+    if found:
+        return found
+
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    candidate = os.path.abspath(os.path.join(repo_root, "..", "psychec", name))
+    return candidate if os.path.isfile(candidate) else None
+
+
+def rewrite_with_psychec(code: str, timeout: int = 10):
+    """Infer dependencies for the function-only portion of *code*."""
+    functions = extract_function_definitions(code)
+    if not functions:
+        return None
+
+    generator = _find_psychec_binary("psychecgen")
+    solver = _find_psychec_binary("psychecsolver-exe")
+    if generator is None or solver is None:
+        return None
+
+    try:
+        with tempfile.TemporaryDirectory() as workdir:
+            source_path = os.path.join(workdir, "prediction.c")
+            constraints_path = os.path.join(workdir, "prediction.cstr")
+            dependencies_path = os.path.join(workdir, "prediction.h")
+            with open(source_path, "w", encoding="utf-8") as source_file:
+                source_file.write(functions + "\n")
+
+            subprocess.run(
+                [generator, source_path, "-o", constraints_path],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            subprocess.run(
+                [solver, "-i", constraints_path, "-o", dependencies_path],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            with open(dependencies_path, encoding="utf-8") as dep_file:
+                dependencies = dep_file.read().strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    return (dependencies + "\n" if dependencies else "") + functions
 
 
 class Decompiler:
@@ -159,7 +263,13 @@ class Decompiler:
             return instance.best_config
         return None
 
-    def compile_and_record(self, names, codes, configs=None):
+    def compile_and_record(
+        self,
+        names,
+        codes,
+        configs=None,
+        psychec_fallback=True,
+    ):
         assert len(names) == len(codes)
         codes = filter_inline_asm_predictions(names, codes)
 
@@ -195,6 +305,43 @@ class Decompiler:
             return
 
         samples = compile_codes(compile_inputs)
+
+        # Non-LLM predictions often contain inconsistent declarations around
+        # an otherwise useful function.  On compilation failure, discard that
+        # surrounding text, let PsycheC synthesize the required declarations,
+        # and compile the rewritten source.  A successful retry replaces the
+        # original sample so records contain the source that was truly built.
+        retry_inputs = []
+        retry_indexes = []
+        if psychec_fallback:
+            for index, (sample, compile_input) in enumerate(
+                zip(samples, compile_inputs)
+            ):
+                if sample is not None and sample.asm is not None:
+                    continue
+                target_asm, code, config = compile_input
+                rewritten = rewrite_with_psychec(code)
+                if rewritten is None or rewritten == code:
+                    continue
+                retry_indexes.append(index)
+                retry_inputs.append((target_asm, rewritten, config))
+
+        if retry_inputs:
+            print(
+                f"[INFO] retrying {len(retry_inputs)} failed non-LLM "
+                "predictions after PsycheC dependency synthesis."
+            )
+            retry_samples = compile_codes(retry_inputs)
+            retry_passed = 0
+            for index, retry_sample in zip(retry_indexes, retry_samples):
+                if retry_sample is not None and retry_sample.asm is not None:
+                    samples[index] = retry_sample
+                    retry_passed += 1
+            print(
+                f"[INFO] PsycheC rewrite compile pass rate: "
+                f"{retry_passed}/{len(retry_inputs)} "
+                f"({retry_passed / len(retry_inputs):.1%})."
+            )
 
         for name, sample in zip(valid_names, samples):
             if sample is None:
@@ -293,6 +440,7 @@ class Decompiler:
         llm_model=None,
         initial_model=None,
         initial_is_llm: bool = False,
+        temperature: float = 0.8,
         num_workers: int = None,
         rule_max_steps: int = 128,
         rule_timeout_s: int = 300,
@@ -366,6 +514,8 @@ class Decompiler:
                 synth_topk=synth_topk,
                 synth_rounds=synth_rounds,
                 synth_keep=synth_keep,
+                temperature=temperature,
+                psychec_fallback=not initial_is_llm,
             )
             self.print_stage_summary("Phase 1 complete")
             if 1 in phase_json_paths:
@@ -388,6 +538,7 @@ class Decompiler:
                     n_repeats=llm_repair_repeats,
                     include_target_asm=True,
                     fix_compile_errors=True,
+                    temperature=temperature,
                 )
                 self.print_stage_summary(
                     f"Phase 3 round {round_index + 1} LLM", improved
@@ -430,6 +581,8 @@ class Decompiler:
                     seed_map=seed_map,
                     n_repeats=neural_repair_repeats,
                     include_target_asm=False,
+                    temperature=temperature,
+                    psychec_fallback=True,
                 )
                 self.print_stage_summary(
                     f"Phase 2 round {round_index + 1} neural", improved
@@ -445,38 +598,14 @@ class Decompiler:
         print("=== Stage 3: rule + neural + LLM refinement ===")
         for round_index in range(llm_rounds):
             print(f"--- full refinement round {round_index + 1}/{llm_rounds} ---")
-          # improved = self.apply_synth_repair(
-          #     topk=topk,
-          #     seed_map=seed_map,
-          #     num_workers=num_workers,
-          #     max_steps=rule_max_steps,
-          #     timeout_s=rule_timeout_s,
-          #     seed=seed + rule_neural_rounds + round_index,
-          #     candidates_per_round=rule_candidates_per_round,
-          # )
-          # self.print_stage_summary(
-          #     f"Phase 3 round {round_index + 1} rule", improved
-          # )
-          # improved = self._run_with_model(
-          #     neural_model,
-          #     self.apply_seed_repair,
-          #     seed_map=seed_map,
-          #     n_repeats=neural_repair_repeats,
-          #     include_target_asm=False,
-          # )
-          # self.print_stage_summary(
-          #     f"Phase 3 round {round_index + 1} neural", improved or 0
-          # )
             improved = self._run_with_model(
                 llm_model,
                 self.apply_seed_repair,
-                # Rule and neural repair above may have produced a new global
-                # best.  Start the expensive LLM repair from that result,
-                # rather than from the Stage-1 trajectories frozen earlier.
                 seed_map=self.build_seed_map(k=1),
                 n_repeats=llm_repair_repeats,
                 include_target_asm=True,
                 fix_compile_errors=True,
+                temperature=temperature,
             )
             self.print_stage_summary(
                 f"Phase 3 round {round_index + 1} LLM", improved
@@ -494,6 +623,7 @@ class Decompiler:
         synth_rounds: int = 3,
         synth_keep: int = 8,
         temperature: float = 0.8,
+        psychec_fallback: bool = True,
     ):
         for r in range(rounds):
             names = []
@@ -527,10 +657,20 @@ class Decompiler:
             codes = self.predict_codes(prompts, temperature = temperature)
 
             if self.known_config is not None:
-                self.compile_and_record(names, codes, [self.known_config] * len(codes))
+                self.compile_and_record(
+                    names,
+                    codes,
+                    [self.known_config] * len(codes),
+                    psychec_fallback=psychec_fallback,
+                )
             else:
                 configs = self._infer_configs_from_codes(codes)
-                self.compile_and_record(names, codes, configs)
+                self.compile_and_record(
+                    names,
+                    codes,
+                    configs,
+                    psychec_fallback=psychec_fallback,
+                )
 
             e = time.time()
             print(f"=== neural decompile round: {r}, time {e - s:.4f}")
@@ -647,6 +787,8 @@ class Decompiler:
         n_repeats=1,
         include_target_asm=False,
         fix_compile_errors=False,
+        temperature=0.8,
+        psychec_fallback=False,
     ):
         """Repair each frozen seed and retain only that seed's best result."""
         names = []
@@ -696,7 +838,7 @@ class Decompiler:
 
         print(f"[INFO] repairing {len(prompts)} candidates across "
               f"{sum(len(seeds) for seeds in seed_map.values())} seeds.")
-        codes = self.predict_codes(prompts)
+        codes = self.predict_codes(prompts, temperature=temperature)
         codes = [rm_config(code) if code is not None else None for code in codes]
         codes = filter_inline_asm_predictions(names, codes)
         compile_inputs = []
@@ -710,6 +852,41 @@ class Decompiler:
             metadata.append((name, seed_index, code))
 
         samples = compile_codes(compile_inputs) if compile_inputs else []
+        retry_inputs = []
+        retry_indexes = []
+        if psychec_fallback:
+            for index, (sample, compile_input) in enumerate(
+                zip(samples, compile_inputs)
+            ):
+                if sample is not None and sample.asm is not None:
+                    continue
+                target_asm, code, cfg = compile_input
+                rewritten = rewrite_with_psychec(code)
+                if rewritten is None or rewritten == code:
+                    continue
+                retry_indexes.append(index)
+                retry_inputs.append((target_asm, rewritten, cfg))
+
+        if retry_inputs:
+            print(
+                f"[INFO] retrying {len(retry_inputs)} failed non-LLM "
+                "refinement predictions after PsycheC dependency synthesis."
+            )
+            retry_samples = compile_codes(retry_inputs)
+            retry_passed = 0
+            for index, retry_sample in zip(retry_indexes, retry_samples):
+                if retry_sample is None or retry_sample.asm is None:
+                    continue
+                samples[index] = retry_sample
+                name, seed_index, _ = metadata[index]
+                metadata[index] = (name, seed_index, retry_sample.code)
+                retry_passed += 1
+            print(
+                f"[INFO] PsycheC rewrite compile pass rate: "
+                f"{retry_passed}/{len(retry_inputs)} "
+                f"({retry_passed / len(retry_inputs):.1%})."
+            )
+
         improved_names = set()
         for (name, seed_index, code), sample in zip(metadata, samples):
             if sample is None:

@@ -1,17 +1,4 @@
-"""Function-oriented normalization of DDisasm assembly output.
-
-DDisasm recovers the functions and data objects for the complete binary in
-one pass.  This module splits that output into functions and presents the
-selected function using stable, address-independent names:
-
-* the selected function is ``func0``;
-* its basic blocks are ``BB_1``, ``BB_2``, ...;
-* referenced anonymous functions are ``F_1``, ``F_2``, ...; and
-* referenced read-only data objects are ``CONST_1``, ``CONST_2``, ....
-
-The data objects are copied from DDisasm's assembly.  No attempt is made to
-guess whether their bytes represent strings, integers, floats, or pointers.
-"""
+"""Function-oriented normalization of DDisasm assembly output."""
 
 from __future__ import annotations
 
@@ -38,21 +25,16 @@ _TYPE_FUNCTION_RE = re.compile(
 _SIZE_RE = re.compile(r"^\s*\.size\s+([^,\s]+)\s*,")
 _LABEL_RE = re.compile(r"^\s*([A-Za-z_.$][\w.$@-]*):\s*(?:#.*)?$")
 _SECTION_RE = re.compile(r"^\s*\.section\s+([^,\s]+)")
-_SYMBOL_RE = re.compile(
-    r"(?<![\w.@])\$?([A-Za-z_.][\w.$@-]*)(?![\w.$@])"
-)
-_ANONYMOUS_FUNCTION_RE = re.compile(
-    r"^(?:FUN_[0-9A-Fa-f]+|\.L_[0-9A-Fa-f]+)$"
-)
+_SYMBOL_RE = re.compile(r"(?<![\w.@])\$?([A-Za-z_.][\w.$@-]*)(?![\w.$@])")
+_ANONYMOUS_FUNCTION_RE = re.compile(r"^(?:FUN_[0-9A-Fa-f]+|\.L_[0-9A-Fa-f]+)$")
+_ADDRESS_LABEL_RE = re.compile(r"^\.L_[0-9A-Fa-f]+(?:_[A-Za-z0-9_]+)?$")
 _ADDRESS_SUFFIX_RE = re.compile(r"(?:FUN_|\.L_)([0-9A-Fa-f]+)$")
 _CFI_RE = re.compile(r"^\s*\.cfi_", re.IGNORECASE)
 _NOP_RE = re.compile(
     r"^\s*(?:(?:rep|repe|repz)\s+)?nop(?:[bwlq])?\b",
     re.IGNORECASE,
 )
-_BYTE_RE = re.compile(
-    r"^\s*\.byte\s+(0x[0-9A-Fa-f]+|\d+)\s*(?:#.*)?$"
-)
+_BYTE_RE = re.compile(r"^\s*\.byte\s+(0x[0-9A-Fa-f]+|\d+)\s*(?:#.*)?$")
 _CALL_OR_JUMP_RE = re.compile(
     r"^\s*(?:call|callq|jmp|jmpq|ljmp)\b",
     re.IGNORECASE,
@@ -77,25 +59,22 @@ def _strip_plt(text: str) -> str:
 
 
 def _symbol_tokens(text: str):
-    """Yield symbol-like operands, excluding assembler mnemonics/directives."""
-    # String payloads are bytes, not assembler expressions.  In particular,
-    # text such as ``[main]`` must not create a function dependency.
     if _STRING_DATA_DIRECTIVE_RE.match(text):
         return
+
     code = text.split("#", 1)[0]
+
     for match in _SYMBOL_RE.finditer(code):
         token = match.group(1)
+
         if match.start() > 0 and code[match.start() - 1] == "%":
             continue
+
         yield token
 
 
 def _replace_symbol(text: str, old: str, new: str) -> str:
-    pattern = (
-        r"(?<![\w.@])"
-        + re.escape(old)
-        + r"(?![\w.])"
-    )
+    pattern = r"(?<![\w.@])" + re.escape(old) + r"(?![\w.])"
     return re.sub(pattern, new, text)
 
 
@@ -106,7 +85,9 @@ def _base_symbol(symbol: str) -> str:
 def _section_is_read_only_data(name: str | None) -> bool:
     if not name:
         return False
+
     name = name.strip('"')
+
     return (
         name == ".rodata"
         or name.startswith(".rodata.")
@@ -118,7 +99,9 @@ def _section_is_read_only_data(name: str | None) -> bool:
 def _section_is_writable_data(name: str | None) -> bool:
     if not name:
         return False
+
     name = name.strip('"')
+
     return (
         name == ".data"
         or name.startswith(".data.")
@@ -134,7 +117,6 @@ def _section_is_writable_data(name: str | None) -> bool:
 
 
 def _is_nop_bytes(data: list[int]) -> bool:
-    """Return true when a byte-directive run consists only of x86 NOPs."""
     canonical = {
         bytes.fromhex("90"),
         bytes.fromhex("66 90"),
@@ -145,11 +127,15 @@ def _is_nop_bytes(data: list[int]) -> bool:
         bytes.fromhex("0f 1f 80 00 00 00 00"),
         bytes.fromhex("0f 1f 84 00 00 00 00 00"),
     }
+
     long_base = bytes.fromhex("0f 1f 84 00 00 00 00 00")
+
     for length in range(9, 16):
         canonical.add(
-            b"\x66" * (length - len(long_base)) + long_base
+            b"\x66" * (length - len(long_base))
+            + long_base
         )
+
         if length >= 10:
             canonical.add(
                 b"\x66" * (length - len(long_base) - 1)
@@ -160,6 +146,7 @@ def _is_nop_bytes(data: list[int]) -> bool:
     payload = bytes(data)
     offset = 0
     ordered = sorted(canonical, key=len, reverse=True)
+
     while offset < len(payload):
         match = next(
             (
@@ -169,21 +156,26 @@ def _is_nop_bytes(data: list[int]) -> bool:
             ),
             None,
         )
+
         if match is None:
             return False
+
         offset += len(match)
+
     return bool(payload)
 
 
 def _remove_nops(lines: list[str]):
     output = []
     index = 0
+
     while index < len(lines):
         if _NOP_RE.match(lines[index]):
             index += 1
             continue
 
         byte_match = _BYTE_RE.match(lines[index])
+
         if not byte_match:
             output.append(lines[index])
             index += 1
@@ -191,13 +183,18 @@ def _remove_nops(lines: list[str]):
 
         end = index
         values = []
+
         while end < len(lines):
             match = _BYTE_RE.match(lines[end])
+
             if not match:
                 break
+
             value = int(match.group(1), 0)
+
             if not 0 <= value <= 0xFF:
                 break
+
             values.append(value)
             end += 1
 
@@ -208,16 +205,19 @@ def _remove_nops(lines: list[str]):
 
         if not _is_nop_bytes(values):
             output.extend(lines[index:end])
+
         index = end
+
     return output
 
 
 def _merge_ascii_string_runs(lines: list[str]):
-    """Merge only consecutive .ascii fragments ending in one .string."""
     output = []
     index = 0
+
     while index < len(lines):
         first = _SINGLE_STRING_DIRECTIVE_RE.match(lines[index])
+
         if not first or first.group(1).lower() != "ascii":
             output.append(lines[index])
             index += 1
@@ -225,10 +225,13 @@ def _merge_ascii_string_runs(lines: list[str]):
 
         fragments = []
         end = index
+
         while end < len(lines):
             match = _SINGLE_STRING_DIRECTIVE_RE.match(lines[end])
+
             if not match or match.group(1).lower() != "ascii":
                 break
+
             fragments.append(match.group(2))
             end += 1
 
@@ -237,6 +240,7 @@ def _merge_ascii_string_runs(lines: list[str]):
             if end < len(lines)
             else None
         )
+
         if terminal and terminal.group(1).lower() == "string":
             fragments.append(terminal.group(2))
             output.append(f'.string "{"".join(fragments)}"')
@@ -259,26 +263,29 @@ class _Function:
 
 
 class _DDisasmImage:
-    """Parsed representation of one complete DDisasm assembly file."""
-
     def __init__(self, assembly: str):
         self.lines = assembly.splitlines()
         self.line_sections = self._find_line_sections()
         self.functions = self._find_functions()
+
         self.function_by_name = {
-            function.name: function for function in self.functions
+            function.name: function
+            for function in self.functions
         }
+
         self.function_by_entry = {
             function.entry: function
             for function in self.functions
             if function.entry is not None
         }
+
         self.labels = self._find_labels()
         self.label_owners = self._find_label_owners()
 
     def _find_line_sections(self):
         sections = []
         current = None
+
         shorthand = {
             ".text": ".text",
             ".data": ".data",
@@ -288,15 +295,19 @@ class _DDisasmImage:
 
         for line in self.lines:
             match = _SECTION_RE.match(line)
+
             if match:
                 current = match.group(1).strip('"')
             else:
                 token = line.strip()
+
                 if token in shorthand:
                     current = shorthand[token]
                 elif token.startswith("# end section "):
                     current = None
+
             sections.append(current)
+
         return sections
 
     def _find_functions(self):
@@ -305,18 +316,23 @@ class _DDisasmImage:
 
         while index < len(self.lines):
             match = _TYPE_FUNCTION_RE.match(self.lines[index])
+
             if not match:
                 index += 1
                 continue
 
             name = match.group(1)
             label_index = index + 1
+
             while label_index < len(self.lines):
                 label = _LABEL_RE.match(self.lines[label_index])
+
                 if label and label.group(1) == name:
                     break
+
                 if _TYPE_FUNCTION_RE.match(self.lines[label_index]):
                     break
+
                 label_index += 1
 
             if (
@@ -330,20 +346,26 @@ class _DDisasmImage:
                 continue
 
             end = label_index + 1
+
             while end < len(self.lines):
                 size_match = _SIZE_RE.match(self.lines[end])
+
                 if size_match and size_match.group(1) == name:
                     break
+
                 if _TYPE_FUNCTION_RE.match(self.lines[end]):
                     break
+
                 end += 1
 
             address_match = _ADDRESS_SUFFIX_RE.search(name)
+
             entry = (
                 int(address_match.group(1), 16)
                 if address_match
                 else None
             )
+
             functions.append(
                 _Function(
                     name=name,
@@ -354,25 +376,35 @@ class _DDisasmImage:
                     entry=entry,
                 )
             )
+
             index = max(end + 1, index + 1)
 
         return functions
 
     def _find_labels(self):
         labels = {}
+
         for index, line in enumerate(self.lines):
             match = _LABEL_RE.match(line)
+
             if match:
                 labels[match.group(1)] = index
+
         return labels
 
     def _find_label_owners(self):
         owners = {}
+
         for function in self.functions:
-            for index in range(function.body_start - 1, function.end):
+            for index in range(
+                function.body_start - 1,
+                function.end,
+            ):
                 match = _LABEL_RE.match(self.lines[index])
+
                 if match:
                     owners[match.group(1)] = function.name
+
         return owners
 
     def select_function(
@@ -382,10 +414,12 @@ class _DDisasmImage:
     ) -> _Function:
         if entry is not None and entry in self.function_by_entry:
             return self.function_by_entry[entry]
+
         if name in self.function_by_name:
             return self.function_by_name[name]
 
         normalized = _strip_plt(name)
+
         if normalized in self.function_by_name:
             return self.function_by_name[normalized]
 
@@ -406,15 +440,20 @@ class _DDisasmImage:
         while end < len(self.lines):
             if self.line_sections[end] != section:
                 break
+
             if _LABEL_RE.match(self.lines[end]):
                 break
+
             if _TYPE_FUNCTION_RE.match(self.lines[end]):
                 break
+
             end += 1
 
         body = []
+
         for line in self.lines[start + 1:end]:
             stripped = line.strip()
+
             if (
                 not stripped
                 or stripped.startswith("#")
@@ -422,7 +461,9 @@ class _DDisasmImage:
                 or _AUXILIARY_DIRECTIVE_RE.match(line)
             ):
                 continue
+
             body.append(stripped)
+
         return _merge_ascii_string_runs(body)
 
     def normalize(
@@ -431,18 +472,28 @@ class _DDisasmImage:
         include_constants: bool,
     ):
         raw_body = _remove_nops(
-            self.lines[function.body_start:function.end]
+            self.lines[
+                function.body_start:function.end
+            ]
         )
+
         local_labels = []
         aliases = {function.name}
 
         for line in raw_body:
             match = _LABEL_RE.match(line)
+
             if not match:
                 continue
+
             label = match.group(1)
-            if label.startswith(".L_") and label not in local_labels:
+
+            if (
+                label.startswith(".L_")
+                and label not in local_labels
+            ):
                 local_labels.append(label)
+
             elif self.label_owners.get(label) == function.name:
                 aliases.add(label)
 
@@ -451,7 +502,11 @@ class _DDisasmImage:
             for index, label in enumerate(local_labels, 1)
         }
 
-        function_map = {alias: "func0" for alias in aliases}
+        function_map = {
+            alias: "func0"
+            for alias in aliases
+        }
+
         next_function = 1
         constant_order = []
         data_order = []
@@ -459,103 +514,158 @@ class _DDisasmImage:
 
         def add_function(symbol: str):
             nonlocal next_function
+
             if symbol not in function_map:
                 function_map[symbol] = f"F_{next_function}"
                 next_function += 1
 
-        # Anonymous direct call/tail-call targets are numbered by first use.
+        def add_address(symbol: str):
+            if symbol not in address_order:
+                address_order.append(symbol)
+
+        # Anonymous direct calls/tail calls.
         for line in raw_body:
             if not _CALL_OR_JUMP_RE.match(line):
                 continue
+
             for token in _symbol_tokens(line):
                 clean = _strip_plt(token)
-                if clean in self.function_by_name:
-                    target = self.function_by_name[clean]
-                    if (
-                        target.name == function.name
-                        or target.name in aliases
-                    ):
-                        function_map[target.name] = "func0"
-                    elif _ANONYMOUS_FUNCTION_RE.fullmatch(target.name):
-                        add_function(target.name)
 
-        # Data objects are numbered by first reference. Dependencies between
-        # objects are followed without interpreting their bytes.
+                if clean not in self.function_by_name:
+                    continue
+
+                target = self.function_by_name[clean]
+
+                if (
+                    target.name == function.name
+                    or target.name in aliases
+                ):
+                    function_map[target.name] = "func0"
+
+                elif _ANONYMOUS_FUNCTION_RE.fullmatch(
+                    target.name
+                ):
+                    add_function(target.name)
+
+        # Referenced data/address objects.
         pending_lines = list(raw_body)
         scanned_symbols = set()
+
         while pending_lines:
             line = pending_lines.pop(0)
+
             for token in _symbol_tokens(line):
                 token = _base_symbol(token)
+
                 if (
                     token in scanned_symbols
                     or token in bb_map
                     or token in function_map
                 ):
                     continue
+
                 scanned_symbols.add(token)
 
                 label_index = self.labels.get(token)
+
+                # Symbol referenced but no label in DDisasm output.
                 if label_index is None:
-                    if re.fullmatch(
-                        r"\.L_[0-9A-Fa-f]+(?:_[A-Za-z0-9_]+)?",
-                        token,
-                    ):
-                        address_order.append(token)
+                    if _ADDRESS_LABEL_RE.fullmatch(token):
+                        add_address(token)
                     continue
 
                 owner = self.label_owners.get(token)
+
+                # Label belongs to a recovered function.
                 if owner is not None:
                     if owner == function.name:
                         if token not in bb_map:
-                            address_order.append(token)
+                            add_address(token)
                     else:
                         add_function(token)
+
                     continue
 
                 section = self.line_sections[label_index]
+
+                # Read-only object.
                 if _section_is_read_only_data(section):
                     target_order = constant_order
-                elif token.startswith(".L_"):
+
+                # Writable object.
+                elif _section_is_writable_data(section):
                     target_order = data_order
+
+                # Existing DDisasm label that is only used as an address.
+                elif _ADDRESS_LABEL_RE.fullmatch(token):
+                    add_address(token)
+                    continue
+
                 else:
                     continue
 
-                target_order.append(token)
-                pending_lines.extend(self._data_block(token))
+                if token not in target_order:
+                    target_order.append(token)
+
+                pending_lines.extend(
+                    self._data_block(token)
+                )
 
         const_map = {
             label: f"CONST_{index}"
-            for index, label in enumerate(constant_order, 1)
+            for index, label in enumerate(
+                constant_order,
+                1,
+            )
         }
+
         data_map = {
             label: f"DATA_{index}"
-            for index, label in enumerate(data_order, 1)
+            for index, label in enumerate(
+                data_order,
+                1,
+            )
         }
+
         address_map = {
             label: f"ADDR_{index}"
-            for index, label in enumerate(address_order, 1)
+            for index, label in enumerate(
+                address_order,
+                1,
+            )
         }
 
         def rewrite(line: str):
-            # Preserve literal bytes exactly.  Symbol replacement is only
-            # meaningful in instructions and data expressions such as .quad.
             if _STRING_DATA_DIRECTIVE_RE.match(line):
                 return line
+
             line = _strip_plt(line)
+
             replacements = {}
             replacements.update(bb_map)
             replacements.update(function_map)
             replacements.update(const_map)
             replacements.update(data_map)
             replacements.update(address_map)
-            for old in sorted(replacements, key=len, reverse=True):
-                line = _replace_symbol(line, old, replacements[old])
+
+            for old in sorted(
+                replacements,
+                key=len,
+                reverse=True,
+            ):
+                line = _replace_symbol(
+                    line,
+                    old,
+                    replacements[old],
+                )
+
             return line
 
         output = ["func0"]
+
         for line in raw_body:
             stripped = line.strip()
+
             if (
                 not stripped
                 or stripped.startswith("#")
@@ -565,29 +675,55 @@ class _DDisasmImage:
                 continue
 
             label_match = _LABEL_RE.match(line)
+
             if label_match:
                 label = label_match.group(1)
+
                 if label in aliases:
                     continue
+
                 if label in bb_map:
-                    output.append(f"{bb_map[label]}:")
+                    output.append(
+                        f"{bb_map[label]}:"
+                    )
+
                 continue
 
-            output.append("\t" + rewrite(stripped))
+            output.append(
+                "\t" + rewrite(stripped)
+            )
 
         if include_constants and constant_order:
-            output.extend(["", "CONSTANTS:"])
+            output.extend([
+                "",
+                "CONSTANTS:",
+            ])
+
             for label in constant_order:
-                output.append(f"{const_map[label]}:")
+                output.append(
+                    f"{const_map[label]}:"
+                )
+
                 for line in self._data_block(label):
-                    output.append("\t" + rewrite(line))
+                    output.append(
+                        "\t" + rewrite(line)
+                    )
 
         if include_constants and data_order:
-            output.extend(["", "DATA:"])
+            output.extend([
+                "",
+                "DATA:",
+            ])
+
             for label in data_order:
-                output.append(f"{data_map[label]}:")
+                output.append(
+                    f"{data_map[label]}:"
+                )
+
                 for line in self._data_block(label):
-                    output.append("\t" + rewrite(line))
+                    output.append(
+                        "\t" + rewrite(line)
+                    )
 
         key_map = {
             "basic_blocks": dict(bb_map),
@@ -596,12 +732,11 @@ class _DDisasmImage:
             "data": dict(data_map),
             "addresses": dict(address_map),
         }
+
         return "\n".join(output), key_map
 
 
 class DisAssembler:
-    """Run DDisasm once per binary and return one normalized function."""
-
     _memory_cache = {}
 
     def __init__(
@@ -621,16 +756,19 @@ class DisAssembler:
         self.func_entry = func_entry
         self.func_ranges = list(func_ranges) if func_ranges else None
         self.ddisasm_path = ddisasm_path
+
         self.cache_dir = Path(
             cache_dir
-            or os.environ.get("PDEC_DDISASM_CACHE_DIR", "")
+            or os.environ.get(
+                "PDEC_DDISASM_CACHE_DIR",
+                "",
+            )
             or (
                 Path(tempfile.gettempdir())
                 / f"pdec-ddisasm-{os.getuid()}"
             )
         )
 
-        # Kept as public attributes for callers that inspected the old class.
         self.asm = ""
         self.bb_label_map = {}
         self.key_map = {
@@ -640,20 +778,28 @@ class DisAssembler:
             "data": {},
             "addresses": {},
         }
+
         self.inferred_func_name = None
         self.inferred_func_entry = None
         self.inferred_func_ranges = []
 
-        # ghidra_root/infer_bound/func_ranges remain accepted so old manifests
-        # keep working.  DDisasm owns function recovery and boundaries now.
         del ghidra_root
 
     def _ddisasm_command(self):
-        explicit = self.ddisasm_path or os.environ.get("DDISASM")
+        explicit = (
+            self.ddisasm_path
+            or os.environ.get("DDISASM")
+        )
+
         if explicit:
-            return [str(Path(explicit).expanduser())]
+            return [
+                str(
+                    Path(explicit).expanduser()
+                )
+            ]
 
         executable = shutil.which("ddisasm")
+
         if executable:
             return [executable]
 
@@ -661,45 +807,82 @@ class DisAssembler:
             __import__("ddisasm")
         except ImportError as exc:
             raise RuntimeError(
-                "DDisasm is required; install the 'ddisasm' package or set "
+                "DDisasm is required; install the "
+                "'ddisasm' package or set "
                 "DDISASM=/path/to/ddisasm"
             ) from exc
-        return [sys.executable, "-m", "ddisasm"]
+
+        return [
+            sys.executable,
+            "-m",
+            "ddisasm",
+        ]
 
     def _cache_key(self, fpath: Path):
         stat = fpath.stat()
+
         identity = (
-            f"{fpath.resolve()}\0{stat.st_dev}\0{stat.st_ino}\0"
-            f"{stat.st_size}\0{stat.st_mtime_ns}"
+            f"{fpath.resolve()}\0"
+            f"{stat.st_dev}\0"
+            f"{stat.st_ino}\0"
+            f"{stat.st_size}\0"
+            f"{stat.st_mtime_ns}"
         )
-        return hashlib.sha256(identity.encode()).hexdigest()
+
+        return hashlib.sha256(
+            identity.encode()
+        ).hexdigest()
 
     def _run_ddisasm(self, fpath: Path):
         fpath = fpath.resolve()
         key = self._cache_key(fpath)
         memory_key = (str(fpath), key)
-        cached = self._memory_cache.get(memory_key)
+
+        cached = self._memory_cache.get(
+            memory_key
+        )
+
         if cached is not None:
             return cached
 
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_dir.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
         asm_path = self.cache_dir / f"{key}.asm"
         lock_path = self.cache_dir / f"{key}.lock"
 
         with lock_path.open("a+b") as lock:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-            if not asm_path.is_file() or asm_path.stat().st_size == 0:
+            fcntl.flock(
+                lock.fileno(),
+                fcntl.LOCK_EX,
+            )
+
+            if (
+                not asm_path.is_file()
+                or asm_path.stat().st_size == 0
+            ):
                 fd, temporary_name = tempfile.mkstemp(
                     prefix=f"{key}.",
                     suffix=".asm",
                     dir=self.cache_dir,
                 )
+
                 os.close(fd)
-                temporary_path = Path(temporary_name)
+                temporary_path = Path(
+                    temporary_name
+                )
+
                 command = (
                     self._ddisasm_command()
-                    + [str(fpath), "--asm", str(temporary_path)]
+                    + [
+                        str(fpath),
+                        "--asm",
+                        str(temporary_path),
+                    ]
                 )
+
                 try:
                     result = subprocess.run(
                         command,
@@ -709,16 +892,20 @@ class DisAssembler:
                         check=False,
                         timeout=30,
                     )
+
                     if result.returncode != 0:
                         detail = (
                             result.stderr.strip()
                             or result.stdout.strip()
                             or "no diagnostic output"
                         )
+
                         raise RuntimeError(
                             "DDisasm failed with exit code "
-                            f"{result.returncode}: {detail}"
+                            f"{result.returncode}: "
+                            f"{detail}"
                         )
+
                     if (
                         not temporary_path.is_file()
                         or temporary_path.stat().st_size == 0
@@ -726,45 +913,72 @@ class DisAssembler:
                         raise RuntimeError(
                             "DDisasm succeeded but produced no assembly"
                         )
-                    os.replace(temporary_path, asm_path)
+
+                    os.replace(
+                        temporary_path,
+                        asm_path,
+                    )
+
                 finally:
-                    temporary_path.unlink(missing_ok=True)
+                    temporary_path.unlink(
+                        missing_ok=True
+                    )
 
             assembly = asm_path.read_text(
                 encoding="utf-8",
                 errors="replace",
             )
 
-        self._memory_cache[memory_key] = assembly
+        self._memory_cache[
+            memory_key
+        ] = assembly
+
         return assembly
 
     def _image(self, fpath: str):
         path = Path(fpath)
-        if not path.is_file():
-            raise FileNotFoundError(fpath)
-        return _DDisasmImage(self._run_ddisasm(path))
 
-    def disassemble_image(self, fpath: str) -> str:
-        """Return the complete, unfiltered DDisasm assembly for an image."""
-        path = Path(fpath)
         if not path.is_file():
             raise FileNotFoundError(fpath)
+
+        return _DDisasmImage(
+            self._run_ddisasm(path)
+        )
+
+    def disassemble_image(
+        self,
+        fpath: str,
+    ) -> str:
+        path = Path(fpath)
+
+        if not path.is_file():
+            raise FileNotFoundError(fpath)
+
         return self._run_ddisasm(path)
 
     def discover_functions(self, fpath: str):
         image = self._image(fpath)
+
         discovered = []
         synthetic_entry = -1
-        for index, function in enumerate(image.functions):
+
+        for index, function in enumerate(
+            image.functions
+        ):
             entry = function.entry
+
             if entry is None:
                 entry = synthetic_entry
                 synthetic_entry -= 1
 
             next_entry = None
-            for candidate in image.functions[index + 1:]:
+
+            for candidate in image.functions[
+                index + 1:
+            ]:
                 if (
-                    candidate.section == function.section
+                    candidate.section
+                    == function.section
                     and candidate.entry is not None
                     and function.entry is not None
                     and candidate.entry > function.entry
@@ -774,72 +988,114 @@ class DisAssembler:
 
             size = (
                 next_entry - function.entry
-                if next_entry is not None and function.entry is not None
+                if (
+                    next_entry is not None
+                    and function.entry is not None
+                )
                 else 0
             )
-            discovered.append(
-                {
-                    "name": function.name,
-                    "entry": entry,
-                    "size": size,
-                    "is_thunk": False,
-                    "ranges": (
-                        [(function.entry, next_entry)]
-                        if (
-                            function.entry is not None
-                            and next_entry is not None
+
+            discovered.append({
+                "name": function.name,
+                "entry": entry,
+                "size": size,
+                "is_thunk": False,
+                "ranges": (
+                    [
+                        (
+                            function.entry,
+                            next_entry,
                         )
-                        else (
-                            [(function.entry, function.entry)]
-                            if function.entry is not None
-                            else []
-                        )
-                    ),
-                    "boundary_source": "ddisasm",
-                }
-            )
+                    ]
+                    if (
+                        function.entry is not None
+                        and next_entry is not None
+                    )
+                    else (
+                        [
+                            (
+                                function.entry,
+                                function.entry,
+                            )
+                        ]
+                        if function.entry is not None
+                        else []
+                    )
+                ),
+                "boundary_source": "ddisasm",
+            })
+
         return discovered
 
     def apply(self, fpath: str):
         image = self._image(fpath)
+
         function = image.select_function(
             self.func_name,
-            self.func_entry if self.func_entry is not None else None,
+            (
+                self.func_entry
+                if self.func_entry is not None
+                else None
+            ),
         )
+
         self.inferred_func_name = function.name
         self.inferred_func_entry = function.entry
+
         self.inferred_func_ranges = (
-            [(function.entry, function.entry)]
+            [
+                (
+                    function.entry,
+                    function.entry,
+                )
+            ]
             if function.entry is not None
             else []
         )
+
         self.asm, self.key_map = image.normalize(
             function,
             include_constants=self.data_info,
         )
-        self.bb_label_map = dict(self.key_map["basic_blocks"])
+
+        self.bb_label_map = dict(
+            self.key_map["basic_blocks"]
+        )
+
         return self.asm
 
-    def decompile_function(self, *args, **kwargs):
+    def decompile_function(
+        self,
+        *args,
+        **kwargs,
+    ):
         raise NotImplementedError(
-            "DisAssembler no longer invokes Ghidra; use a dedicated "
-            "decompiler for pseudocode"
+            "DisAssembler no longer invokes "
+            "Ghidra; use a dedicated decompiler "
+            "for pseudocode"
         )
 
-    def decompile_functions(self, *args, **kwargs):
+    def decompile_functions(
+        self,
+        *args,
+        **kwargs,
+    ):
         raise NotImplementedError(
-            "DisAssembler no longer invokes Ghidra; use a dedicated "
-            "decompiler for pseudocode"
+            "DisAssembler no longer invokes "
+            "Ghidra; use a dedicated decompiler "
+            "for pseudocode"
         )
 
 
-def is_binary_file(path: os.PathLike[str] | str) -> bool:
-    """Return whether ``path`` starts with a supported executable header."""
+def is_binary_file(
+    path: os.PathLike[str] | str,
+) -> bool:
     try:
         with open(path, "rb") as stream:
             magic = stream.read(4)
     except OSError:
         return False
+
     return (
         magic == b"\x7fELF"
         or magic[:2] == b"MZ"
@@ -859,72 +1115,110 @@ def load_function_manifest(
     benchmark_dir: os.PathLike[str] | str,
     *,
     filename: str = "functions.tsv",
-) -> list[dict] | None:
-    """Load function ranges from a tab-separated benchmark manifest."""
-    benchmark_dir = os.path.abspath(os.fspath(benchmark_dir))
-    manifest_path = os.path.join(benchmark_dir, filename)
+):
+    benchmark_dir = os.path.abspath(
+        os.fspath(benchmark_dir)
+    )
+
+    manifest_path = os.path.join(
+        benchmark_dir,
+        filename,
+    )
+
     if not os.path.isfile(manifest_path):
         return None
 
     tasks = []
     seen = set()
-    with open(manifest_path, encoding="utf-8") as stream:
-        for line_number, raw_line in enumerate(stream, 1):
+
+    with open(
+        manifest_path,
+        encoding="utf-8",
+    ) as stream:
+        for line_number, raw_line in enumerate(
+            stream,
+            1,
+        ):
             line = raw_line.rstrip("\n")
-            if not line or line.startswith("#"):
+
+            if (
+                not line
+                or line.startswith("#")
+            ):
                 continue
+
             fields = line.split("\t")
+
             if len(fields) != 5:
                 raise ValueError(
-                    f"{manifest_path}:{line_number}: expected 5 "
-                    "tab-separated fields"
+                    f"{manifest_path}:{line_number}: "
+                    "expected 5 tab-separated fields"
                 )
-            task_name, binary_rel, func_name, entry_text, ranges_text = fields
+
+            (
+                task_name,
+                binary_rel,
+                func_name,
+                entry_text,
+                ranges_text,
+            ) = fields
+
             if task_name in seen:
                 raise ValueError(
-                    f"{manifest_path}:{line_number}: duplicate task name "
-                    f"{task_name!r}"
+                    f"{manifest_path}:{line_number}: "
+                    f"duplicate task name {task_name!r}"
                 )
+
             seen.add(task_name)
-            binary_path = os.path.abspath(os.path.join(benchmark_dir, binary_rel))
+
+            binary_path = os.path.abspath(
+                os.path.join(
+                    benchmark_dir,
+                    binary_rel,
+                )
+            )
+
             if not os.path.isfile(binary_path):
                 raise FileNotFoundError(
-                    f"{manifest_path}:{line_number}: binary does not exist: "
-                    f"{binary_path}"
+                    f"{manifest_path}:{line_number}: "
+                    f"binary does not exist: {binary_path}"
                 )
-            try:
-                ranges = [
-                    tuple(int(value, 0) for value in item.split("-", 1))
-                    for item in ranges_text.split(",")
-                    if item
-                ]
-            except ValueError as exc:
-                raise ValueError(
-                    f"{manifest_path}:{line_number}: invalid function range"
-                ) from exc
-            if not ranges or any(len(item) != 2 for item in ranges):
-                raise ValueError(
-                    f"{manifest_path}:{line_number}: no function ranges"
+
+            ranges = [
+                tuple(
+                    int(value, 0)
+                    for value in item.split("-", 1)
                 )
-            tasks.append(
-                {
-                    "task_name": task_name,
-                    "binary_path": binary_path,
-                    "func_name": func_name,
-                    "entry": int(entry_text, 0),
-                    "ranges": ranges,
-                }
-            )
-    if not tasks:
-        raise RuntimeError(f"No function tasks found in {manifest_path}")
+                for item in ranges_text.split(",")
+                if item
+            ]
+
+            tasks.append({
+                "task_name": task_name,
+                "binary_path": binary_path,
+                "func_name": func_name,
+                "entry": int(entry_text, 0),
+                "ranges": ranges,
+            })
+
     return tasks
 
 
 def _disassemble_binary_job(job):
     path, infer_bound = job
+
     try:
-        assembly = DisAssembler(infer_bound=infer_bound).apply(path)
-        return path, assembly, None if assembly is not None else "DisAssembler.apply returned None"
+        assembly = DisAssembler(
+            infer_bound=infer_bound
+        ).apply(path)
+
+        return (
+            path,
+            assembly,
+            None if assembly is not None
+            else "DisAssembler.apply returned None",
+        )
+
     except Exception as exc:
         return path, None, repr(exc)
 
@@ -938,38 +1232,60 @@ def _disassemble_manifest_job(task):
             func_ranges=task["ranges"],
             infer_bound=True,
         ).apply(task["binary_path"])
+
         if assembly is None:
-            return task["task_name"], None, "DisAssembler.apply returned None"
+            return (
+                task["task_name"],
+                None,
+                "DisAssembler.apply returned None",
+            )
+
         lines = assembly.splitlines()
+
         if lines:
             lines[0] = "func0"
-        return task["task_name"], "\n".join(lines).rstrip("\n"), None
+
+        return (
+            task["task_name"],
+            "\n".join(lines).rstrip("\n"),
+            None,
+        )
+
     except Exception as exc:
-        return task["task_name"], None, repr(exc)
+        return (
+            task["task_name"],
+            None,
+            repr(exc),
+        )
 
 
 def parallel_disassemble(
     binary_paths,
     *,
-    num_workers: int | None = None,
-    chunksize: int = 1,
-    infer_bound: bool = False,
-    progress: bool = True,
-) -> tuple[list[str | None], dict[str, str]]:
-    """Disassemble paths concurrently, preserving input order.
+    num_workers=None,
+    chunksize=1,
+    infer_bound=False,
+    progress=True,
+):
+    paths = [
+        os.fspath(path)
+        for path in binary_paths
+    ]
 
-    Returns ``(assemblies, errors)`` instead of printing failures so library
-    callers can choose their own reporting policy.
-    """
-    paths = [os.fspath(path) for path in binary_paths]
     if infer_bound and num_workers is None:
         num_workers = 16
-    with ProcessPoolExecutor(max_workers=num_workers) as executor:
+
+    with ProcessPoolExecutor(
+        max_workers=num_workers
+    ) as executor:
         results = list(
             tqdm(
                 executor.map(
                     _disassemble_binary_job,
-                    ((path, infer_bound) for path in paths),
+                    (
+                        (path, infer_bound)
+                        for path in paths
+                    ),
                     chunksize=chunksize,
                 ),
                 total=len(paths),
@@ -977,74 +1293,144 @@ def parallel_disassemble(
                 disable=not progress,
             )
         )
-    by_path = {path: assembly for path, assembly, _ in results}
-    errors = {path: error for path, _, error in results if error is not None}
-    return [by_path.get(path) for path in paths], errors
+
+    by_path = {
+        path: assembly
+        for path, assembly, _ in results
+    }
+
+    errors = {
+        path: error
+        for path, _, error in results
+        if error is not None
+    }
+
+    return (
+        [by_path.get(path) for path in paths],
+        errors,
+    )
 
 
 def parallel_disassemble_manifest(
     tasks,
     *,
-    num_workers: int | None = None,
-    chunksize: int = 1,
-    progress: bool = True,
-) -> tuple[list[str | None], dict[str, str]]:
-    """Disassemble manifest-selected functions, preserving task order."""
+    num_workers=None,
+    chunksize=1,
+    progress=True,
+):
     tasks = list(tasks)
-    with ProcessPoolExecutor(max_workers=num_workers) as executor:
+
+    with ProcessPoolExecutor(
+        max_workers=num_workers
+    ) as executor:
         results = list(
             tqdm(
-                executor.map(_disassemble_manifest_job, tasks, chunksize=chunksize),
+                executor.map(
+                    _disassemble_manifest_job,
+                    tasks,
+                    chunksize=chunksize,
+                ),
                 total=len(tasks),
                 desc="Disassembling functions",
                 disable=not progress,
             )
         )
-    by_name = {name: assembly for name, assembly, _ in results}
-    errors = {name: error for name, _, error in results if error is not None}
-    return [by_name.get(task["task_name"]) for task in tasks], errors
+
+    by_name = {
+        name: assembly
+        for name, assembly, _ in results
+    }
+
+    errors = {
+        name: error
+        for name, _, error in results
+        if error is not None
+    }
+
+    return (
+        [
+            by_name.get(task["task_name"])
+            for task in tasks
+        ],
+        errors,
+    )
 
 
 def collect_benchmark_tasks(
     benchmark_name: str,
     *,
-    benchmarks_root: os.PathLike[str] | str = "../../benchmarks",
-    num_workers: int | None = None,
-    disasm_chunksize: int = 1,
-    limit: int = 0,
-    infer_bound: bool = False,
-    progress: bool = True,
-) -> tuple[str, list[str], list[str]]:
-    """Discover and disassemble all usable tasks in a benchmark directory."""
-    benchmark_dir = os.path.join(os.fspath(benchmarks_root), benchmark_name)
-    manifest_tasks = load_function_manifest(benchmark_dir)
+    benchmarks_root="../../benchmarks",
+    num_workers=None,
+    disasm_chunksize=1,
+    limit=0,
+    infer_bound=False,
+    progress=True,
+):
+    benchmark_dir = os.path.join(
+        os.fspath(benchmarks_root),
+        benchmark_name,
+    )
+
+    manifest_tasks = load_function_manifest(
+        benchmark_dir
+    )
+
     if manifest_tasks is not None:
-        selected = manifest_tasks[:limit] if limit else manifest_tasks
-        assemblies, errors = parallel_disassemble_manifest(
-            selected,
-            num_workers=num_workers,
-            chunksize=disasm_chunksize,
-            progress=progress,
+        selected = (
+            manifest_tasks[:limit]
+            if limit
+            else manifest_tasks
         )
+
+        assemblies, errors = (
+            parallel_disassemble_manifest(
+                selected,
+                num_workers=num_workers,
+                chunksize=disasm_chunksize,
+                progress=progress,
+            )
+        )
+
         pairs = [
             (task["task_name"], assembly)
-            for task, assembly in zip(selected, assemblies)
+            for task, assembly
+            in zip(selected, assemblies)
             if assembly is not None
         ]
+
     else:
-        binary_dir = os.path.join(benchmark_dir, ".binary")
+        binary_dir = os.path.join(
+            benchmark_dir,
+            ".binary",
+        )
+
         if not os.path.isdir(binary_dir):
-            raise FileNotFoundError(f"Binary directory does not exist: {binary_dir}")
+            raise FileNotFoundError(
+                f"Binary directory does not exist: {binary_dir}"
+            )
+
         filenames = sorted(
             name
             for name in os.listdir(binary_dir)
-            if is_binary_file(os.path.join(binary_dir, name))
+            if is_binary_file(
+                os.path.join(
+                    binary_dir,
+                    name,
+                )
+            )
         )
+
         if limit:
             filenames = filenames[:limit]
-        if not filenames:
-            raise RuntimeError(f"No binary files found under {binary_dir}")
-        paths = [os.path.join(binary_dir, name) for name in filenames]
+
+        paths = [
+            os.path.join(
+                binary_dir,
+                name,
+            )
+            for name in filenames
+        ]
+
         assemblies, errors = parallel_disassemble(
             paths,
             num_workers=num_workers,
@@ -1052,42 +1438,67 @@ def collect_benchmark_tasks(
             infer_bound=infer_bound,
             progress=progress,
         )
+
         pairs = [
-            (name.removesuffix(".o"), assembly)
-            for name, assembly in zip(filenames, assemblies)
+            (
+                name.removesuffix(".o"),
+                assembly,
+            )
+            for name, assembly
+            in zip(filenames, assemblies)
             if assembly is not None
         ]
+
     if errors:
-        print(f"[WARN] {len(errors)} disassembly failures:")
+        print(
+            f"[WARN] {len(errors)} disassembly failures:"
+        )
+
         for name, error in errors.items():
             print(f"  - {name}: {error}")
+
     if not pairs:
         raise RuntimeError(
-            f"No valid assembly was produced for benchmark {benchmark_name}."
+            f"No valid assembly was produced for benchmark "
+            f"{benchmark_name}."
         )
+
     names, assemblies = zip(*pairs)
-    return benchmark_dir, list(names), list(assemblies)
+
+    return (
+        benchmark_dir,
+        list(names),
+        list(assemblies),
+    )
 
 
 def main():
     parser = argparse.ArgumentParser()
+
     parser.add_argument("--inp", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--func", default="func0")
-    parser.add_argument("--func-entry", type=lambda value: int(value, 0))
+
+    parser.add_argument(
+        "--func-entry",
+        type=lambda value: int(value, 0),
+    )
+
     parser.add_argument("--ddisasm")
+
     parser.add_argument(
         "--infer_bound",
         action="store_true",
-        help="Deprecated compatibility option; DDisasm recovers boundaries.",
     )
-    parser.add_argument(
-        "--ghidra-root",
-        help="Deprecated compatibility option; Ghidra is not used.",
-    )
+
+    parser.add_argument("--ghidra-root")
+
     args = parser.parse_args()
 
-    def run_one(in_path: Path, out_path: Path):
+    def run_one(
+        in_path: Path,
+        out_path: Path,
+    ):
         assembly = DisAssembler(
             data_info=True,
             func_name=args.func,
@@ -1095,30 +1506,58 @@ def main():
             infer_bound=args.infer_bound,
             ddisasm_path=args.ddisasm,
         ).apply(str(in_path))
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(assembly, encoding="utf-8")
+
+        out_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        out_path.write_text(
+            assembly,
+            encoding="utf-8",
+        )
 
     inp = Path(args.inp)
     out = Path(args.out)
+
     if inp.is_dir():
-        out.mkdir(parents=True, exist_ok=True)
+        out.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
         files = sorted(
             path
             for path in inp.iterdir()
             if path.is_file()
         )
+
         ok = 0
         failed = 0
+
         for path in tqdm(files):
             try:
-                run_one(path, out / f"{path.name}.s")
+                run_one(
+                    path,
+                    out / f"{path.name}.s",
+                )
                 ok += 1
+
             except Exception as exc:
                 failed += 1
-                print(f"[FAIL] {path}: {exc}", file=sys.stderr)
-        print(f"ok={ok} failed={failed}")
+
+                print(
+                    f"[FAIL] {path}: {exc}",
+                    file=sys.stderr,
+                )
+
+        print(
+            f"ok={ok} failed={failed}"
+        )
+
         if failed:
             raise SystemExit(1)
+
     else:
         run_one(inp, out)
 

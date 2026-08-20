@@ -363,7 +363,7 @@ async function runDecompile() {
     phase3_rounds: Number($("phase3Rounds").value),
     llm_model: $("llmModel").value.trim(),
     topk: Number($("topk").value),
-    temperature: 0.8,
+    temperature: Number($("temperature").value),
   };
   try {
     const job = await api("/api/jobs", {
