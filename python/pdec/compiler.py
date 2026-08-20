@@ -79,6 +79,22 @@ def undefined_symbols(symbols):
     }
 
 
+def relocation_function_symbols(path):
+    """Return undefined symbols used by direct call relocations."""
+    res = run(["readelf", "-Wr", path])
+    if res.returncode:
+        return set()
+    names = set()
+    for line in res.stdout.splitlines():
+        fields = line.split()
+        if "R_X86_64_PLT32" not in fields:
+            continue
+        index = fields.index("R_X86_64_PLT32")
+        if len(fields) > index + 2:
+            names.add(fields[index + 2].split("+")[0])
+    return names
+
+
 def extract_linker_undefined(stderr):
     """Parse GNU ld undefined-reference diagnostics."""
     marker = "undefined reference to "
@@ -107,10 +123,10 @@ def extract_linker_undefined(stderr):
     return sorted(names)
 
 
-def build_stub_asm(names):
+def build_stub_asm(function_names, object_names=()):
     lines = [".text"]
 
-    for name in sorted(set(names)):
+    for name in sorted(set(function_names)):
         lines += [
             "",
             f".globl {name}",
@@ -119,6 +135,18 @@ def build_stub_asm(names):
             "    xorl %eax, %eax",
             "    ret",
             f".size {name}, .-{name}",
+        ]
+
+    if object_names:
+        lines += ["", ".bss", ".balign 8"]
+    for name in sorted(set(object_names)):
+        lines += [
+            "",
+            f".globl {name}",
+            f".type {name}, @object",
+            f"{name}:",
+            "    .zero 8",
+            f".size {name}, 8",
         ]
 
     return "\n".join(lines) + "\n"
@@ -227,6 +255,7 @@ class Compiler:
 
             funcs = defined_functions(symbols)
             undefs = undefined_symbols(symbols)
+            function_undefs = relocation_function_symbols(inspect_o)
 
             if "func0" in funcs:
                 entry_func = "func0"
@@ -283,7 +312,16 @@ class Compiler:
                     return fail("link", "link failed", cmd, res)
 
                 with open(stub_s, "w", encoding="utf-8") as f:
-                    f.write(build_stub_asm(missing))
+                    missing_functions = [
+                        name for name in missing if name in function_undefs
+                    ]
+                    missing_objects = [
+                        name for name in missing if name not in function_undefs
+                    ]
+                    f.write(build_stub_asm(
+                        missing_functions,
+                        missing_objects,
+                    ))
 
                 cmd = [
                     compiler,

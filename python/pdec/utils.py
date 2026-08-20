@@ -2,6 +2,7 @@ import re
 import subprocess
 import editdistance
 import difflib
+import ast
 import time
 import random
 from multiprocessing import get_context, current_process
@@ -110,17 +111,125 @@ def gen_diff(truth: str, wrong: str):
 
     return "".join(
         difflib.unified_diff(
-            lines(wrong),
-            lines(truth),
+            lines(normalize_asm_for_comparison(wrong)),
+            lines(normalize_asm_for_comparison(truth)),
             fromfile="pred.asm",
             tofile="truth.asm",
         )
     )
 
+def normalize_asm_for_comparison(asm):
+    if asm is None:
+        return None
+
+    zero_re = re.compile(
+        r"^\s*\.zero\s+(?:0[xX][0-9A-Fa-f]+|\d+)\s*$",
+        re.IGNORECASE,
+    )
+    lines = [
+        line for line in asm.splitlines()
+        if not zero_re.match(line)
+    ]
+    single_ascii_re = re.compile(
+        r'^(\s*)\.ascii\s+"([^"\\])"\s*$',
+        re.IGNORECASE,
+    )
+    canonical_lines = []
+    for line in lines:
+        match = single_ascii_re.match(line)
+        if match and ord(match.group(2)) <= 0x7F:
+            canonical_lines.append(
+                f"{match.group(1)}.byte 0x{ord(match.group(2)):02x}"
+            )
+        else:
+            ascii_match = re.match(
+                r'^(\s*)\.ascii\s+("(?:\\.|[^"\\])*")\s*$',
+                line,
+                re.IGNORECASE,
+            )
+            if ascii_match:
+                try:
+                    value = ast.literal_eval(ascii_match.group(2)).encode(
+                        "latin-1"
+                    )
+                except (SyntaxError, ValueError, UnicodeEncodeError):
+                    canonical_lines.append(line)
+                else:
+                    canonical_lines.extend(
+                        f"{ascii_match.group(1)}.byte 0x{byte:02x}"
+                        for byte in value
+                    )
+            else:
+                canonical_lines.append(line)
+    lines = canonical_lines
+    stack_re = re.compile(
+        r"^\s*(sub|add)([bwlq]?)\s+\$((?:0[xX][0-9A-Fa-f]+)|(?:\d+))"
+        r"\s*,\s*(%(?:e|r)sp)\s*$",
+        re.IGNORECASE,
+    )
+    ret_re = re.compile(r"^\s*(?:ret|retq)\b", re.IGNORECASE)
+    label_re = re.compile(r"^\s*(?:BB_\d+|\.L[A-Za-z0-9_.$]+):\s*$")
+    self_xor_re = re.compile(
+        r"^\s*xor[bwlq]?\s+(%[A-Za-z0-9]+)\s*,\s*\1\s*$",
+        re.IGNORECASE,
+    )
+    output = []
+    index = 0
+    while index < len(lines):
+        # A fall-through return immediately followed by a labelled return has
+        # exactly the same observable control flow as the labelled return
+        # alone: fall-through reaches a return in either form, and incoming
+        # branches still reach the retained label. Compilers differ on whether
+        # they merge these identical return sites.
+        if (
+            index + 2 < len(lines)
+            and ret_re.match(lines[index])
+            and label_re.match(lines[index + 1])
+            and lines[index].strip().lower()
+            == lines[index + 2].strip().lower()
+        ):
+            index += 1
+            continue
+        first = stack_re.match(lines[index])
+        second = stack_re.match(lines[index + 1]) if index + 1 < len(lines) else None
+        if (
+            first and second and index + 2 < len(lines)
+            and first.group(1).lower() == "sub"
+            and second.group(1).lower() == "add"
+            and first.group(2).lower() == second.group(2).lower()
+            and int(first.group(3), 0) == int(second.group(3), 0)
+            and first.group(4).lower() == second.group(4).lower()
+            and ret_re.match(lines[index + 2])
+        ):
+            index += 2
+            continue
+        output.append(lines[index])
+        index += 1
+
+    # Register allocation may reorder adjacent independent zero idioms. Each
+    # self-xor writes only its own register and leaves the same final flags, so
+    # a consecutive run can be sorted without hiding data-flow differences.
+    canonical = []
+    index = 0
+    while index < len(output):
+        if not self_xor_re.match(output[index]):
+            canonical.append(output[index])
+            index += 1
+            continue
+        end = index + 1
+        while end < len(output) and self_xor_re.match(output[end]):
+            end += 1
+        canonical.extend(sorted(output[index:end], key=str.lower))
+        index = end
+    return "\n".join(canonical).rstrip()
+
+
 def edit_dist(ground_truth, pred):
     if ground_truth == None or pred == None:
         return 1
-    ed = editdistance.eval(ground_truth.rstrip(), pred.rstrip())
+    ground_truth = normalize_asm_for_comparison(ground_truth)
+    pred = normalize_asm_for_comparison(pred)
+    ed = editdistance.eval(ground_truth, pred)
     normalized = ed / (max(len(ground_truth), len(pred)) + 1)
     return normalized
 

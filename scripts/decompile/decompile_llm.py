@@ -81,6 +81,15 @@ def parse_args(argv=None):
         default=True,
         help="Use DEFAULT_CC/DEFAULT_CC_FLAG (default).",
     )
+    config_group.add_argument(
+        "--unknown-configs",
+        dest="known_configs",
+        action="store_false",
+        help=(
+            "Ask the LLM to infer a supported compiler and flag "
+            "combination for each prediction."
+        ),
+    )
     return parser.parse_args(argv)
 
 

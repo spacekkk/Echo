@@ -7,6 +7,9 @@ import shutil
 import subprocess
 import tempfile
 import warnings
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from tqdm import tqdm
 
 warnings.simplefilter(action="ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=FutureWarning, module="torch.cuda")
@@ -162,6 +165,48 @@ def rewrite_with_psychec(code: str, timeout: int = 10):
     return (dependencies + "\n" if dependencies else "") + functions
 
 
+def rewrite_codes_with_psychec(
+    codes,
+    max_workers=None,
+    timeout: int = 10,
+):
+    """Run independent PsycheC dependency synthesis jobs concurrently."""
+    if not codes:
+        return []
+
+    if max_workers is None:
+        try:
+            max_workers = int(os.environ.get("PDEC_PSYCHEC_WORKERS", "16"))
+        except ValueError:
+            max_workers = 16
+    max_workers = max(1, min(max_workers, len(codes)))
+    results = [None] * len(codes)
+
+    print(
+        f"[INFO] PsycheC dependency synthesis: {len(codes)} jobs, "
+        f"{max_workers} workers."
+    )
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {
+            executor.submit(rewrite_with_psychec, code, timeout): index
+            for index, code in enumerate(codes)
+        }
+        for future in tqdm(
+            as_completed(futures),
+            total=len(futures),
+            desc="PsycheC rewrite",
+        ):
+            index = futures[future]
+            try:
+                results[index] = future.result()
+            except Exception:
+                # Match rewrite_with_psychec's fallback contract: one broken
+                # external job must not abort the whole decompilation batch.
+                results[index] = None
+
+    return results
+
+
 class Decompiler:
     def __init__(
         self,
@@ -240,10 +285,10 @@ class Decompiler:
         match_rate, avg_dist = self.calc_metrics()
         improved_names = sorted(set(improved or []))
         print(
-            f"[SUMMARY] {label}: match_rate={match_rate:.2%}, "
+            f"[SUMMARY] {label}:\n match_rate={match_rate:.2%}, "
             f"avg_edit_dist={avg_dist:.4f}, "
             f"improved_tasks={len(improved_names)}, "
-            f"improved_task_names={improved_names}"
+            f"improved_task_names: \n {improved_names}"
         )
 
     def _infer_configs_from_codes(self, codes):
@@ -314,13 +359,21 @@ class Decompiler:
         retry_inputs = []
         retry_indexes = []
         if psychec_fallback:
+            failed = []
             for index, (sample, compile_input) in enumerate(
                 zip(samples, compile_inputs)
             ):
                 if sample is not None and sample.asm is not None:
                     continue
                 target_asm, code, config = compile_input
-                rewritten = rewrite_with_psychec(code)
+                failed.append((index, target_asm, code, config))
+            rewrites = rewrite_codes_with_psychec(
+                [code for _, _, code, _ in failed]
+            )
+            for (index, target_asm, code, config), rewritten in zip(
+                failed,
+                rewrites,
+            ):
                 if rewritten is None or rewritten == code:
                     continue
                 retry_indexes.append(index)
@@ -366,7 +419,16 @@ class Decompiler:
                 codes.append(code)
                 configs.append(best_config)
 
-        self.compile_and_record(names, codes, configs)
+        # These exact code/config pairs were already compiled while scoring
+        # the final task-local config pools.  Do not run the sequential
+        # PsycheC fallback here: it is both redundant and would write back a
+        # different source program from the one used to select the config.
+        self.compile_and_record(
+            names,
+            codes,
+            configs,
+            psychec_fallback=False,
+        )
 
         for name, instance in self.instances.items():
             best_config = best_configs.get(name, None)
@@ -789,6 +851,7 @@ class Decompiler:
         fix_compile_errors=False,
         temperature=0.8,
         psychec_fallback=False,
+        config_candidates=3,
     ):
         """Repair each frozen seed and retain only that seed's best result."""
         names = []
@@ -826,10 +889,11 @@ class Decompiler:
                     elif include_target_asm:
                         prompts.append(self.model.gen_repair_prompt(
                             current["code"], diff, target_asm=target_asm,
+                            config=cfg.to_str(),
                         ))
                     else:
                         prompts.append(self.model.gen_repair_prompt(
-                            current["code"], diff,
+                            current["code"], diff, config=cfg.to_str(),
                         ))
 
         if not prompts:
@@ -848,20 +912,39 @@ class Decompiler:
         ):
             if code is None:
                 continue
-            compile_inputs.append((self.instances[name].asm, code, cfg))
-            metadata.append((name, seed_index, code))
+            instance = self.instances[name]
+            candidate_configs = [cfg]
+            if self.known_config is None:
+                candidate_configs.extend(
+                    instance.get_topk_configs(config_candidates)
+                )
+            unique_configs = []
+            for candidate_cfg in candidate_configs:
+                if candidate_cfg not in unique_configs:
+                    unique_configs.append(candidate_cfg)
+            for candidate_cfg in unique_configs[:config_candidates]:
+                compile_inputs.append((instance.asm, code, candidate_cfg))
+                metadata.append((name, seed_index, code))
 
         samples = compile_codes(compile_inputs) if compile_inputs else []
         retry_inputs = []
         retry_indexes = []
         if psychec_fallback:
+            failed = []
             for index, (sample, compile_input) in enumerate(
                 zip(samples, compile_inputs)
             ):
                 if sample is not None and sample.asm is not None:
                     continue
                 target_asm, code, cfg = compile_input
-                rewritten = rewrite_with_psychec(code)
+                failed.append((index, target_asm, code, cfg))
+            rewrites = rewrite_codes_with_psychec(
+                [code for _, _, code, _ in failed]
+            )
+            for (index, target_asm, code, cfg), rewritten in zip(
+                failed,
+                rewrites,
+            ):
                 if rewritten is None or rewritten == code:
                     continue
                 retry_indexes.append(index)
@@ -963,17 +1046,21 @@ class Decompiler:
                         target_asm=simplify_asm(
                             self.instances[name].asm
                         ),
+                        config=cfg.to_str(),
                     )
-                    for name, pred, diff in zip(
+                    for name, pred, diff, cfg in zip(
                         names,
                         prompt_preds,
                         diffs,
+                        configs,
                     )
                 ]
             else:
                 prompts = [
-                    self.model.gen_repair_prompt(pred, diff)
-                    for pred, diff in zip(prompt_preds, diffs)
+                    self.model.gen_repair_prompt(
+                        pred, diff, config=cfg.to_str()
+                    )
+                    for pred, diff, cfg in zip(prompt_preds, diffs, configs)
                 ]
             codes = self.predict_codes(prompts)
             if strip_config:

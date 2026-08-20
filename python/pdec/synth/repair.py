@@ -32,7 +32,7 @@ def _search_one_seed(job):
     config.from_str(job["config"])
 
     compiler = Compiler()
-    synthesizer = Synthesizer()
+    synthesizer = Synthesizer(seed=job.get("seed", 1234))
 
     started_at = time.time()
     seed_code = job["seed_code"]
@@ -78,6 +78,8 @@ def _search_one_seed(job):
         candidates = synthesizer.rewrite_candidates(
             state["code"],
             limit=min(job["candidates_per_round"], remaining),
+            target_asm=job["target_asm"],
+            pred_asm=state["asm"],
         )
         candidates = [
             (rule, code)
@@ -184,6 +186,9 @@ class SynthRepairer:
                         "max_steps": max_steps,
                         "timeout_s": timeout_s,
                         "candidates_per_round": candidates_per_round,
+                        # Separate top-k seeds while keeping every run fully
+                        # reproducible under SynthRepairer's public seed.
+                        "seed": self.seed + index,
                     }
                 )
 

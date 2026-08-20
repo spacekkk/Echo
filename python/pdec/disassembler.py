@@ -34,6 +34,12 @@ _NOP_RE = re.compile(
     r"^\s*(?:(?:rep|repe|repz)\s+)?nop(?:[bwlq])?\b",
     re.IGNORECASE,
 )
+_STACK_ADJUST_RE = re.compile(
+    r"^\s*(sub|add)([bwlq]?)\s+\$((?:0[xX][0-9A-Fa-f]+)|(?:\d+))\s*,\s*"
+    r"(%(?:e|r)sp)\s*(?:#.*)?$",
+    re.IGNORECASE,
+)
+_RETURN_RE = re.compile(r"^\s*(?:ret|retq)\b", re.IGNORECASE)
 _BYTE_RE = re.compile(r"^\s*\.byte\s+(0x[0-9A-Fa-f]+|\d+)\s*(?:#.*)?$")
 _CALL_OR_JUMP_RE = re.compile(
     r"^\s*(?:call|callq|jmp|jmpq|ljmp)\b",
@@ -50,6 +56,10 @@ _STRING_DATA_DIRECTIVE_RE = re.compile(
 )
 _SINGLE_STRING_DIRECTIVE_RE = re.compile(
     r'^\s*\.(ascii|string)\s+"((?:\\.|[^"\\])*)"\s*$',
+    re.IGNORECASE,
+)
+_SINGLE_ASCII_BYTE_RE = re.compile(
+    r'^\s*\.ascii\s+"([^"\\])"\s*$',
     re.IGNORECASE,
 )
 
@@ -211,6 +221,35 @@ def _remove_nops(lines: list[str]):
     return output
 
 
+def _remove_empty_stack_adjustments(lines: list[str]):
+    """Drop a balanced stack adjustment immediately before a return."""
+    output = []
+    index = 0
+
+    while index < len(lines):
+        first = _STACK_ADJUST_RE.match(lines[index])
+
+        if first and index + 2 < len(lines):
+            second = _STACK_ADJUST_RE.match(lines[index + 1])
+
+            if (
+                second
+                and first.group(1).lower() == "sub"
+                and second.group(1).lower() == "add"
+                and first.group(2).lower() == second.group(2).lower()
+                and int(first.group(3), 0) == int(second.group(3), 0)
+                and first.group(4).lower() == second.group(4).lower()
+                and _RETURN_RE.match(lines[index + 2])
+            ):
+                index += 2
+                continue
+
+        output.append(lines[index])
+        index += 1
+
+    return output
+
+
 def _merge_ascii_string_runs(lines: list[str]):
     output = []
     index = 0
@@ -249,6 +288,17 @@ def _merge_ascii_string_runs(lines: list[str]):
             output.extend(lines[index:end])
             index = end
 
+    return output
+
+
+def _canonicalize_single_byte_data(lines: list[str]):
+    output = []
+    for line in lines:
+        match = _SINGLE_ASCII_BYTE_RE.match(line)
+        if match and ord(match.group(1)) <= 0x7F:
+            output.append(f".byte 0x{ord(match.group(1)):02x}")
+        else:
+            output.append(line)
     return output
 
 
@@ -464,17 +514,21 @@ class _DDisasmImage:
 
             body.append(stripped)
 
-        return _merge_ascii_string_runs(body)
+        return _canonicalize_single_byte_data(
+            _merge_ascii_string_runs(body)
+        )
 
     def normalize(
         self,
         function: _Function,
         include_constants: bool,
     ):
-        raw_body = _remove_nops(
-            self.lines[
-                function.body_start:function.end
-            ]
+        raw_body = _remove_empty_stack_adjustments(
+            _remove_nops(
+                self.lines[
+                    function.body_start:function.end
+                ]
+            )
         )
 
         local_labels = []
@@ -531,21 +585,39 @@ class _DDisasmImage:
             for token in _symbol_tokens(line):
                 clean = _strip_plt(token)
 
-                if clean not in self.function_by_name:
+                if clean in self.function_by_name:
+                    target = self.function_by_name[clean]
+
+                    if (
+                        target.name == function.name
+                        or target.name in aliases
+                    ):
+                        function_map[target.name] = "func0"
+
+                    elif _ANONYMOUS_FUNCTION_RE.fullmatch(
+                        target.name
+                    ):
+                        add_function(target.name)
+
                     continue
 
-                target = self.function_by_name[clean]
-
+                # Stripping can remove @function metadata from a direct call
+                # or tail-jump destination.  A label in executable text which
+                # is outside the selected function is still a function target,
+                # not an address-valued data reference.
+                label_index = self.labels.get(clean)
+                owner = self.label_owners.get(clean)
+                section = (
+                    self.line_sections[label_index]
+                    if label_index is not None else None
+                )
                 if (
-                    target.name == function.name
-                    or target.name in aliases
+                    label_index is not None
+                    and owner != function.name
+                    and section is not None
+                    and section.strip('"').startswith(".text")
                 ):
-                    function_map[target.name] = "func0"
-
-                elif _ANONYMOUS_FUNCTION_RE.fullmatch(
-                    target.name
-                ):
-                    add_function(target.name)
+                    add_function(clean)
 
         # Referenced data/address objects.
         pending_lines = list(raw_body)

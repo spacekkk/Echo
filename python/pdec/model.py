@@ -90,7 +90,14 @@ class PDecModel:
             "content": "# What's the source code of the following assembly code:\n" + inp,
         }]
 
-    def gen_repair_prompt(self, pred: str, diff: str) -> List[Dict[str, str]]:
+    def gen_repair_prompt(
+        self,
+        pred: str,
+        diff: str,
+        target_asm: Optional[str] = None,
+        config: Optional[str] = None,
+    ) -> List[Dict[str, str]]:
+        del target_asm, config
         return [{
             "role": "user",
             "content": (

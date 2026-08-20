@@ -246,6 +246,21 @@ class SemanticRewriteMutator:
             f"({self._text(source, lhs).strip()})"
         )
 
+    def _swap_commutative(self, source, node):
+        """Swap safe operands to expose another instruction schedule."""
+        info = self._binary_info(source, node)
+        if info is None:
+            return None
+        lhs, rhs, operator = info
+        if operator not in {"+", "*", "&", "|", "^"}:
+            return None
+        if not self._side_effect_free(lhs) or not self._side_effect_free(rhs):
+            return None
+        return (
+            f"({self._text(source, rhs).strip()}) {operator} "
+            f"({self._text(source, lhs).strip()})"
+        )
+
     def _return_text(self, source, node):
         if node.kind == cindex.CursorKind.COMPOUND_STMT:
             node = self._single_statement(self._children(node))
@@ -539,6 +554,7 @@ class SemanticRewriteMutator:
                 )
             elif node.kind == cindex.CursorKind.BINARY_OPERATOR:
                 rewrites.append(("swap_comparison", self._swap_comparison(code, node)))
+                rewrites.append(("swap_commutative", self._swap_commutative(code, node)))
 
             for rule, replacement in rewrites:
                 if replacement is None:
