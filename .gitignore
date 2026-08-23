@@ -1,4 +1,8 @@
-models
+models/*
+!models/download.sh
+!models/launch.sh
+!models/slurm.sh
+!models/vllm.sh
 thirdparty/*
 !thirdparty/install_psychec.sh
 !thirdparty/psychec.patch
