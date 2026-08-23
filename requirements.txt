@@ -1,11 +1,12 @@
-transformers
+transformers>=4.56,<5
 clang==14.0.6
 ddisasm
 editdistance
 huggingface-hub
 numpy
 openai
-tokenizers
+tokenizers>=0.22,<0.24
+vllm>=0.20,<0.23
 pyelftools
 tqdm
 flask

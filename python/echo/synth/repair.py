@@ -7,7 +7,7 @@ from tqdm import tqdm
 from echo.compiler import Compiler
 from echo.configs import Config
 from echo.synth.synthesizer import Synthesizer
-from echo.utils import edit_dist
+from echo.utils import edit_dist, score_improved
 
 
 def _compile_and_dist(code, target_asm, compiler, config):
@@ -236,7 +236,7 @@ class SynthRepairer:
             seed_map=seed_map,
         )
         if not jobs:
-            print("[INFO] no unsolved candidates for synth repair.")
+            print("    [rule] skipped | no unsolved candidates")
             return []
 
         results = self._parallel_search(jobs, num_workers)
@@ -274,16 +274,9 @@ class SynthRepairer:
         # A better individual seed is not necessarily a better task result.
         # Report improvement only when the task's global best distance moved.
         improved_names = []
-        solved_names = []
         for name in sorted(touched_names):
             _, new_best_dist = self.instances[name].find_best()
             old_best_dist = original_dists[name]
-            if new_best_dist < old_best_dist:
+            if score_improved(old_best_dist, new_best_dist):
                 improved_names.append(name)
-                if old_best_dist != 0 and new_best_dist == 0:
-                    solved_names.append(name)
-        print(
-            f"[INFO] synth repair improved {len(improved_names)} tasks: "
-            f"{improved_names}; solved {len(solved_names)} tasks."
-        )
         return improved_names

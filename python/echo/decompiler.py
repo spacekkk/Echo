@@ -24,6 +24,9 @@ from echo.synth.repair import SynthRepairer
 from echo.synth.synth_configs import ConfigSynthesizer
 
 
+_psychec_warning_emitted = False
+
+
 def contains_inline_asm(code: str) -> bool:
     """Return whether C/C++ source contains an inline-assembly construct."""
     if not code:
@@ -125,7 +128,29 @@ def _find_psychec_binary(name: str):
         os.path.join(repo_root, "thirdparty", "psychec"),
     )
     candidate = os.path.join(psychec_root, name)
-    return candidate if os.path.isfile(candidate) else None
+    return (
+        candidate
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK)
+        else None
+    )
+
+
+def warn_if_psychec_unavailable():
+    """Warn once and return whether both required PsycheC tools are usable."""
+    global _psychec_warning_emitted
+
+    missing = [
+        name
+        for name in ("psychecgen", "psychecsolver-exe")
+        if _find_psychec_binary(name) is None
+    ]
+    if missing and not _psychec_warning_emitted:
+        print(
+            "[WARN] PsycheC is unavailable (missing or not executable: "
+            f"{', '.join(missing)}); continuing without dependency synthesis."
+        )
+        _psychec_warning_emitted = True
+    return not missing
 
 
 def rewrite_with_psychec(code: str, timeout: int = 10):
@@ -178,6 +203,9 @@ def rewrite_codes_with_psychec(
     if not codes:
         return []
 
+    if not warn_if_psychec_unavailable():
+        return [None] * len(codes)
+
     if max_workers is None:
         try:
             max_workers = int(os.environ.get("ECHO_PSYCHEC_WORKERS", "16"))
@@ -186,10 +214,7 @@ def rewrite_codes_with_psychec(
     max_workers = max(1, min(max_workers, len(codes)))
     results = [None] * len(codes)
 
-    print(
-        f"[INFO] PsycheC dependency synthesis: {len(codes)} jobs, "
-        f"{max_workers} workers."
-    )
+    print(f"[psychec] jobs={len(codes)} | workers={max_workers}")
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
             executor.submit(rewrite_with_psychec, code, timeout): index
@@ -258,8 +283,8 @@ class Decompiler:
             for instance in self.instances.values():
                 instance.best_config = self.known_config
 
-        print("Num instances            :", len(self.instances))
-        print("Config                   :", self.known_config)
+        config_label = self.known_config or "infer per task"
+        print(f"[tasks] count={len(self.instances)} | config={config_label}")
 
     def calc_metrics(self, k: int = None):
         if len(self.instances) == 0:
@@ -287,13 +312,28 @@ class Decompiler:
 
     def print_stage_summary(self, label: str, improved=None):
         match_rate, avg_dist = self.calc_metrics()
-        improved_names = sorted(set(improved or []))
-        print(
-            f"[SUMMARY] {label}:\n match_rate={match_rate:.2%}, "
-            f"avg_edit_dist={avg_dist:.4f}, "
-            f"improved_tasks={len(improved_names)}, "
-            f"improved_task_names: \n {improved_names}"
-        )
+        fields = [
+            f">>> MATCH RATE={match_rate:.2%}",
+            f"AVG DIST={avg_dist:.4f} <<<",
+        ]
+        if improved is not None:
+            improved_count = (
+                improved
+                if isinstance(improved, int)
+                else len(set(improved))
+            )
+            fields.append(f"improved={improved_count}")
+        print(f"[result] {label} | " + " | ".join(fields))
+
+    @staticmethod
+    def print_phase(number: int, title: str):
+        print("\n" + "-" * 72)
+        print(f"Phase {number} | {title}")
+        print("-" * 72)
+
+    @staticmethod
+    def print_round(kind: str, current: int, total: int):
+        print(f"\n{kind} round {current}/{total}")
 
     def _infer_configs_from_codes(self, codes):
         configs = []
@@ -384,10 +424,7 @@ class Decompiler:
                 retry_inputs.append((target_asm, rewritten, config))
 
         if retry_inputs:
-            print(
-                f"[INFO] retrying {len(retry_inputs)} failed non-LLM "
-                "predictions after PsycheC dependency synthesis."
-            )
+            print(f"[psychec] retrying={len(retry_inputs)}")
             retry_samples = compile_codes(retry_inputs)
             retry_passed = 0
             for index, retry_sample in zip(retry_indexes, retry_samples):
@@ -395,9 +432,8 @@ class Decompiler:
                     samples[index] = retry_sample
                     retry_passed += 1
             print(
-                f"[INFO] PsycheC rewrite compile pass rate: "
-                f"{retry_passed}/{len(retry_inputs)} "
-                f"({retry_passed / len(retry_inputs):.1%})."
+                f"[psychec] compiled={retry_passed}/{len(retry_inputs)} "
+                f"({retry_passed / len(retry_inputs):.1%})"
             )
 
         for name, sample in zip(valid_names, samples):
@@ -406,10 +442,7 @@ class Decompiler:
             self.instances[name].add_sample(sample)
 
     def predict_codes(self, prompts: list, temperature = 0.8):
-        s = time.time()
-        responses = self.model.predict(prompts, temperature = temperature)
-        print("Predict code time :", time.time() - s)
-        return responses
+        return self.model.predict(prompts, temperature=temperature)
 
     def _recompile_instances_with_best_configs(self, best_configs: dict):
         names = []
@@ -449,6 +482,12 @@ class Decompiler:
         keep: int = 8,
         extended_configs: list = None,
     ):
+        print("\n[config] starting configuration synthesis")
+        before_match, before_dist = self.calc_metrics()
+        print(
+            f"[metrics:before] >>> MATCH RATE={before_match:.2%} | "
+            f"AVG DIST={before_dist:.4f} <<<"
+        )
         synthesizer = ConfigSynthesizer(
             self.instances,
             known_config=self.known_config,
@@ -464,20 +503,22 @@ class Decompiler:
         )
 
         if best_configs is None:
-            print("[INFO] config synthesis failed.")
+            print("[config] no valid synthesis candidates")
+            print(
+                f"[metrics:after]  >>> MATCH RATE={before_match:.2%} | "
+                f"AVG DIST={before_dist:.4f} <<<"
+            )
             return
 
         self._recompile_instances_with_best_configs(best_configs)
 
-        solved = 0
-        for name, instance in self.instances.items():
-            best_config = best_configs.get(name, None)
-            if best_config is not None:
-                solved += 1
-            print(f"[INFO] best synthesized config for {name}: {best_config}")
-
-        print(f"[INFO] per-task config synthesis finished for {solved} tasks.")
-        print(self.calc_metrics())
+        solved = sum(config is not None for config in best_configs.values())
+        after_match, after_dist = self.calc_metrics()
+        print(
+            f"[metrics:after]  >>> MATCH RATE={after_match:.2%} | "
+            f"AVG DIST={after_dist:.4f} <<< | "
+            f"selected={solved}/{len(self.instances)}"
+        )
         self.record_round_metrics()
 
     def _run_with_model(self, model, callback, **kwargs):
@@ -544,6 +585,12 @@ class Decompiler:
             raise ValueError("resume_limit must be zero or greater")
         phase_json_paths = phase_json_paths or {}
 
+        if not initial_is_llm and (
+            (start_phase == 1 and initial_rounds > 0)
+            or (start_phase <= 2 and rule_neural_rounds > 0)
+        ):
+            warn_if_psychec_unavailable()
+
         for value, label in [
             (initial_rounds, "initial_rounds"),
             (rule_neural_rounds, "rule_neural_rounds"),
@@ -571,7 +618,7 @@ class Decompiler:
                 )
             self.print_stage_summary(f"Resumed before Phase {start_phase}")
         else:
-            print("=== Stage 1: initial decompilation ===")
+            self.print_phase(1, "Initial decompilation")
             self._run_with_model(
                 initial_model,
                 self.apply_neural_decompile,
@@ -590,12 +637,12 @@ class Decompiler:
         if initial_is_llm:
             if rule_neural_rounds:
                 print(
-                    "[INFO] Stage 1 used an LLM; skipping rule/neural-only "
-                    "rounds."
+                    "[skip] Phase 2 | initial model is already an LLM"
                 )
-            print("=== Stage 3: LLM-only refinement ===")
+            if llm_rounds:
+                self.print_phase(3, "LLM refinement")
             for round_index in range(llm_rounds):
-                print(f"--- LLM refinement round {round_index + 1}/{llm_rounds} ---")
+                self.print_round("LLM", round_index + 1, llm_rounds)
                 current_best_map = self.build_seed_map(k=1)
                 improved = self._run_with_model(
                     llm_model,
@@ -606,28 +653,24 @@ class Decompiler:
                     fix_compile_errors=True,
                     temperature=temperature,
                 )
-                self.print_stage_summary(
-                    f"Phase 3 round {round_index + 1} LLM", improved
-                )
+                self.print_stage_summary("LLM", improved)
                 self.record_round_metrics()
             if 3 in phase_json_paths:
                 self.export_records_json(phase_json_paths[3])
             return
 
         if start_phase <= 2:
-            print("=== Stage 2: rule + neural refinement ===")
+            if rule_neural_rounds:
+                self.print_phase(2, "Rule + neural refinement")
             for round_index in range(rule_neural_rounds):
-                print(
-                    f"--- rule/neural round {round_index + 1}/"
-                    f"{rule_neural_rounds} ---"
-                )
+                self.print_round("Rule/neural", round_index + 1, rule_neural_rounds)
                 # Start every round from the current global top-k.  Results
                 # produced by earlier rounds can therefore replace weaker
                 # Phase-1 candidates instead of refining a frozen seed set.
                 seed_map = self.build_seed_map(k=topk)
                 print(
-                    f"[INFO] selected {sum(len(seeds) for seeds in seed_map.values())} "
-                    f"current top-k seeds across {len(seed_map)} tasks."
+                    f"[seeds] count={sum(len(seeds) for seeds in seed_map.values())} "
+                    f"| tasks={len(seed_map)}"
                 )
                 improved = self.apply_synth_repair(
                     topk=topk,
@@ -638,9 +681,7 @@ class Decompiler:
                     seed=seed + round_index,
                     candidates_per_round=rule_candidates_per_round,
                 )
-                self.print_stage_summary(
-                    f"Phase 2 round {round_index + 1} rule", improved
-                )
+                self.print_stage_summary("Rule", improved)
                 improved = self._run_with_model(
                     neural_model,
                     self.apply_seed_repair,
@@ -650,9 +691,7 @@ class Decompiler:
                     temperature=temperature,
                     psychec_fallback=True,
                 )
-                self.print_stage_summary(
-                    f"Phase 2 round {round_index + 1} neural", improved
-                )
+                self.print_stage_summary("Neural", improved)
                 self.record_round_metrics()
             if 2 in phase_json_paths:
                 self.export_records_json(phase_json_paths[2])
@@ -661,9 +700,10 @@ class Decompiler:
         # resumed Phase 3 equivalent to an uninterrupted pipeline run.
         seed_map = self.build_seed_map(k=topk)
 
-        print("=== Stage 3: rule + neural + LLM refinement ===")
+        if llm_rounds:
+            self.print_phase(3, "LLM refinement")
         for round_index in range(llm_rounds):
-            print(f"--- full refinement round {round_index + 1}/{llm_rounds} ---")
+            self.print_round("LLM", round_index + 1, llm_rounds)
             improved = self._run_with_model(
                 llm_model,
                 self.apply_seed_repair,
@@ -673,9 +713,7 @@ class Decompiler:
                 fix_compile_errors=True,
                 temperature=temperature,
             )
-            self.print_stage_summary(
-                f"Phase 3 round {round_index + 1} LLM", improved
-            )
+            self.print_stage_summary("LLM", improved)
             self.record_round_metrics()
         if 3 in phase_json_paths:
             self.export_records_json(phase_json_paths[3])
@@ -692,6 +730,8 @@ class Decompiler:
         psychec_fallback: bool = True,
     ):
         for r in range(rounds):
+            if r:
+                print()
             names = []
             asms = []
             s = time.time()
@@ -703,7 +743,7 @@ class Decompiler:
                 asms += [instance.asm] * n_repeats
 
             if len(names) == 0:
-                print(f"[INFO] all tasks solved before nd round {r}.")
+                print(f"[skip] neural round {r + 1}/{rounds} | all tasks solved")
                 self.record_round_metrics()
                 continue
 
@@ -719,7 +759,7 @@ class Decompiler:
                 )
                 for x in asms
             ]
-            print("Num to predict ", len(prompts))
+            print(f"[neural] round={r + 1}/{rounds} | prompts={len(prompts)}")
             codes = self.predict_codes(prompts, temperature = temperature)
 
             if self.known_config is not None:
@@ -739,8 +779,12 @@ class Decompiler:
                 )
 
             e = time.time()
-            print(f"=== neural decompile round: {r}, time {e - s:.4f}")
-            print(self.calc_metrics())
+            match_rate, avg_dist = self.calc_metrics()
+            print(
+                f"[neural] completed | time={e - s:.2f}s | "
+                f">>> MATCH RATE={match_rate:.2%} | "
+                f"AVG DIST={avg_dist:.4f} <<<"
+            )
             self.record_round_metrics()
 
         if self.known_config is not None:
@@ -757,6 +801,8 @@ class Decompiler:
     def apply_external(self, names_, prompts_, config, n_repeats, rounds, temperature):
         assert len(prompts_) == n_repeats * len(self.instances)
         for r in range(rounds):
+            if r:
+                print()
             names = []
             asms = []
             prompts = []
@@ -771,18 +817,22 @@ class Decompiler:
                 prompts += [prompt]
 
             if len(names) == 0:
-                print(f"[INFO] all tasks solved before nd round {r}.")
+                print(f"[skip] external round {r + 1}/{rounds} | all tasks solved")
                 self.record_round_metrics()
                 continue
 
-            print("Num to repair ", len(prompts))
+            print(f"[external] round={r + 1}/{rounds} | prompts={len(prompts)}")
             codes = self.predict_codes(prompts, temperature = temperature)
 
             self.compile_and_record(names, codes, [config] * len(codes))
 
             e = time.time()
-            print(f"=== neural decompile round: {r}, time {e - s:.4f}")
-            print(self.calc_metrics())
+            match_rate, avg_dist = self.calc_metrics()
+            print(
+                f"[external] completed | time={e - s:.2f}s | "
+                f">>> MATCH RATE={match_rate:.2%} | "
+                f"AVG DIST={avg_dist:.4f} <<<"
+            )
             self.record_round_metrics()
 
         for instance in self.instances.values():
@@ -901,11 +951,13 @@ class Decompiler:
                         ))
 
         if not prompts:
-            print("[INFO] no unsolved seed trajectories to repair.")
-            return 0
+            print("[repair] skipped | no unsolved seeds")
+            return []
 
-        print(f"[INFO] repairing {len(prompts)} candidates across "
-              f"{sum(len(seeds) for seeds in seed_map.values())} seeds.")
+        print(
+            f"[repair] prompts={len(prompts)} | "
+            f"seeds={sum(len(seeds) for seeds in seed_map.values())}"
+        )
         codes = self.predict_codes(prompts, temperature=temperature)
         codes = [rm_config(code) if code is not None else None for code in codes]
         codes = filter_inline_asm_predictions(names, codes)
@@ -955,10 +1007,7 @@ class Decompiler:
                 retry_inputs.append((target_asm, rewritten, cfg))
 
         if retry_inputs:
-            print(
-                f"[INFO] retrying {len(retry_inputs)} failed non-LLM "
-                "refinement predictions after PsycheC dependency synthesis."
-            )
+            print(f"[psychec] retrying={len(retry_inputs)}")
             retry_samples = compile_codes(retry_inputs)
             retry_passed = 0
             for index, retry_sample in zip(retry_indexes, retry_samples):
@@ -969,9 +1018,8 @@ class Decompiler:
                 metadata[index] = (name, seed_index, retry_sample.code)
                 retry_passed += 1
             print(
-                f"[INFO] PsycheC rewrite compile pass rate: "
-                f"{retry_passed}/{len(retry_inputs)} "
-                f"({retry_passed / len(retry_inputs):.1%})."
+                f"[psychec] compiled={retry_passed}/{len(retry_inputs)} "
+                f"({retry_passed / len(retry_inputs):.1%})"
             )
 
         improved_names = set()
@@ -980,6 +1028,9 @@ class Decompiler:
                 continue
             self.instances[name].add_sample(sample)
             current = seed_map[name][seed_index]
+            materially_improved = score_improved(
+                current["dist"], sample.dist
+            )
             if (
                 sample.dist < current["dist"]
                 or (current["asm"] is None and sample.asm is not None)
@@ -990,12 +1041,9 @@ class Decompiler:
                     "dist": sample.dist,
                     "compile_error": None,
                 }
-                improved_names.add(name)
+                if materially_improved:
+                    improved_names.add(name)
         improved_names = sorted(improved_names)
-        print(
-            f"[INFO] seed repair improved {len(improved_names)} tasks: "
-            f"{improved_names}"
-        )
         return improved_names
 
     def apply_neural_repair(
@@ -1012,6 +1060,8 @@ class Decompiler:
             topk_map = self.build_repair_topk_map(k=topk)
 
         for r in range(rounds):
+            if r:
+                print()
             names = []
             preds = []
             diffs = []
@@ -1035,7 +1085,7 @@ class Decompiler:
                     configs += [cfg] * n_repeats
 
             if len(names) == 0:
-                print(f"[INFO] no repair candidates before repair round {r}.")
+                print(f"[skip] repair round {r + 1}/{rounds} | no candidates")
                 break
 
             prompt_preds = [
@@ -1077,8 +1127,12 @@ class Decompiler:
             topk_map = self.build_repair_topk_map(k=topk)
 
             e = time.time()
-            print(f"=== neural repair round: {r}, time {e - s:.4f}")
-            print(self.calc_metrics())
+            match_rate, avg_dist = self.calc_metrics()
+            print(
+                f"[repair] round={r + 1}/{rounds} | time={e - s:.2f}s | "
+                f">>> MATCH RATE={match_rate:.2%} | "
+                f"AVG DIST={avg_dist:.4f} <<<"
+            )
 
 
     def apply_synth_repair(
@@ -1148,7 +1202,7 @@ class Decompiler:
         with open(out_file, "w") as f:
             json.dump(payload, f, indent=2)
 
-        print(f"Saved exported records to {out_file}")
+        print(f"[checkpoint] saved={out_file}")
 
     def _load_records_payload(self, payload):
         metrics = payload.get("__metrics__", {})
@@ -1233,7 +1287,7 @@ class Decompiler:
 
         self._load_records_payload(payload)
 
-        print(f"Loaded records from {in_file}")
+        print(f"[checkpoint] loaded={in_file}")
 
     def load_tasks_and_records_json(
         self,
@@ -1290,7 +1344,7 @@ class Decompiler:
             if "__metrics__" in payload:
                 selected_payload["__metrics__"] = payload["__metrics__"]
             self._load_records_payload(selected_payload)
-            print(f"Loaded selected records from {in_file}")
+            print(f"[checkpoint] loaded={in_file} | tasks={len(items)}")
 
         return task_names
 
@@ -1319,7 +1373,7 @@ class Decompiler:
         ) as f:
             json.dump(configs, f, indent=2)
 
-        print(f"Saved best predictions to {decompile_path}")
+        print(f"[output] predictions={decompile_path}")
 
 
 class DecompilerInstance:

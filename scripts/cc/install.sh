@@ -78,12 +78,12 @@ check_basic_deps() {
   need_cmd wget
   need_cmd tar
   need_cmd make
-  need_cmd git
   need_cmd cmake
   need_cmd ninja
   need_cmd ldd
   need_cmd patch
   need_cmd python3
+  need_cmd sha512sum
 
   if command -v gcc >/dev/null 2>&1; then
     gcc --version | head -1
@@ -107,6 +107,18 @@ apply_source_patch() {
     err "Cannot apply compatibility patch: $patch_file"
     exit 1
   fi
+}
+
+download_gcc_prerequisites() {
+  local downloader="./contrib/download_prerequisites"
+
+  if [ ! -x "$downloader" ]; then
+    err "GCC prerequisite downloader not found: $PWD/$downloader"
+    exit 1
+  fi
+
+  log "Downloading GCC prerequisites (GMP, MPFR, and MPC)"
+  "$downloader" --no-isl
 }
 
 verify_archive_integrity() {
@@ -210,9 +222,10 @@ install_gcc() {
     4.8.5) apply_source_patch "$PROJECT_ROOT/scripts/cc/gcc-4.8.5-modern-glibc.patch" ;;
   esac
 
-  # Keep this commented out if gmp/mpfr/mpc/isl were resolved manually.
-  # Otherwise, uncomment the next line.
-  # ./contrib/download_prerequisites
+  # Build against the prerequisite versions selected and checksummed by this
+  # GCC release. This keeps the install independent of distro development
+  # packages such as libmpfr-dev and libmpc-dev.
+  download_gcc_prerequisites
 
   rm -rf build
   mkdir -p build

@@ -52,17 +52,17 @@ class EchoModel:
         self.max_new_tokens = 4096
         self.max_total_tokens = self._get_max_model_len()
         self.max_prompt_tokens = self.max_total_tokens - self.max_new_tokens
+        self._token_statistics_printed = False
         if self.max_prompt_tokens <= 0:
             raise ValueError(
                 f"max_model_len={self.max_total_tokens} <= "
                 f"max_new_tokens={self.max_new_tokens}"
             )
 
-        print(f"Using remote vLLM server: {self.server}")
         print(
-            f"Context length: {self.max_total_tokens}, "
-            f"max prompt: {self.max_prompt_tokens}, "
-            f"max generation: {self.max_new_tokens}"
+            f"[model] connected | server={self.server} | "
+            f"context={self.max_total_tokens} | prompt={self.max_prompt_tokens} | "
+            f"generation={self.max_new_tokens}"
         )
 
     def _get_max_model_len(self) -> int:
@@ -145,10 +145,8 @@ class EchoModel:
                 ex.submit(self._get_prompt_token_count, x): i
                 for i, x in enumerate(inputs)
             }
-            for n, f in enumerate(as_completed(futures), 1):
+            for f in as_completed(futures):
                 counts[futures[f]] = f.result()
-                if n % 500 == 0:
-                    print(f"Tokenized prompts: {n}/{len(inputs)}")
 
         if any(x is None for x in counts):
             raise RuntimeError("Failed to obtain all token counts")
@@ -173,39 +171,12 @@ class EchoModel:
 
         v = sorted(token_counts)
         n = len(v)
-        print("\n=== Prompt token statistics ===")
-        print(f"count: {n}")
-        print(f"min:   {v[0]}")
-        print(f"mean:  {sum(v) / n:.1f}")
-        for p in (25, 50, 75, 90, 95, 99):
-            print(f"p{p}:   {self._percentile(v, p / 100):.0f}")
-        print(f"max:   {v[-1]}")
-
-        bins = [
-            (0, 1024), (1025, 2048), (2049, 3072),
-            (3073, 4096), (4097, 5120),
-            (5121, self.max_prompt_tokens),
-        ]
-        print("\n=== Token distribution ===")
-        for lo, hi in bins:
-            if lo <= hi:
-                c = sum(lo <= x <= hi for x in v)
-                print(f"{lo:4d}-{hi:4d}: {c:6d} ({c / n:6.2%})")
-
         over = [x for x in v if x > self.max_prompt_tokens]
-        removed = [x - self.max_prompt_tokens for x in over]
-
         print(
-            f">{self.max_prompt_tokens:4d}: "
-            f"{len(over):6d} ({len(over) / n:6.2%})"
+            f"[tokens] count={n} | min={v[0]} | mean={sum(v) / n:.0f} | "
+            f"p95={self._percentile(v, 0.95):.0f} | max={v[-1]} | "
+            f"truncated={len(over)}"
         )
-        print("\n=== Prompt truncation ===")
-        print(f"truncated: {len(over)}/{n} ({len(over) / n:.2%})")
-        print(f"tokens removed: {sum(removed)}")
-        if removed:
-            print(f"avg removed: {sum(removed) / len(removed):.1f}")
-            print(f"max removed: {max(removed)}")
-        print()
 
     def _predict_one(
         self,
@@ -240,7 +211,13 @@ class EchoModel:
         for start in range(0, len(inputs), self.request_batch_size):
             end = min(start + self.request_batch_size, len(inputs))
             batch = inputs[start:end]
-            print(f"Generating remote batch: {start + 1}-{end}/{len(inputs)}")
+            if len(inputs) > self.request_batch_size:
+                batch_number = start // self.request_batch_size + 1
+                batch_count = math.ceil(len(inputs) / self.request_batch_size)
+                print(
+                    f"[model] batch {batch_number}/{batch_count} | "
+                    f"prompts={start + 1}-{end}"
+                )
 
             with ThreadPoolExecutor(max_workers=len(batch)) as ex:
                 futures = {
@@ -271,17 +248,20 @@ class EchoModel:
 
         inputs = [p for _, p in indexed]
 
-        print(
-            f"Tokenizing {len(inputs)} prompts with "
-            f"{min(self.stats_workers, len(inputs))} workers...",
-            flush=True,
-        )
-        token_counts = self._get_prompt_token_counts(inputs)
-        self._print_token_statistics(token_counts)
+        # Prompt-length statistics are useful once at the model's initial
+        # decompile call (or refinement round 0 when resuming), but become
+        # noisy and unnecessarily expensive in every later repair round.
+        if not self._token_statistics_printed:
+            token_counts = self._get_prompt_token_counts(inputs)
+            self._print_token_statistics(token_counts)
+            self._token_statistics_printed = True
 
         t = time.time()
         generated = self._predict_remote(inputs, temperature)
-        print(f"Generation time: {time.time() - t:.2f}s")
+        print(
+            f"[model] generated={len(generated)} | "
+            f"time={time.time() - t:.2f}s"
+        )
 
         results: List[Optional[str]] = [None] * len(prompts)
         for (i, _), pred in zip(indexed, generated):

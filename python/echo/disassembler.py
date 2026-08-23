@@ -1402,19 +1402,33 @@ def parallel_disassemble_manifest(
     )
 
 
+def resolve_benchmark_dir(benchmark_name: str, benchmarks_root=None) -> str:
+    """Resolve a benchmark path without depending on the process cwd."""
+    if benchmarks_root is None:
+        repo_root = os.environ.get(
+            "ECHO_REPO_ROOT",
+            Path(__file__).resolve().parents[2],
+        )
+        benchmarks_root = Path(repo_root) / "benchmarks"
+
+    return os.path.abspath(
+        os.path.join(os.fspath(benchmarks_root), benchmark_name)
+    )
+
+
 def collect_benchmark_tasks(
     benchmark_name: str,
     *,
-    benchmarks_root="../../benchmarks",
+    benchmarks_root=None,
     num_workers=None,
     disasm_chunksize=1,
     limit=0,
     infer_bound=False,
     progress=True,
 ):
-    benchmark_dir = os.path.join(
-        os.fspath(benchmarks_root),
+    benchmark_dir = resolve_benchmark_dir(
         benchmark_name,
+        benchmarks_root,
     )
 
     manifest_tasks = load_function_manifest(

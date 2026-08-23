@@ -6,7 +6,7 @@ import argparse
 logging.disable(logging.INFO)
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
-from echo.disassembler import collect_benchmark_tasks
+from echo.disassembler import collect_benchmark_tasks, resolve_benchmark_dir
 from echo.decompiler import Decompiler
 from echo.configs import config_from_environment
 from echo.llm_query import OfficialLLMModel
@@ -69,8 +69,6 @@ def main(argv=None):
     if repeat % args.topk:
         parser.error(f"--topk must divide the default repeat ({repeat})")
     neural_repeat = repeat // args.topk
-    print(args)
-
     start_phase = 1
     resume_json = None
     if args.phase_2_from:
@@ -83,10 +81,11 @@ def main(argv=None):
         parser.error(f"checkpoint JSON does not exist: {resume_json}")
 
     if resume_json:
-        bench_dir = f"../../benchmarks/{args.bench}"
+        resume_json = os.path.abspath(resume_json)
+        bench_dir = resolve_benchmark_dir(args.bench)
         task_names = asms = None
         config = None
-        print(f"[config] restoring per-task configs from {resume_json}")
+        config_display = f"restore from {resume_json}"
     else:
         bench_dir, task_names, asms = collect_benchmark_tasks(
             args.bench,
@@ -94,11 +93,19 @@ def main(argv=None):
             limit=args.limit,
         )
         config, cc, cc_flag, _ = config_from_environment()
-        print(
-            f"[config] {cc} {cc_flag}"
-            if args.known_configs
-            else "[config] unknown"
-        )
+        config_display = f"{cc} {cc_flag}" if args.known_configs else "infer per task"
+
+    print("=" * 72)
+    print("Echo decompilation")
+    print("=" * 72)
+    print(f"benchmark : {args.bench}")
+    print(f"model     : {ND_MODEL_NAME}")
+    print(f"server    : {args.server}")
+    print(f"pipeline  : {args.phase_1_rounds} / {args.phase_2_rounds} / "
+          f"{args.phase_3_rounds} rounds")
+    print(f"start     : phase {start_phase}")
+    print(f"config    : {config_display}")
+    print(f"top-k     : {args.topk}")
 
     llm = None
     if args.phase_3_rounds > 0:
@@ -117,7 +124,7 @@ def main(argv=None):
             config=config if args.known_configs else None,
         )
     os.makedirs("records", exist_ok=True)
-    output_prefix = (
+    output_prefix = os.path.abspath(
         f"records/{args.bench}_{ND_MODEL_NAME}_pipeline_"
         f"{args.phase_1_rounds}_{args.phase_2_rounds}_"
         f"{args.phase_3_rounds}"
@@ -152,11 +159,15 @@ def main(argv=None):
     reset_directory(decompile_path)
     decompiler.dump_best_to_decompile(decompile_path)
 
-    print(
-        f"Saved records to {output_json} and code to {decompile_path}; "
-        f"run python eval.py under {bench_dir} "
-        "for evaluation."
-    )
+    match_rate, avg_dist = decompiler.calc_metrics()
+    print("\n" + "=" * 72)
+    print("Completed")
+    print("=" * 72)
+    print(f">>> MATCH RATE : {match_rate:.2%}")
+    print(f">>> AVG DIST   : {avg_dist:.4f}")
+    print(f"records    : {output_json}")
+    print(f"code       : {decompile_path}")
+    print(f"evaluate   : run python eval.py under {bench_dir}")
 
 
 if __name__ == "__main__":

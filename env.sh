@@ -18,7 +18,7 @@ export DEFAULT_CC_FLAG="-O3"
 export ECHO_CONDA_SH="${ECHO_CONDA_SH:-}"
 export ECHO_MODULE_ENV="${ECHO_MODULE_ENV:-}"
 export PYTHONPATH="${ECHO_REPO_ROOT}/python${PYTHONPATH:+:${PYTHONPATH}}"
-export PATH="${ECHO_PSYCHEC_ROOT}:${PATH}"
+export PATH="${ECHO_PSYCHEC_ROOT}/build:${ECHO_PSYCHEC_ROOT}:${PATH}"
 
 # Training dependancies
 export ECHO_CACHE_ROOT="${ECHO_CACHE_ROOT:-${ECHO_REPO_ROOT}/.cache}"

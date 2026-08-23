@@ -249,8 +249,8 @@ class ConfigSynthesizer:
         samples = compile_codes(compile_inputs)
         e = time.time()
         print(
-            f"[INFO] compile_codes in score_task_config_pool: "
-            f"{len(compile_inputs)} jobs, time {e - s:.4f}s"
+            f"[config] compiled={len(compile_inputs)} | "
+            f"time={e - s:.2f}s"
         )
 
         best_scores = {}
@@ -365,7 +365,7 @@ class ConfigSynthesizer:
         task_data = self._collect_task_candidates(topk=topk)
 
         if len(task_data) == 0:
-            print("[INFO] no unsolved task has enough code/config candidates for synthesis.")
+            print("[config] skipped | insufficient candidates")
             return None
 
         for name in task_data:
@@ -379,10 +379,8 @@ class ConfigSynthesizer:
         total_cfgs = sum(len(x["configs"]) for x in task_data.values())
         total_seen = sum(len(x["seen"]) for x in task_data.values())
         print(
-            f"[INFO] config synthesis starts with "
-            f"{len(task_data)} unsolved tasks, "
-            f"{total_cfgs} task-local configs, "
-            f"{total_seen} explored configs."
+            f"[config] start | tasks={len(task_data)} | "
+            f"pool={total_cfgs} | explored={total_seen}"
         )
 
         for r in range(rounds):
@@ -394,16 +392,14 @@ class ConfigSynthesizer:
             total_cfgs = sum(len(x["configs"]) for x in task_data.values())
             total_seen = sum(len(x["seen"]) for x in task_data.values())
             print(
-                f"[INFO] config synthesis round {r}: "
-                f"{total_cfgs} task-local configs "
-                f"(budget <= {budget} per task), "
-                f"{total_seen} explored configs so far"
+                f"\n[config] round={r + 1}/{rounds} | pool={total_cfgs} | "
+                f"explored={total_seen} | budget={budget}/task"
             )
 
         best_configs = self._select_best_config_per_task(task_data)
 
         if len(best_configs) == 0:
-            print("[INFO] config synthesis failed to find valid configs.")
+            print("[config] failed | no valid configs")
             return None
 
         for name in task_data.keys():

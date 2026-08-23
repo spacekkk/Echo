@@ -12,6 +12,6 @@ exec vllm serve "${model}" \
     --port "${ECHO_MODEL_PORT:-8000}" \
     --served-model-name "${served_model}" \
     --max-model-len "${max_model_len}" \
-    --gpu-memory-utilization "${ECHO_GPU_MEMORY_UTILIZATION:-0.9}" \
+    --gpu-memory-utilization "${ECHO_GPU_MEMORY_UTILIZATION:-0.5}" \
     --tensor-parallel-size "${n_gpus}"
 

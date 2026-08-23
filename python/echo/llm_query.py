@@ -332,7 +332,7 @@ class OfficialLLMModel:
                 for prompt in tqdm(prompts, desc="Querying LLM")
             ]
             parsed = sum(output is not None for output in outputs)
-            print(f"[INFO] LLM returned {parsed}/{len(outputs)} parseable C programs.")
+            print(f"    [llm] parsed={parsed}/{len(outputs)} | workers=1")
             if parsed == 0:
                 raise RuntimeError("LLM returned no parseable C programs")
             return outputs
@@ -360,8 +360,7 @@ class OfficialLLMModel:
 
         parsed = sum(output is not None for output in outputs)
         print(
-            f"[INFO] LLM returned {parsed}/{len(outputs)} parseable C "
-            f"programs using {workers} concurrent workers."
+            f"    [llm] parsed={parsed}/{len(outputs)} | workers={workers}"
         )
         if parsed == 0:
             detail = failures[0][1] if failures else (

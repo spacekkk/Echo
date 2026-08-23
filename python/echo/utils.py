@@ -13,6 +13,14 @@ import shutil
 from clang import cindex
 
 
+MIN_SCORE_IMPROVEMENT = 0.001
+
+
+def score_improved(old_dist, new_dist, threshold=MIN_SCORE_IMPROVEMENT):
+    """Return whether the score gain (old distance minus new) is material."""
+    return old_dist - new_dist >= threshold - 1e-12
+
+
 def reset_directory(path: os.PathLike[str] | str) -> None:
     """Replace ``path`` with an empty directory."""
     path = os.fspath(path)
@@ -310,12 +318,7 @@ def safe_run(
         return []
 
     mp_ctx = mp.get_context(ctx)
-    total = len(args)
-    results = [None] * total
-
-    st = time.time()
-    finished = 0
-    killed_cnt = 0
+    results = [None] * len(args)
 
     with mp_ctx.Pool(processes=n_parallel) as pool:
         # Preserve ordering by retaining each index.
@@ -328,23 +331,10 @@ def safe_run(
             try:
                 results[idx] = async_res.get(timeout=timeout)
             except mp.TimeoutError:
-                killed_cnt += 1
                 results[idx] = None
             except Exception as ex:
                 print(f"[worker exception] {ex}")
                 results[idx] = None
-
-            finished += 1
-            if finished % n_parallel == 0:
-                print(
-                    f"Progress: {finished}/{total} ({finished/total:.1%}), "
-                    f"killed: {killed_cnt}, time: {time.time()-st:.1f}s",
-                    end="\r",
-                    flush=True,
-                )
-        time.sleep(0.0001)
-
-    print()
     return results
 
 def auto_set_libclang():
