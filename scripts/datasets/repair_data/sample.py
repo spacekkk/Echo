@@ -2,8 +2,8 @@ import os
 from tqdm import tqdm
 import argparse
 import pickle
-from pdec.utils import *
-from pdec.model import PDecModel
+from echo.utils import *
+from echo.model import EchoModel
 import json
 
 
@@ -51,8 +51,8 @@ if __name__ == "__main__":
 
     print(f"Node {args.idx}/{args.nodes} gets {len(local_datas)} samples")
 
-    name = "pdec-norm-rep"
-    model = PDecModel(None, name, 8)
+    name = "echo-norm-rep"
+    model = EchoModel(None, name, 8)
 
     results = []
     N = 2000

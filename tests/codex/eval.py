@@ -4,14 +4,14 @@ import json
 import os
 from concurrent.futures import ProcessPoolExecutor
 
-from pdec.compiler import Compiler
-from pdec.configs import (
+from echo.compiler import Compiler
+from echo.configs import (
     Config,
     config_from_environment,
     infer_or_sample_config,
     prediction_configs,
 )
-from pdec.utils import edit_dist, get_asm_inst_num
+from echo.utils import edit_dist, get_asm_inst_num
 from tqdm import tqdm
 
 

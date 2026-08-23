@@ -32,12 +32,12 @@ echo "$(hostnamectl)"
 nvidia-smi --format=csv --query-gpu=name,driver_version,power.limit
 echo "Use GPU ${CUDA_VISIBLE_DEVICES}$"
 
-source /tools/module_env.sh
+[[ -z "${ECHO_MODULE_ENV:-}" ]] || source "${ECHO_MODULE_ENV}"
 module load cluster-tools/v1.0
 module load slurm-tools/v1.0
 cluster-quota
 
-source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
+[[ -z "${ECHO_CONDA_SH:-}" ]] || source "${ECHO_CONDA_SH}"
 conda activate rl
 export CUDA_HOME=$CONDA_PREFIX
 export CPLUS_INCLUDE_PATH=$CUDA_HOME/targets/x86_64-linux/include:$CPLUS_INCLUDE_PATH
@@ -51,7 +51,7 @@ echo "Cleaning old Ray processes..."
 # head_node/nodes_array were never initialized and made the target ambiguous.
 srun --nodes=1 --ntasks=1 ray stop --force >/dev/null 2>&1 || true
 
-cd /nfs_global/S/bijun/work/super/PDec/
+cd "${ECHO_REPO_ROOT:?Set ECHO_REPO_ROOT to the repository root}"
 source env.sh
 cd scripts/rl_2
 bash train_with_ray.sh

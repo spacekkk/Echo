@@ -7,10 +7,10 @@ import tempfile
 import subprocess
 from multiprocessing import Pool, cpu_count
 
-from pdec.disassembler import DisAssembler
-from pdec.compiler import Compiler
-from pdec.configs import Config, prediction_configs
-from pdec.utils import edit_dist
+from echo.disassembler import DisAssembler
+from echo.compiler import Compiler
+from echo.configs import Config, prediction_configs
+from echo.utils import edit_dist
 
 
 # ---------------------------------------------------------------------------
@@ -28,7 +28,7 @@ DEFAULT_CC = os.environ["DEFAULT_CC"]
 DEFAULT_CC_FLAG = os.environ["DEFAULT_CC_FLAG"]
 DEFAULT_CC_FLAGS = shlex.split(DEFAULT_CC_FLAG)
 
-# Used by pdec Compiler.apply(...)
+# Used by echo Compiler.apply(...)
 config = Config(
     compiler=DEFAULT_CC,
     flags=DEFAULT_CC_FLAGS,
@@ -248,12 +248,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "-m",
         "--model",
-        default="pdec",
-        help="Model name: 'pdec' -> .decompile/, 'slade' -> .decompile_slade/, etc.",
+        default="echo",
+        help="Model name: 'echo' -> .decompile/, 'slade' -> .decompile_slade/, etc.",
     )
     args = parser.parse_args()
 
-    decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
+    decompile_dir = ".decompile" if args.model == "echo" else f".decompile_{args.model}"
     is_forklift = args.model.startswith("forklift")
 
     with open("data.json", "r") as f:

@@ -6,15 +6,15 @@ from concurrent.futures import ProcessPoolExecutor
 
 import matplotlib.pyplot as plt
 
-from pdec.compiler import Compiler
-from pdec.configs import (
+from echo.compiler import Compiler
+from echo.configs import (
     Config,
     config_from_environment,
     infer_or_sample_config,
     prediction_configs,
 )
-from pdec.disassembler import DisAssembler
-from pdec.utils import edit_dist, get_asm_inst_num
+from echo.disassembler import DisAssembler
+from echo.utils import edit_dist, get_asm_inst_num
 from tqdm import tqdm
 
 

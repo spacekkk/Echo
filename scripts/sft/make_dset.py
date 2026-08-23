@@ -6,10 +6,10 @@ import shutil
 import random
 import multiprocessing as mp
 from multiprocessing import Pool, cpu_count
-from pdec.configs import config_end_token
+from echo.configs import config_end_token
 
-from pdec.utils import *
-from pdec.utils import filter_code, simplify_asm
+from echo.utils import *
+from echo.utils import filter_code, simplify_asm
 
 asm_inst = "\n# What's the source code of the following assembly code:\n"
 def process_file(args):
@@ -119,7 +119,7 @@ if __name__ == "__main__":
 
     print(len(all_data))
     dataset_info = {
-        "pdec": {
+        "echo": {
             "file_name": "data.json",
             "columns": {
                 "prompt": "instruction",
@@ -128,7 +128,7 @@ if __name__ == "__main__":
             }
         }
     }
-    output_dir = "pdec_sft"
+    output_dir = "echo_sft"
     if os.path.exists(output_dir):
         shutil.rmtree(output_dir)
     os.makedirs(output_dir)

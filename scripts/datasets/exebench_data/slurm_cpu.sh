@@ -21,21 +21,21 @@ lscpu
 ldd --version
 
 #- Load environments
-source /tools/module_env.sh
+[[ -z "${ECHO_MODULE_ENV:-}" ]] || source "${ECHO_MODULE_ENV}"
 
 #- tools
 module list                       # list modules loaded by default
 ##- virtualenv
 
-source /lustre/S/bijun/anaconda3/etc/profile.d/conda.sh 
+[[ -z "${ECHO_CONDA_SH:-}" ]] || source "${ECHO_CONDA_SH}"
 conda activate rl
 
 #- Log information
 
 #- Job step
-cd /nfs_global/S/bijun/work/super/PDec/
+cd "${ECHO_REPO_ROOT:?Set ECHO_REPO_ROOT to the repository root}"
 source env.sh
-cd /nfs_global/S/bijun/work/super/PDec/scripts/datasets/exebench_data
+cd "${ECHO_REPO_ROOT:?Set ECHO_REPO_ROOT to the repository root}/scripts/datasets/exebench_data"
 ulimit -u
 python process_exebench.py -n $1 -c $2 -id $3
 

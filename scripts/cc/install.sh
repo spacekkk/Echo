@@ -16,7 +16,7 @@ read_compiler_versions() {
 import importlib.util
 import sys
 
-spec = importlib.util.spec_from_file_location("pdec_compiler_config", sys.argv[1])
+spec = importlib.util.spec_from_file_location("echo_compiler_config", sys.argv[1])
 if spec is None or spec.loader is None:
     raise ImportError(f"Cannot load compiler configuration: {sys.argv[1]}")
 module = importlib.util.module_from_spec(spec)

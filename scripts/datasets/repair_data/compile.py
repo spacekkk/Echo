@@ -8,10 +8,10 @@ import pickle
 import tempfile
 import shutil
 
-from pdec.compiler import Compiler
-from pdec.configs import Config, name2compiler
-from pdec.utils import *
-from pdec.normalize import normalize_c_code
+from echo.compiler import Compiler
+from echo.configs import Config, name2compiler
+from echo.utils import *
+from echo.normalize import normalize_c_code
 
 import multiprocessing
 import random

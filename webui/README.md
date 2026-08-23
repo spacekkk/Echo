@@ -1,7 +1,7 @@
-# PDec Workbench
+# Echo Workbench
 
 A local web interface that reuses the DDisasm function recovery and the
-decompilation, recompilation, and repair pipeline from `python/pdec`. It supports uploading an
+decompilation, recompilation, and repair pipeline from `python/echo`. It supports uploading an
 individual ELF binary, uploading a directory, or entering a path local to the
 machine running the service. Function names and boundaries are recovered by
 DDisasm.
@@ -12,7 +12,7 @@ Run the following commands from the project root:
 
 ```bash
 source env.sh
-/home/jun/anaconda3/bin/python webui/app.py
+python webui/app.py
 ```
 
 Then open <http://127.0.0.1:7860>. The default model server is
@@ -21,11 +21,11 @@ Then open <http://127.0.0.1:7860>. The default model server is
 Common options:
 
 ```bash
-/home/jun/anaconda3/bin/python webui/app.py --host 0.0.0.0 --port 7860
+python webui/app.py --host 0.0.0.0 --port 7860
 ```
 
-Uploaded files and job intermediates are stored in `/tmp/pdec-web` by default.
-Set `PDEC_WEB_DATA` to use another directory.
+Uploaded files and job intermediates are stored in `/tmp/echo-web` by default.
+Set `ECHO_WEB_DATA` to use another directory.
 
 ## Workflow
 

@@ -6,11 +6,11 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from pdec.compiler import Compiler
-from pdec.configs import Config, config_from_environment
-from pdec.disassembler import DisAssembler
-from pdec.normalize import normalize_c_code
-from pdec.utils import format_c_code
+from echo.compiler import Compiler
+from echo.configs import Config, config_from_environment
+from echo.disassembler import DisAssembler
+from echo.normalize import normalize_c_code
+from echo.utils import format_c_code
 
 
 def build_one(

@@ -1,4 +1,4 @@
-"""Compiler versions and optimization flags used by PDec."""
+"""Compiler versions and optimization flags used by Echo."""
 
 GCC_COMPILERS = {
     "gcc-3": "3.4.6",

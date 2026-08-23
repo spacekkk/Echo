@@ -8,8 +8,8 @@ finetuning_type: full
 deepspeed: ../../thirdparty/LLaMA-Factory/examples/deepspeed/ds_z3_offload_config.json  # choices: [ds_z0_config.json, ds_z2_config.json, ds_z3_config.json]
 
 ### dataset
-dataset: pdec
-dataset_dir: pdec_sft
+dataset: echo
+dataset_dir: echo_sft
 template: deepseekcoder
 cutoff_len: 8192
 # The Hugging Face cache lives on shared NFS. Coordinate preprocessing across

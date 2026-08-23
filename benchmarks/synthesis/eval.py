@@ -30,9 +30,9 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from tqdm import tqdm
 
-from pdec.compiler import Compiler
-from pdec.utils import edit_dist
-from pdec.configs import Config, prediction_configs
+from echo.compiler import Compiler
+from echo.utils import edit_dist
+from echo.configs import Config, prediction_configs
 
 
 # ---------------------------------------------------------------------------
@@ -57,6 +57,7 @@ _GCC = (
 _CLANG = os.environ.get("DEFAULT_CLANG", "clang")
 
 MAX_IO_TESTS = 10
+IO_TEST_TIMEOUT = float(os.environ.get("ECHO_IO_TEST_TIMEOUT", "10"))
 
 
 def _prediction_paths(decompile_dir, fname, ext):
@@ -441,7 +442,7 @@ def _run_io_test_safe(
     fun_head_types,
     real_deps,
     io_pairs,
-    timeout=60,
+    timeout=IO_TEST_TIMEOUT,
     pred_is_ll=False,
 ):
     q = Queue()
@@ -619,21 +620,21 @@ if __name__ == "__main__":
     parser.add_argument(
         "-m",
         "--model",
-        default="pdec",
-        help="Model name: 'pdec' → .decompile/, 'slade' → .decompile_slade/, etc.",
+        default="echo",
+        help="Model name: 'echo' → .decompile/, 'slade' → .decompile_slade/, etc.",
     )
     parser.add_argument(
         "-j",
         "--jobs",
         type=int,
-        default=max(1, cpu_count() - 1),
-        help="Number of parallel workers",
+        default=min(32, max(1, cpu_count() - 1)),
+        help="Number of parallel workers (default: min(32, CPU count - 1))",
     )
     args = parser.parse_args()
 
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-    decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
+    decompile_dir = ".decompile" if args.model == "echo" else f".decompile_{args.model}"
 
     with open("data.json") as f:
         data = json.load(f)
@@ -649,6 +650,12 @@ if __name__ == "__main__":
     print(f"[config] DEFAULT_CC_FLAG = {DEFAULT_CC_FLAG}")
     print(f"[config] parsed flags    = {DEFAULT_CC_FLAGS}")
     print(f"[config] DEFAULT_CLANG   = {_CLANG}")
+    print(f"[config] workers         = {args.jobs}")
+    print(
+        "[config] compiler timeout = "
+        f"{float(os.environ.get('ECHO_COMPILER_TIMEOUT', '10')):.1f}s"
+    )
+    print(f"[config] IO timeout      = {IO_TEST_TIMEOUT:.1f}s")
 
     jobs = []
     for fname, entry in data.items():
@@ -665,7 +672,7 @@ if __name__ == "__main__":
                 continue
 
             if result["status"] != "ok":
-              # print(f"ERR {fname} {result['msg']}")
+                tqdm.write(f"ERR {fname} {result['status']}: {result['msg']}")
                 continue
 
             dist = result["dist"]

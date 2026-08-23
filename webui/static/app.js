@@ -718,7 +718,7 @@ $("sidebarResizer").addEventListener("pointerdown", (event) => {
   beginResize($("sidebarResizer"), (moveEvent) => {
     const width = Math.max(240, Math.min(520, moveEvent.clientX));
     document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
-    localStorage.setItem("pdec-sidebar-width", String(width));
+    localStorage.setItem("echo-sidebar-width", String(width));
   });
 });
 
@@ -728,7 +728,7 @@ $("splitResizer").addEventListener("pointerdown", (event) => {
   beginResize($("splitResizer"), (moveEvent) => {
     const width = Math.max(320, Math.min(bounds.width - 360, moveEvent.clientX - bounds.left));
     document.documentElement.style.setProperty("--code-pane-width", `${width}px`);
-    localStorage.setItem("pdec-code-pane-width", String(width));
+    localStorage.setItem("echo-code-pane-width", String(width));
   });
 });
 
@@ -737,7 +737,7 @@ function setSidebarHidden(hidden) {
   $("sidebarToggle").classList.toggle("active", hidden);
   $("sidebarToggle").title = hidden ? "Show sidebar" : "Hide sidebar";
   $("sidebarToggle").querySelector("b").textContent = hidden ? "Show sidebar" : "Sidebar";
-  localStorage.setItem("pdec-sidebar-hidden", hidden ? "1" : "0");
+  localStorage.setItem("echo-sidebar-hidden", hidden ? "1" : "0");
 }
 
 function setSectionCollapsed(sectionName, collapsed) {
@@ -749,7 +749,7 @@ function setSectionCollapsed(sectionName, collapsed) {
   button.title = `${collapsed ? "Expand" : "Collapse"} ${
     sectionName === "source-section" ? "target loader" : "binaries"
   }`;
-  localStorage.setItem(`pdec-collapse-${sectionName}`, collapsed ? "1" : "0");
+  localStorage.setItem(`echo-collapse-${sectionName}`, collapsed ? "1" : "0");
 }
 
 $("sidebarToggle").addEventListener("click", () => {
@@ -766,30 +766,30 @@ document.querySelectorAll("[data-collapse]").forEach((button) => {
 
 $("sidebarResizer").addEventListener("dblclick", () => {
   document.documentElement.style.removeProperty("--sidebar-width");
-  localStorage.removeItem("pdec-sidebar-width");
+  localStorage.removeItem("echo-sidebar-width");
 });
 
 $("splitResizer").addEventListener("dblclick", () => {
   document.documentElement.style.removeProperty("--code-pane-width");
-  localStorage.removeItem("pdec-code-pane-width");
+  localStorage.removeItem("echo-code-pane-width");
 });
 
-const savedSidebarWidth = Number(localStorage.getItem("pdec-sidebar-width"));
-const savedCodePaneWidth = Number(localStorage.getItem("pdec-code-pane-width"));
+const savedSidebarWidth = Number(localStorage.getItem("echo-sidebar-width"));
+const savedCodePaneWidth = Number(localStorage.getItem("echo-code-pane-width"));
 if (savedSidebarWidth >= 240 && savedSidebarWidth <= 520) {
   document.documentElement.style.setProperty("--sidebar-width", `${savedSidebarWidth}px`);
 }
 if (savedCodePaneWidth >= 320) {
   document.documentElement.style.setProperty("--code-pane-width", `${savedCodePaneWidth}px`);
 }
-setSidebarHidden(localStorage.getItem("pdec-sidebar-hidden") === "1");
+setSidebarHidden(localStorage.getItem("echo-sidebar-hidden") === "1");
 setSectionCollapsed(
   "source-section",
-  localStorage.getItem("pdec-collapse-source-section") === "1",
+  localStorage.getItem("echo-collapse-source-section") === "1",
 );
 setSectionCollapsed(
   "binary-section",
-  localStorage.getItem("pdec-collapse-binary-section") === "1",
+  localStorage.getItem("echo-collapse-binary-section") === "1",
 );
 updateConfigurationControls();
 

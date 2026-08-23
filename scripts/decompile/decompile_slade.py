@@ -1,5 +1,5 @@
 """
-decompile_slade.py — Run SLaDe's BART model on PDec benchmarks.
+decompile_slade.py — Run SLaDe's BART model on Echo benchmarks.
 
 For each benchmark function:
   1. Obtain GAS assembly:
@@ -310,7 +310,7 @@ def decompile_benchmark(
 ):
     """
     Writes predictions to  {bench_dir}/.decompile_slade/  so existing
-    PDec outputs in  .decompile/  are not overwritten.
+    Echo outputs in  .decompile/  are not overwritten.
     """
     loader = _LOADERS[bench_name]
     decompile_dir = os.path.join(bench_dir, '.decompile_slade')
@@ -367,11 +367,11 @@ def run_eval(bench_dir: str, bench_name: str):
         print(f'  [warn] no eval.py found for {bench_name}')
         return
 
-    # Make pdec importable from within eval.py
-    pdec_python = os.path.join(_REPO_ROOT, 'python')
+    # Make echo importable from within eval.py
+    echo_python = os.path.join(_REPO_ROOT, 'python')
     env = os.environ.copy()
     existing = env.get('PYTHONPATH', '')
-    env['PYTHONPATH'] = f'{pdec_python}:{existing}' if existing else pdec_python
+    env['PYTHONPATH'] = f'{echo_python}:{existing}' if existing else echo_python
 
     print(f'\n--- eval.py  [{bench_name}] ---')
     result = subprocess.run(
@@ -393,7 +393,7 @@ def run_eval(bench_dir: str, bench_name: str):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='SLaDe (opt3_c-c) decompilation on PDec benchmarks'
+        description='SLaDe (opt3_c-c) decompilation on Echo benchmarks'
     )
     parser.add_argument(
         '--benchmarks', nargs='+',

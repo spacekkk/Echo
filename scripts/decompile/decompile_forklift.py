@@ -1,5 +1,5 @@
 """
-decompile_forklift.py — Run Forklift on PDec benchmarks.
+decompile_forklift.py — Run Forklift on Echo benchmarks.
 
 Forklift lifts x86 Clang O3 assembly to LLVM IR (Oz).  For each benchmark
 function this script:
@@ -285,10 +285,10 @@ def run_eval(bench_dir, bench_name, model_name='forklift'):
         print(f'  [warn] no eval.py found for {bench_name}')
         return
 
-    pdec_python = os.path.join(_REPO_ROOT, 'python')
+    echo_python = os.path.join(_REPO_ROOT, 'python')
     env = os.environ.copy()
     existing = env.get('PYTHONPATH', '')
-    env['PYTHONPATH'] = f'{pdec_python}:{existing}' if existing else pdec_python
+    env['PYTHONPATH'] = f'{echo_python}:{existing}' if existing else echo_python
 
     print(f'\n--- eval.py  [{bench_name}] ---')
     result = subprocess.run(
@@ -309,7 +309,7 @@ def run_eval(bench_dir, bench_name, model_name='forklift'):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Forklift (assembly → LLVM IR) decompilation on PDec benchmarks'
+        description='Forklift (assembly → LLVM IR) decompilation on Echo benchmarks'
     )
     parser.add_argument(
         '--benchmarks', nargs='+',

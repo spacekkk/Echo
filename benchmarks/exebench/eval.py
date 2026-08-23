@@ -10,9 +10,9 @@ import tempfile
 from pathlib import Path
 from multiprocessing import get_context
 
-from pdec.compiler import Compiler
-from pdec.utils import edit_dist
-from pdec.configs import Config, prediction_configs
+from echo.compiler import Compiler
+from echo.utils import edit_dist
+from echo.configs import Config, prediction_configs
 from deps import *
 
 
@@ -272,8 +272,14 @@ def _forklift_pred_asm_from_ll(ll_src, fname):
         return None
 
 
-psychec_gen_path = "../../../psychec/psychecgen"
-psychec_solver_path = "../../../psychec/psychecsolver-exe"
+_psychec_root = Path(
+    os.environ.get(
+        "ECHO_PSYCHEC_ROOT",
+        Path(__file__).resolve().parents[2] / "thirdparty" / "psychec",
+    )
+)
+psychec_gen_path = str(_psychec_root / "psychecgen")
+psychec_solver_path = str(_psychec_root / "psychecsolver-exe")
 
 
 def infer_header(c_path: str) -> str:
@@ -497,8 +503,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "-m",
         "--model",
-        default="pdec",
-        help="Model name: 'pdec' -> .decompile/, 'slade' -> .decompile_slade/, etc.",
+        default="echo",
+        help="Model name: 'echo' -> .decompile/, 'slade' -> .decompile_slade/, etc.",
     )
     parser.add_argument(
         "-j",
@@ -512,7 +518,7 @@ if __name__ == "__main__":
 
     NUM_WORKERS = args.jobs
 
-    decompile_dir = ".decompile" if args.model == "pdec" else f".decompile_{args.model}"
+    decompile_dir = ".decompile" if args.model == "echo" else f".decompile_{args.model}"
 
     with open("data.json", encoding="utf-8") as f:
         data = json.load(f)

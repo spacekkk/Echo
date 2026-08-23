@@ -10,11 +10,11 @@ from tqdm import tqdm
 logging.disable(logging.INFO)
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
-from pdec.compiler import Compiler
-from pdec.configs import config_from_environment
-from pdec.disassembler import collect_benchmark_tasks
-from pdec.llm_query import call_llm
-from pdec.utils import edit_dist, safe_run, sanitize_filename_component
+from echo.compiler import Compiler
+from echo.configs import config_from_environment
+from echo.disassembler import collect_benchmark_tasks
+from echo.llm_query import call_llm
+from echo.utils import edit_dist, safe_run, sanitize_filename_component
 
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Submit with: bash launch_gen_pseudo.sh
 # One Slurm job reserves four nodes and runs one compiler configuration per node.
-#SBATCH --job-name=pdec-pseudo
+#SBATCH --job-name=echo-pseudo
 #SBATCH --partition=r8cpu
 #SBATCH --qos=cpu-normal
 #SBATCH --time=1-00:00:00
@@ -50,9 +50,9 @@ DEFAULT_CC_FLAG="${FLAGS[$TASK_ID]}"
 export DEFAULT_CC DEFAULT_CC_FLAG
 export NUM_WORKERS="${SLURM_CPUS_PER_TASK:-32}"
 
-source /tools/module_env.sh
-CONDA_ROOT="${CONDA_ROOT:-/nfs_global/S/bijun/dep/miniforge3}"
-source "$CONDA_ROOT/etc/profile.d/conda.sh"
+: "${ECHO_CONDA_SH:?Set ECHO_CONDA_SH to conda.sh}"
+[[ -z "${ECHO_MODULE_ENV:-}" ]] || source "${ECHO_MODULE_ENV}"
+source "${ECHO_CONDA_SH}"
 conda activate rl
 source "$REPO_DIR/env.sh"
 
@@ -62,7 +62,7 @@ export DEFAULT_CC_FLAG="${FLAGS[$TASK_ID]}"
 
 CONFIG_NAME="${DEFAULT_CC}_${DEFAULT_CC_FLAG#-}"
 PSEUDO_DIR=".${CONFIG_NAME}_pseudo"
-SCRATCH_ROOT="${SLURM_TMPDIR:-/tmp}/pdec-pseudo-${SLURM_JOB_ID}-${TASK_ID}"
+SCRATCH_ROOT="${SLURM_TMPDIR:-/tmp}/echo-pseudo-${SLURM_JOB_ID}-${TASK_ID}"
 mkdir -p "$SCRATCH_ROOT"
 trap 'rm -rf -- "$SCRATCH_ROOT"' EXIT
 

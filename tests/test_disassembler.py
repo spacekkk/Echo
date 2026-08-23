@@ -1,6 +1,6 @@
 import unittest
 
-from pdec.disassembler import _DDisasmImage
+from echo.disassembler import _DDisasmImage
 
 
 ASSEMBLY = r"""

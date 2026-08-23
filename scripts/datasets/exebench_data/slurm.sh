@@ -27,7 +27,7 @@ echo "$(hostnamectl)"
 lscpu
 
 #- Load environments
-source /tools/module_env.sh
+[[ -z "${ECHO_MODULE_ENV:-}" ]] || source "${ECHO_MODULE_ENV}"
 
 #- tools
 module load slurm-tools/v1.0
@@ -38,13 +38,13 @@ module load git/2.31.1
 module list                       # list modules loaded by default
 ##- virtualenv
 
-source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
+[[ -z "${ECHO_CONDA_SH:-}" ]] || source "${ECHO_CONDA_SH}"
 conda activate rl
 
 #- Job step
-cd /nfs_global/S/bijun/work/super/PDec/
+cd "${ECHO_REPO_ROOT:?Set ECHO_REPO_ROOT to the repository root}"
 source env.sh
-cd /nfs_global/S/bijun/work/super/PDec/scripts/datasets/exebench_data
+cd "${ECHO_REPO_ROOT:?Set ECHO_REPO_ROOT to the repository root}/scripts/datasets/exebench_data"
 echo "HOST=$(hostname)"
 ulimit -u
 cat /sys/fs/cgroup/pids.max 2>/dev/null || true

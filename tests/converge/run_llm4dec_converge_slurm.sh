@@ -15,14 +15,14 @@ test_dir="${SLURM_SUBMIT_DIR:-$(pwd)}"
 repo_root="$(cd -- "${test_dir}/../.." && pwd)"
 
 set +u
-source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
+[[ -z "${ECHO_CONDA_SH:-}" ]] || source "${ECHO_CONDA_SH}"
 conda deactivate
 conda activate rl
 source "${repo_root}/env.sh"
 set -u
 
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
-export NO_PROXY="10.200.80.11,10.200.80.17${NO_PROXY:+,${NO_PROXY}}"
+export NO_PROXY="127.0.0.1,127.0.0.1${NO_PROXY:+,${NO_PROXY}}"
 export no_proxy="${NO_PROXY}"
 export DEFAULT_CC="gcc-12"
 export DEFAULT_CC_FLAG="-O3"
@@ -41,13 +41,13 @@ wait_for_server() {
 
 cd "${test_dir}"
 specs=(
-    "llm4dec-6.7b-v1.5 10.200.80.11"
-    "llm4dec-1.3b-v1.5 10.200.80.17"
+    "llm4dec-6.7b-v1.5 127.0.0.1"
+    "llm4dec-1.3b-v1.5 127.0.0.1"
 )
 if [[ -n "${ONLY_MODEL:-}" ]]; then
     case "${ONLY_MODEL}" in
-        llm4dec-6.7b-v1.5) specs=("llm4dec-6.7b-v1.5 10.200.80.11") ;;
-        llm4dec-1.3b-v1.5) specs=("llm4dec-1.3b-v1.5 10.200.80.17") ;;
+        llm4dec-6.7b-v1.5) specs=("llm4dec-6.7b-v1.5 127.0.0.1") ;;
+        llm4dec-1.3b-v1.5) specs=("llm4dec-1.3b-v1.5 127.0.0.1") ;;
         *) echo "unknown ONLY_MODEL: ${ONLY_MODEL}" >&2; exit 2 ;;
     esac
 fi

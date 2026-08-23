@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local web interface for exploring and running PDec."""
+"""Local web interface for exploring and running Echo."""
 
 from __future__ import annotations
 
@@ -27,18 +27,18 @@ PYTHON_ROOT = REPO_ROOT / "python"
 if str(PYTHON_ROOT) not in sys.path:
     sys.path.insert(0, str(PYTHON_ROOT))
 
-from pdec.configs import Config  # noqa: E402
-from pdec.compiler import CompilationError, Compiler  # noqa: E402
-from pdec.decompiler import Decompiler  # noqa: E402
-from pdec.disassembler import DisAssembler  # noqa: E402
-from pdec.llm_query import OfficialLLMModel  # noqa: E402
-from pdec.utils import edit_dist, gen_diff  # noqa: E402
+from echo.configs import Config  # noqa: E402
+from echo.compiler import CompilationError, Compiler  # noqa: E402
+from echo.decompiler import Decompiler  # noqa: E402
+from echo.disassembler import DisAssembler  # noqa: E402
+from echo.llm_query import OfficialLLMModel  # noqa: E402
+from echo.utils import edit_dist, gen_diff  # noqa: E402
 
 
 DATA_ROOT = Path(
     os.environ.get(
-        "PDEC_WEB_DATA",
-        str(Path(tempfile.gettempdir()) / "pdec-web"),
+        "ECHO_WEB_DATA",
+        str(Path(tempfile.gettempdir()) / "echo-web"),
     )
 ).expanduser().resolve()
 UPLOAD_ROOT = DATA_ROOT / "uploads"
@@ -55,7 +55,7 @@ JOBS: dict[str, dict] = {}
 JOB_CANCEL_EVENTS: dict[str, threading.Event] = {}
 JOB_FUTURES: dict[str, object] = {}
 JOB_DECOMPILERS: dict[str, Decompiler] = {}
-WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pdec-web")
+WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="echo-web")
 
 
 class JobCancelled(RuntimeError):
@@ -68,7 +68,7 @@ def _json_error(message: str, status: int = 400):
 
 def _clean_build_diagnostic(text: str) -> str:
     text = re.sub(
-        r"/tmp/(?:tmp|pdec_)[^/\s:]+",
+        r"/tmp/(?:tmp|echo_)[^/\s:]+",
         "<build>",
         text or "",
     )
@@ -470,17 +470,17 @@ def health():
             "ddisasm_command": ddisasm_command,
             "data_root": str(DATA_ROOT),
             "default_server": os.environ.get(
-                "PDEC_MODEL_SERVER",
-                "http://10.200.198.55:8000",
+                "ECHO_MODEL_SERVER",
+                "http://localhost:8000",
             ),
             "default_model": os.environ.get(
-                "PDEC_MODEL_NAME",
-                "pdec-1.3b",
+                "ECHO_MODEL_NAME",
+                "echo-1.3b",
             ),
             "default_compiler": os.environ["DEFAULT_CC"],
             "default_flags": os.environ["DEFAULT_CC_FLAG"],
             "default_configuration_mode": os.environ.get(
-                "PDEC_CONFIGURATION_MODE",
+                "ECHO_CONFIGURATION_MODE",
                 "unknown",
             ),
         }
@@ -593,9 +593,9 @@ def create_job():
             else "unknown"
         ),
         "server": str(
-            payload.get("server", "http://10.200.198.55:8000")
+            payload.get("server", "http://localhost:8000")
         ).rstrip("/"),
-        "model_name": str(payload.get("model_name", "pdec-1.3b")),
+        "model_name": str(payload.get("model_name", "echo-1.3b")),
         "compiler": str(payload.get("compiler", "gcc-12")),
         "compiler_flags": str(payload.get("compiler_flags", "-O3")),
         "n_gpus": max(1, int(payload.get("n_gpus", 1))),
@@ -804,7 +804,7 @@ def recompile_edited_code(job_id: str):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="PDec local web UI")
+    parser = argparse.ArgumentParser(description="Echo local web UI")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--debug", action="store_true")

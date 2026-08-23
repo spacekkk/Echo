@@ -5,11 +5,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from tqdm import tqdm
 
-from pdec.compiler import Compiler
-from pdec.configs import Config, config_from_environment
-from pdec.disassembler import DisAssembler
-from pdec.utils import format_c_code
-from pdec.normalize import normalize_c_code
+from echo.compiler import Compiler
+from echo.configs import Config, config_from_environment
+from echo.disassembler import DisAssembler
+from echo.utils import format_c_code
+from echo.normalize import normalize_c_code
 
 
 def build_one(fname, item, default_cc, default_cc_flags):

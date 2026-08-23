@@ -6,7 +6,7 @@ Towards perfect decompilation using llm reinforcement learning.
 
 ```bash
 # Can replace with mamba
-conda create -n rlpdec python=3.10
-conda activate rlpdec
+conda create -n rlecho python=3.10
+conda activate rlecho
 pip install -r requirements.txt
 ```

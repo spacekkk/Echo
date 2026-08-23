@@ -1,5 +1,7 @@
 models
-thirdparty
+thirdparty/*
+!thirdparty/install_psychec.sh
+!thirdparty/psychec.patch
 checkpoints
 # Benchmark
 #tests

@@ -11,7 +11,7 @@ from tqdm import tqdm
 logging.disable(logging.INFO)
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
-from pdec.disassembler import DisAssembler
+from echo.disassembler import DisAssembler
 
 
 def count_nonempty_lines(text: str) -> int:

@@ -9,8 +9,8 @@ DEVICE="${DEVICE:-cuda}"
 BEAM="${BEAM:-5}"
 KEEP_LOGS="${KEEP_LOGS:-0}"
 read -r -a BENCH_ARRAY <<< "${BENCHMARKS:-human_eval synthesis exebench}"
-#read -r -a METHOD_ARRAY <<< "${METHODS:-slade llm4dec-v1.5 llm4dec-v2 ghidra gpt-5.6 pdec}"
-read -r -a METHOD_ARRAY <<< "${METHODS:-ghidra gpt-5.6 pdec}"
+# Baselines are optional; the artifact default evaluates Echo only.
+read -r -a METHOD_ARRAY <<< "${METHODS:-echo}"
 
 set +u
 source "${REPO_ROOT}/env.sh"
@@ -50,7 +50,7 @@ run_one() {
     local method="$1" benchmark="$2"
     local bench_dir="${REPO_ROOT}/benchmarks/${benchmark}"
     local record_marker
-    record_marker="$(mktemp "${TMPDIR:-/tmp}/pdec-record-marker.XXXXXX")"
+    record_marker="$(mktemp "${TMPDIR:-/tmp}/echo-record-marker.XXXXXX")"
     echo "[$(date '+%F %T')] ${method}: ${benchmark}, gcc-12 -O3"
     ( cd "${bench_dir}"; "${PYTHON_BIN}" gen_binary.py )
     case "${method}" in
@@ -68,14 +68,15 @@ run_one() {
             generated="${bench_dir}/.decompile" ;;
         ghidra)
             proxy_on
-            "${PYTHON_BIN}" "${REPO_ROOT}/scripts/decompile/decompile_ghidra.py" --bench "${benchmark}" --name "${GHIDRA_MODEL:-gpt-5.6-luna}"
+            "${PYTHON_BIN}" "${REPO_ROOT}/scripts/decompile/decompile_ghidra.py" \
+                --bench "${benchmark}" --name "${GHIDRA_MODEL:-gpt-5.6-luna}"
             generated="${bench_dir}/.decompile" ;;
         gpt-5.6)
             proxy_on
             "${PYTHON_BIN}" "${REPO_ROOT}/scripts/decompile/decompile_llm.py" --model "${MODEL:-gpt-5.6-luna}" --bench "${benchmark}"
             generated="${bench_dir}/.decompile" ;;
-        pdec)
-            "${PYTHON_BIN}" "${REPO_ROOT}/scripts/decompile/decompile_pdec.py" --bench "${benchmark}" \
+        echo)
+            "${PYTHON_BIN}" "${REPO_ROOT}/scripts/decompile/decompile_echo.py" --bench "${benchmark}" \
                 --phase-1-rounds "${PHASE_1_ROUNDS:-10}" --phase-2-rounds "${PHASE_2_ROUNDS:-10}" \
                 --phase-3-rounds "${PHASE_3_ROUNDS:-0}" --topk "${TOPK:-5}"
             generated="${bench_dir}/.decompile" ;;

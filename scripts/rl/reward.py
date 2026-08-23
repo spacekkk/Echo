@@ -1,8 +1,8 @@
 import re
 
-from pdec.compiler import Compiler
-from pdec.configs import Config
-from pdec.utils import edit_dist, simplify_asm
+from echo.compiler import Compiler
+from echo.configs import Config
+from echo.utils import edit_dist, simplify_asm
 
 
 CCODE_RE = re.compile(r"<Ccode>\s*(.*?)\s*</Ccode>", re.DOTALL)

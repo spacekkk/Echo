@@ -12,7 +12,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "python"))
 
-from pdec.utils import get_asm_inst_num  # noqa: E402
+from echo.utils import get_asm_inst_num  # noqa: E402
 
 
 BENCHMARK_ASM_DIRS = {

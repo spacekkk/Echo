@@ -21,8 +21,8 @@ METHOD_ALIASES = {
     "llm4dec-v2": "LLM4Dec-v2",
     "ghidra": "GPT-5.6-Ghidra",
     "gpt-5.6": "GPT-5.6",
-    "pdec": "Ours",
-    "pdec-l": "Ours",
+    "echo": "Ours",
+    "echo-l": "Ours",
     "ours": "Ours",
 }
 

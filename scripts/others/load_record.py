@@ -14,13 +14,13 @@ from concurrent.futures import ProcessPoolExecutor
 logging.disable(logging.INFO)
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
-from pdec.disassembler import DisAssembler
-from pdec.decompiler import Decompiler
-from pdec.configs import Config
+from echo.disassembler import DisAssembler
+from echo.decompiler import Decompiler
+from echo.configs import Config
 
 
-ND_MODEL_NAME = "pdec-nd"
-NR_MODEL_NAME = "pdec-nr"
+ND_MODEL_NAME = "echo-nd"
+NR_MODEL_NAME = "echo-nr"
 
 
 def get_default_config():
@@ -237,7 +237,7 @@ def make_topk_record_file(record_path, preds_topk):
     tmp = tempfile.NamedTemporaryFile(
         mode="w",
         suffix=".json",
-        prefix="pdec_topk_record_",
+        prefix="echo_topk_record_",
         delete=False,
         encoding="utf-8",
     )

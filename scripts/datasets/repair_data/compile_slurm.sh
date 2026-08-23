@@ -1,7 +1,7 @@
 #!/bin/bash
 #- Job parameters
 
-#SBATCH -J pdec-sample # The job name
+#SBATCH -J echo-sample # The job name
 #SBATCH -o log/ret-%j.out # Write the standard output to file named 'ret<job_number>.out'
 #SBATCH -e log/ret-%j.err # Write the standard error to file named 'ret<job_number>.err'
 
@@ -29,17 +29,17 @@ echo "Job run at:"
 echo "$(hostnamectl)"
 
 
-source /tools/module_env.sh
+[[ -z "${ECHO_MODULE_ENV:-}" ]] || source "${ECHO_MODULE_ENV}"
 module load cuda-cudnn/12.4-9.1.1
 module load cluster-tools/v1.0
 module load slurm-tools/v1.0
 cluster-quota
 
-source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
+[[ -z "${ECHO_CONDA_SH:-}" ]] || source "${ECHO_CONDA_SH}"
 conda deactivate
 conda activate rl
 
-cd /nfs_global/S/bijun/work/super/PDec/
+cd "${ECHO_REPO_ROOT:?Set ECHO_REPO_ROOT to the repository root}"
 source env.sh
 cd scripts/datasets/repair_data
 python compile.py -d $1 -i $2

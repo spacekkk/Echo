@@ -1,90 +1,48 @@
-# PDec: Towards Perfect Decompilation
+# Echo: Learning-based Matching Decompilation via Trusted Back Translation
 
 ## Installation
 
-Install the Python dependencies in the environment used to run PDec:
+Echo is tested on Linux with Python 3.10+, GCC, CMake, a C++14 compiler, and
+[Haskell Stack](https://docs.haskellstack.org/). In a clean environment:
 
 ```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -U pip
 python -m pip install -r requirements.txt
-```
-
-Install all/selected compilers, this may take several hours.
-You can modify compilers.py if you only test on a few compilers.
-```bash
-cd scripts/cc
-./install.sh
-```
-
-Download the model, make sure the model is available.
-```bash
-cd models
-./dowload.sh
-```
-
-## Model Serving
-Start the model server in one terminal:
-
-```bash
-# You can modify your default compiler and flag here
+./thirdparty/install_psychec.sh
 source env.sh
-# Launch an 8 gpu server
-cd models
-./start_vllm.sh 8
 ```
-Wait until vLLM is ready.
 
-## Quick Start
+`ECHO_REPO_ROOT` is the single configurable repository-root variable; `env.sh`
+derives the compiler, model, and PsycheC paths from it. For the full evaluation
+matrix, install the configured compilers (this can take several hours):
 
-This example compiles a small executable containing `func0`.
+```bash
+(cd scripts/cc && ./install.sh)
+```
+
+Download the neural model by specifying its Hugging Face repository:
+
+```bash
+export ECHO_MODEL_REPO=ORG/MODEL
+(cd models && ./download.sh)
+```
+
+Serve `${ECHO_MODEL_ROOT}` with an OpenAI-compatible server such as vLLM.
+
+## Quick start
 
 ```bash
 cd benchmarks/quick_start
-mkdir .binary
+mkdir -p .binary
 gcc -O3 example.c -o .binary/quick_start
-./.binary/quick_start
-```
-
-Expected output:
-
-```text
-func0(7, 5) = 26
-```
-
-Decompile it:
-
-```bash
-# 1 round of neural decompilation, 1 round of refinement, and do not use general purpose LLMs
-python3 ../../scripts/decompile/decompile_pdec.py \
-    --bench quick_start \
-    --server http://YOUR_MODEL_SERVER:8000 \
-    --phase-1-rounds 1 \
-    --phase-2-rounds 1 \
-    --phase-3-rounds 0
-```
-This example should be exactly matched.
-
-The generated source `.decompile/quick_start.c`. Compile it with the functional test and run the result:
-
-```bash
-gcc -O3 .decompile/quick_start.c verify.c -o benchmark/verify_decompiled
+python ../../scripts/decompile/decompile_echo.py \
+  --bench quick_start --server http://localhost:8000 \
+  --phase-1-rounds 1 --phase-2-rounds 1 --phase-3-rounds 0
+gcc -O3 .decompile/quick_start.c verify.c -o verify_decompiled
 ./verify_decompiled
 ```
 
-A successful run ends with:
-
-```text
-PASS: decompiled func0 passed all functional checks
-```
-
-## Web UI
-You can also decompile the quick start example using web ui.
-Start the local workbench from the repository root in another terminal:
-
-```bash
-python webui/app.py
-```
-
-Open <http://127.0.0.1:7860>.
-The default model server is `http://localhost:8000` and can be changed under **Runtime Settings**.
-Upload an ELF binary and select a discovered function, click **Decompile**. 
-
+The final command prints `PASS` when decompilation succeeds. The optional Web
+UI is started from the repository root with `python webui/app.py`.

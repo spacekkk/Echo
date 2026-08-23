@@ -5,9 +5,9 @@ set -x
 export WANDB_MODE=${WANDB_MODE:-offline}
 unset ROCR_VISIBLE_DEVICES
 
-pdec_path=/nfs_global/S/bijun/work/super/PDec
-cur_path=${pdec_path}/scripts/rl_2
-model_path=${MODEL_PATH:-${pdec_path}/models/Qwen3-4B}
+echo_path=${ECHO_REPO_ROOT}
+cur_path=${echo_path}/scripts/rl_2
+model_path=${MODEL_PATH:-${echo_path}/models/Qwen3-4B}
 save_dir=${SAVE_DIR:-${cur_path}/checkpoints/qwen3-4b-smoke}
 num_gpus=${NUM_GPUS:-8}
 bs=8
@@ -48,7 +48,7 @@ python -m verl.trainer.main_ppo \
     trainer.critic_warmup=0 \
     trainer.use_legacy_worker_impl=auto \
     trainer.logger='[console,wandb]' \
-    trainer.project_name=PDec \
+    trainer.project_name=Echo \
     trainer.experiment_name=qwen3-4b-smoke \
     trainer.default_local_dir="${save_dir}" \
     trainer.n_gpus_per_node="${num_gpus}" \

@@ -2,11 +2,11 @@ import argparse
 import os
 import re
 
-from pdec.configs import config_from_environment
-from pdec.decompiler import Decompiler
-from pdec.disassembler import collect_benchmark_tasks
-from pdec.llm_query import OfficialLLMModel
-from pdec.utils import reset_directory
+from echo.configs import config_from_environment
+from echo.decompiler import Decompiler
+from echo.disassembler import collect_benchmark_tasks
+from echo.llm_query import OfficialLLMModel
+from echo.utils import reset_directory
 
 
 def _record_tag(value):

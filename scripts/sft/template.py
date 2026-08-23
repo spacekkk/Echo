@@ -956,7 +956,7 @@ register_template(
 )
 
 register_template(
-    name="pdec",
+    name="echo",
     format_user=StringFormatter(slots=["User: {{content}}\nAssistant: "]),
     format_assistant=StringFormatter(slots=["{{content}}<｜end▁of▁sentence｜>"]),
     format_system=StringFormatter(slots=["{{content}}\n"]),

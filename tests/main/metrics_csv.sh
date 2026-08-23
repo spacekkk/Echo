@@ -2,7 +2,7 @@
 
 # CSV output helper for benchmark runners.  Each runner sets its own default;
 # callers may still override METRICS_CSV explicitly.
-METRICS_CSV="${METRICS_CSV:-${SCRIPT_DIR}/metrics.csv}"
+METRICS_CSV="${METRICS_CSV:-${SCRIPT_DIR}/csv/metrics.csv}"
 
 csv_quote() {
     local value="${1//\"/\"\"}"

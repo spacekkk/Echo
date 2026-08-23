@@ -17,7 +17,7 @@
 set -euo pipefail
 
 # sbatch runs a spool copy, so resolve files from the submission directory.
-SCRIPT_DIR="${PDEC_TEST_DIR:-${SLURM_SUBMIT_DIR}}"
+SCRIPT_DIR="${ECHO_TEST_DIR:-${SLURM_SUBMIT_DIR}}"
 RUN_SCRIPT="${SCRIPT_DIR}/run_gcc12_o3.sh"
 
 if [[ ! -x "${RUN_SCRIPT}" ]]; then

@@ -4,8 +4,8 @@
 import argparse
 import json
 
-from pdec.configs import Config
-from pdec.synth.repair import SynthRepairer
+from echo.configs import Config
+from echo.synth.repair import SynthRepairer
 
 
 class RecordInstance:

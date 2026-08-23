@@ -25,25 +25,25 @@ if [[ "${launch_v2_server}" == true ]]; then
 fi
 
 # (1) Known config: Phase 1 = 10, Phase 2/3 = 0.
-# (3) shares the same PDec GPU server with this job.
-sbatch run_pdec_converge_slurm.sh \
-    10.200.198.55:8000 10 0 1
+# (3) shares the same Echo GPU server with this job.
+sbatch run_echo_converge_slurm.sh \
+    127.0.0.1:8000 10 0 1
 
 # (3) Unknown config: Phase 1 = 40.
-sbatch run_pdec_converge_slurm.sh \
-    10.200.198.55:8000 40 0 0
+sbatch run_echo_converge_slurm.sh \
+    127.0.0.1:8000 40 0 0
 
 # (4) Unknown config: Phase 1 = 10, Phase 2 = 30.
-sbatch run_pdec_converge_slurm.sh \
-    10.200.80.14:8000 10 30 0
+sbatch run_echo_converge_slurm.sh \
+    127.0.0.1:8000 10 30 0
 
 # (5) Unknown config: Phase 1 = 20, Phase 2 = 20.
-sbatch run_pdec_converge_slurm.sh \
-    10.200.80.16:8000 20 20 0
+sbatch run_echo_converge_slurm.sh \
+    127.0.0.1:8000 20 20 0
 
 # (6) Unknown config: Phase 1 = 30, Phase 2 = 10.
-sbatch run_pdec_converge_slurm.sh \
-    10.200.80.20:8000 30 10 0
+sbatch run_echo_converge_slurm.sh \
+    127.0.0.1:8000 30 10 0
 
 # (2) Known config: LLM4Dec 6.7B-v1.5 and 1.3B-v1.5,
 # temperature = 1 and rounds = 10.

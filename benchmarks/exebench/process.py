@@ -9,7 +9,7 @@ from pathlib import Path
 from datasets import Dataset, load_dataset
 
 from deps import *
-from pdec.utils import format_c_code
+from echo.utils import format_c_code
 
 
 RENAME_KEYS = [

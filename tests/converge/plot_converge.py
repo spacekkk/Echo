@@ -423,7 +423,7 @@ def generate_fig_b(args):
 
         path = os.path.join(
             args.records_dir,
-            f"{args.bench}_pdec-1.3b_pipeline_{nd}_{nr}_0.phase_3.json",
+            f"{args.bench}_echo-1.3b_pipeline_{nd}_{nr}_0.phase_3.json",
         )
 
         check_file_exists(path)
@@ -530,7 +530,7 @@ def generate_fig_c(args):
 
         path = os.path.join(
             args.records_dir,
-            f"{args.bench}_pdec-1.3b_pipeline_{nd}_{nr}_0.phase_3.json",
+            f"{args.bench}_echo-1.3b_pipeline_{nd}_{nr}_0.phase_3.json",
         )
 
         check_file_exists(path)
@@ -674,15 +674,15 @@ def generate_fig_d(args):
     files = [
         (
             "no_repair",
-            "human_eval_pdec-nd_10_100_pdec-nr_2_0_repair.json",
+            "human_eval_echo-nd_10_100_echo-nr_2_0_repair.json",
         ),
         (
             "repair_0",
-            "human_eval_pdec-nd_10_10_pdec-nr_2_90_repair.json",
+            "human_eval_echo-nd_10_10_echo-nr_2_90_repair.json",
         ),
         (
             "repair_1",
-            "human_eval_pdec-nd_10_10_repair_v1_2_90_repair.json",
+            "human_eval_echo-nd_10_10_repair_v1_2_90_repair.json",
         ),
     ]
 
@@ -818,7 +818,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "--ours_json",
-        default="records/human_eval_pdec-1.3b_pipeline_10_0_0.phase_3.json",
+        default="records/human_eval_echo-1.3b_pipeline_10_0_0.phase_3.json",
         help="JSON file for Ours.",
     )
 

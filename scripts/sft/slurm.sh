@@ -1,7 +1,7 @@
 #!/bin/bash
 #- Job parameters
 
-#SBATCH -J pdec-sft # The job name
+#SBATCH -J echo-sft # The job name
 #SBATCH -o log/ret-%j.out # Write the standard output to file named 'ret<job_number>.out'
 #SBATCH -e log/ret-%j.err # Write the standard error to file named 'ret<job_number>.err'
 
@@ -32,21 +32,21 @@ echo "Job run at:"
 echo "$(hostnamectl)"
 
 which conda
-source /nfs_global/S/bijun/dep/miniforge3/etc/profile.d/conda.sh
+[[ -z "${ECHO_CONDA_SH:-}" ]] || source "${ECHO_CONDA_SH}"
 conda activate sft
 echo $CONDA_DEFAULT_ENV
 
-source /tools/module_env.sh
+[[ -z "${ECHO_MODULE_ENV:-}" ]] || source "${ECHO_MODULE_ENV}"
 which nvcc
 
-cd /nfs_global/S/bijun/work/super/PDec/
+cd "${ECHO_REPO_ROOT:?Set ECHO_REPO_ROOT to the repository root}"
 source env.sh
 cd scripts/sft
 export WANDB_MODE=offline
-export WANDB_DIR=/nfs_global/S/bijun/.wandb_cache
-export HF_DATASETS_CACHE=/nfs_global/S/bijun/.hf_datasets_cache
-export HF_HOME=/nfs_global/S/bijun/.hf_transformers_cache
-export TRITON_CACHE_DIR=/nfs_global/S/bijun/.triton_cache
+export WANDB_DIR=${ECHO_CACHE_ROOT:-${ECHO_REPO_ROOT}/.cache}/wandb
+export HF_DATASETS_CACHE=${ECHO_CACHE_ROOT:-${ECHO_REPO_ROOT}/.cache}/datasets
+export HF_HOME=${ECHO_CACHE_ROOT:-${ECHO_REPO_ROOT}/.cache}/huggingface
+export TRITON_CACHE_DIR=${ECHO_CACHE_ROOT:-${ECHO_REPO_ROOT}/.cache}/triton
 export OMP_NUM_THREADS=1
 
 export CUDA_HOME=$CONDA_PREFIX

@@ -1,0 +1,45 @@
+diff --git a/frontend/Symbols.cpp b/frontend/Symbols.cpp
+index 1d967ad..eb54d5d 100644
+--- a/frontend/Symbols.cpp
++++ b/frontend/Symbols.cpp
+@@ -26,5 +26,6 @@
+ #include "SymbolVisitor.h"
+ #include "Scope.h"
+ #include "Templates.h"
++#include <cstddef>
+ 
+ using namespace psyche;
+diff --git a/solver/src/Solver/Unification.hs b/solver/src/Solver/Unification.hs
+index 1401ffb..5fb5587 100644
+--- a/solver/src/Solver/Unification.hs
++++ b/solver/src/Solver/Unification.hs
+@@ -18,5 +18,6 @@
+ 
+ module Solver.Unification where
+ 
++import Prelude hiding ((<>))
+ import Control.Monad.Except
+ import Control.Monad.State
+diff --git a/solver/src/Utils/Pretty.hs b/solver/src/Utils/Pretty.hs
+index 6a7ea1f..970051f 100644
+--- a/solver/src/Utils/Pretty.hs
++++ b/solver/src/Utils/Pretty.hs
+@@ -22,6 +22,7 @@
+ module Utils.Pretty (module Utils.Pretty,
+                      module Text.PrettyPrint.HughesPJ) where
+ 
++import Prelude hiding ((<>))
+ import Data.Constraints
+ import Data.Type
+ import Text.PrettyPrint.HughesPJ
+diff --git a/solver/stack.yaml b/solver/stack.yaml
+index 28901bd..1f42f5e 100644
+--- a/solver/stack.yaml
++++ b/solver/stack.yaml
+@@ -17,5 +17,5 @@
+ # resolver: ./custom-snapshot.yaml
+ # resolver: https://example.com/snapshots/2018-01-01.yaml
+-resolver: lts-5.1
++resolver: lts-21.0
+ 
+ # User packages to be built.

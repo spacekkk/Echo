@@ -7,10 +7,10 @@ from multiprocessing import Pool, cpu_count
 
 from tqdm import tqdm
 
-from pdec.configs import Config
-from pdec.compiler import Compiler
-from pdec.utils import *
-from pdec.synth.analyze import *
+from echo.configs import Config
+from echo.compiler import Compiler
+from echo.utils import *
+from echo.synth.analyze import *
 
 
 def gen_diff(truth: str, wrong: str):

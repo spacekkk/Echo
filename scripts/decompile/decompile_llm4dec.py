@@ -12,10 +12,10 @@ from tqdm import tqdm
 import shutil
 from urllib.parse import urlsplit
 
-from pdec.disassembler import DisAssembler
-from pdec.utils import sanitize_filename_component
-from pdec.configs import config_from_environment, name2compiler
-from pdec.decompiler import Decompiler
+from echo.disassembler import DisAssembler
+from echo.utils import sanitize_filename_component
+from echo.configs import config_from_environment, name2compiler
+from echo.decompiler import Decompiler
 
 
 def normalize_server_address(address):
@@ -140,14 +140,14 @@ def dec(bench_dir, name, server, repeat, rounds, temperature):
     names = task_names * repeat
 
     disasm = DisAssembler()
-    pdec_asms = [disasm.apply(x) for x in tqdm(bin_paths)]
+    echo_asms = [disasm.apply(x) for x in tqdm(bin_paths)]
 
     print("Querying model ...")
 
     server = normalize_server_address(server)
     print(f"Server:   {server}")
     decompiler = Decompiler(server=server, model_name=name, n_gpus=8)
-    decompiler.set_tasks(task_names, pdec_asms, config)
+    decompiler.set_tasks(task_names, echo_asms, config)
     decompiler.apply_external(
         names,
         prompts,

@@ -8,8 +8,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from pdec.utils import token_level_similarity
-from pdec.normalize import normalize_c_code
+from echo.utils import token_level_similarity
+from echo.normalize import normalize_c_code
 
 
 def get_bool_env(name, default=False):

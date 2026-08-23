@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 from tqdm import tqdm
 
-from pdec.configs import config_from_environment
-from pdec.prior.ghidra_prior import gen_ghidra_priors
-from pdec.utils import sanitize_filename_component
+from echo.configs import config_from_environment
+from echo.prior.ghidra_prior import gen_ghidra_priors
+from echo.utils import sanitize_filename_component
 
 
 if __name__ == "__main__":

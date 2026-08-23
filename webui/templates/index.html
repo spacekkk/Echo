@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>PDec Workbench</title>
+    <title>Echo Workbench</title>
     <link rel="stylesheet" href="/static/styles.css?v=20260812-1">
   </head>
   <body>
@@ -12,7 +12,7 @@
       <header class="topbar">
         <a class="brand" href="/">
           <span class="brand-mark"><span></span><span></span><span></span></span>
-          <span>PDec <b>Workbench</b></span>
+          <span>Echo <b>Workbench</b></span>
         </a>
         <button class="sidebar-toggle" id="sidebarToggle" title="Hide sidebar">
           <span>☰</span><b>Sidebar</b>
@@ -204,8 +204,8 @@
                 <option value="known">Known (use specified configuration)</option>
               </select>
             </label>
-            <label>Model server<input id="server" value="http://10.200.198.55:8000"></label>
-            <label>Model<input id="modelName" value="pdec-1.3b"></label>
+            <label>Model server<input id="server" value="http://localhost:8000"></label>
+            <label>Model<input id="modelName" value="echo-1.3b"></label>
             <label>Compiler<input id="compiler" value="gcc-12"></label>
             <label>Flags<input id="compilerFlags" value="-O3"></label>
             <label>Phase 1 rounds<input id="phase1Rounds" type="number" min="1" value="2"></label>

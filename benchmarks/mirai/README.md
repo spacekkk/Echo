@@ -23,11 +23,11 @@ analysis targets.
 source ../../env.sh
 python prepare_functions.py \
   --sample-count 200 --sample-method random --seed 0
-./run_pdec.sh --jobs 16 --n-gpus 8
+./run_echo.sh --jobs 16 --n-gpus 8
 python eval.py
 ```
 
-By default the script uses PDec's GCC 9. Select another GCC either as the
+By default the script uses Echo's GCC 9. Select another GCC either as the
 first argument or through `MIRAI_CC`:
 
 ```bash

@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pdec.configs import Config, config_from_environment, prediction_configs
-from pdec.disassembler import is_binary_file, load_function_manifest
-from pdec.utils import reset_directory, sanitize_filename_component
+from echo.configs import Config, config_from_environment, prediction_configs
+from echo.disassembler import is_binary_file, load_function_manifest
+from echo.utils import reset_directory, sanitize_filename_component
 
 
 class CommonHelperTests(unittest.TestCase):

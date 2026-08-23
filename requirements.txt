@@ -1,4 +1,5 @@
 transformers
+clang==14.0.6
 ddisasm
 editdistance
 huggingface-hub

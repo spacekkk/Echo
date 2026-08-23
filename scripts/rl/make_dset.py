@@ -10,8 +10,8 @@ from pathlib import Path
 import pandas as pd
 from tqdm import tqdm
 
-from pdec.configs import rm_config
-from pdec.utils import edit_dist, gen_diff, simplify_asm
+from echo.configs import rm_config
+from echo.utils import edit_dist, gen_diff, simplify_asm
 
 
 SYSTEM_PROMPT = """You are an expert C decompiler and compiler-repair assistant.

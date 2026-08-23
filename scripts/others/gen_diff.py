@@ -3,9 +3,9 @@ import difflib
 import argparse
 import glob
 
-from pdec.configs import Config
-from pdec.compiler import Compiler
-from pdec.utils import *
+from echo.configs import Config
+from echo.compiler import Compiler
+from echo.utils import *
 
 
 def gen_diff(truth: str, wrong: str):
