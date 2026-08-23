@@ -99,8 +99,9 @@ def process_generated(args):
 
 if __name__ == "__main__":
     data_dir = "../datasets/repair_data/compiled"
-    input_dir = "../datasets/exebench_data/datas"
     file_paths = [os.path.join(data_dir, f) for f in os.listdir(data_dir)]
+    print(file_paths)
+    print(len(file_paths))
     num_workers = min(cpu_count(), len(file_paths))
     with Pool(num_workers) as pool:
         all_results = list(pool.imap(process_generated, file_paths))
@@ -110,6 +111,7 @@ if __name__ == "__main__":
         results.extend(r)
     print(len(results))
     
+    input_dir = "../datasets/exebench_data/datas"
     fnames = os.listdir(input_dir)
     all_data = load_data_parallel(fnames, input_dir)
     all_data = all_data + results

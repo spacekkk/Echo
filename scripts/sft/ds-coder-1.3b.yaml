@@ -11,7 +11,7 @@ deepspeed: ../../thirdparty/LLaMA-Factory/examples/deepspeed/ds_z3_offload_confi
 dataset: pdec
 dataset_dir: pdec_sft
 template: deepseekcoder
-cutoff_len: 4096
+cutoff_len: 8192
 # The Hugging Face cache lives on shared NFS. Coordinate preprocessing across
 # all nodes so that only global rank 0 writes each Arrow cache file.
 data_shared_file_system: true
@@ -22,7 +22,7 @@ preprocessing_num_workers: 16
 output_dir: output_models/ds-coder-1.3b-instruct
 logging_steps: 10
 save_steps: 200
-save_total_limit: 5
+save_total_limit: 2
 plot_loss: True
 overwrite_output_dir: True
 
