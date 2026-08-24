@@ -9,28 +9,31 @@ from matplotlib.patches import Patch
 methods = [
     'Codex',
     'LLM',
-    'LLM + Config Synth',
-    'LLM + Config Synth + Phase-3',
+    'LLM*',
+    'LLM* + Config Synth',
+    'LLM* + Config Synth + Phase-3',
     'Ours w/o Phase-3',
     'Ours'
 ]
 
 match_rate = [
-    4.80,
-    8.10,
-    11.30,
-    17.70,
-    29.00,
-    35.50
+    4.8,
+    8.1,
+    12.9,
+    14.5,
+    21.0,
+    29.0,
+    35.5
 ]
 
 edit_distance = [
-    0.683,
-    0.420,
-    0.346,
-    0.290,
-    0.241,
-    0.186
+    0.68,
+    0.42,
+    0.31,
+    0.25,
+    0.23,
+    0.24,
+    0.18
 ]
 
 x = np.arange(len(methods))
@@ -75,6 +78,7 @@ bar_colors = [
     '#C8DFF2',
     '#9EC5E5',
     '#659FD0',
+    '#4B8BC2',
     '#2F75B5'
 ]
 
@@ -128,8 +132,8 @@ for label in ax1.get_yticklabels():
 for bar, value in zip(bars, match_rate):
     ax1.text(
         bar.get_x() + bar.get_width() / 2,
-        value + 1.5,
-        f'{value:.2f}%',
+        value - 1.0,
+        f'{value:.1f}%',
         ha='center',
         va='bottom',
         fontsize=15,
@@ -184,14 +188,7 @@ for label in ax2.get_yticklabels():
 # Edit Distance labels
 # ============================================================
 
-offsets = [
-    (0, 3),
-    (0, 3),
-    (0, 3),
-    (0, 3),
-    (0, 3),
-    (0, 3)
-]
+offsets = [(0, 3)] * len(edit_distance)
 
 for xi, value, offset in zip(
     x,
@@ -199,7 +196,7 @@ for xi, value, offset in zip(
     offsets
 ):
     ax2.annotate(
-        f'{value:.3f}',
+        f'{value:.2f}',
         xy=(xi, value),
         xytext=offset,
         textcoords='offset points',

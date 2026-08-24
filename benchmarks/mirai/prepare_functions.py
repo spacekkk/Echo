@@ -155,7 +155,7 @@ def main() -> None:
         default=SCRIPT_DIR / ".binary",
     )
     parser.add_argument("--min-lines", type=int, default=1)
-    parser.add_argument("--max-lines", type=int, default=100)
+    parser.add_argument("--max-lines", type=int, default=10000)
     parser.add_argument("--sample-count", type=int, default=200)
     parser.add_argument(
         "--sample-method",
