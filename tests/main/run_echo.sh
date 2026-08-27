@@ -49,8 +49,9 @@ METRICS_CSV="${METRICS_CSV:-${SCRIPT_DIR}/csv/metrics_ours.csv}"
 source "${SCRIPT_DIR}/metrics_csv.sh"
 
 read -r -a benchmarks <<< "${BENCHMARKS:-human_eval exebench synthesis}"
-read -r -a configs <<< "${CONFIGS:-clang-14|-O3 gcc-12|-O1 gcc-12|-O2 gcc-12|-O3}"
-#read -r -a configs <<< "${CONFIGS:-gcc-12|-O3}"
+#read -r -a configs <<< "${CONFIGS:-clang-14|-O3 gcc-12|-O1 gcc-12|-O2 gcc-12|-O3}"
+# Only test for gcc-12 -O3
+read -r -a configs <<< "${CONFIGS:-gcc-12|-O3}"
 
 RUN_LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/echo-run.XXXXXX")"
 SUMMARY_FILE="${RUN_LOG_DIR}/summary.tsv"

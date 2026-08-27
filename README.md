@@ -57,7 +57,9 @@ Open another terminal and replace `YOUR_MODEL_SERVER` with the address of the
 machine running vLLM (`127.0.0.1` when it is running locally):
 
 ```bash
+# set up env variables
 source env.sh
+
 cd benchmarks/quick_start
 mkdir -p .binary
 gcc -O3 example.c -o .binary/quick_start
@@ -76,20 +78,22 @@ UI is started from the repository root with `python webui/app.py`.
 
 ## Run benchmarks
 First, generate the binary using default compiler, e.g.
-```
+```bash
+# set up env variables
+source env.sh
 # Repeat this for Synthesis and HumanEval
 cd benchmarks/exebench
 python gen_binary.py
 ```
 For Mirai
-```
+```bash
 cd benchmarks/mirai
 ./build.sh
 python prepare_functions.py
 ```
 
 You can run all 3 benchmarks under tests/main, e.g., 
-```
+```bash
 cd tests/main
 
 # This can be very time consuming
@@ -98,7 +102,7 @@ cd tests/main
 
 Or you can run a single benchmark using the python script, e.g.,
 
-```
+```bash
 cd tests/main
 
 # Run the first 10 cases from synthesis, phase 3 disabled (NO LLM)
